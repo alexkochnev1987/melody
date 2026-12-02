@@ -1,3 +1,16 @@
+export const manualEditorSchemaSql = `ALTER TABLE game_sets ADD COLUMN IF NOT EXISTS music_brief text NOT NULL DEFAULT '';
+ALTER TABLE game_sets ADD COLUMN IF NOT EXISTS categories jsonb NOT NULL DEFAULT '[]';
+ALTER TABLE game_sets ADD COLUMN IF NOT EXISTS starting_points integer NOT NULL DEFAULT 300;
+CREATE TABLE IF NOT EXISTS ai_work_leases (
+  user_id text PRIMARY KEY REFERENCES "user"(id) ON DELETE CASCADE,
+  token text, workflow_id text, closing boolean NOT NULL DEFAULT false, expires_at timestamptz NOT NULL
+);
+CREATE TABLE IF NOT EXISTS game_set_starts (
+  user_id text NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
+  request_id text NOT NULL, fingerprint text NOT NULL,
+  room_id text NOT NULL REFERENCES rooms(id) ON DELETE CASCADE, PRIMARY KEY(user_id, request_id)
+);`;
+
 export const schemaSql = `CREATE TABLE IF NOT EXISTS rooms (
   id TEXT PRIMARY KEY, host_token TEXT NOT NULL, state JSONB NOT NULL
 );
@@ -11,6 +24,7 @@ CREATE TABLE IF NOT EXISTS "account" (id text PRIMARY KEY, "accountId" text NOT 
 CREATE TABLE IF NOT EXISTS "verification" (id text PRIMARY KEY, identifier text NOT NULL, value text NOT NULL, "expiresAt" timestamptz NOT NULL, "createdAt" timestamptz NOT NULL DEFAULT now(), "updatedAt" timestamptz NOT NULL DEFAULT now());
 CREATE TABLE IF NOT EXISTS game_sets (id text PRIMARY KEY, owner_id text REFERENCES "user"(id), title text NOT NULL, description text NOT NULL DEFAULT '', songs jsonb NOT NULL DEFAULT '[]', created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now());
 CREATE TABLE IF NOT EXISTS ai_usage (user_id text NOT NULL REFERENCES "user"(id) ON DELETE CASCADE, window_start timestamptz NOT NULL, requests integer NOT NULL, PRIMARY KEY (user_id, window_start));
+${manualEditorSchemaSql}
 INSERT INTO game_sets (id, owner_id, title, description, songs) VALUES
   ('starter-hits', NULL, 'Хиты 2000-х', 'Знакомые песни для начала вечеринки', '[{"title":"Hung Up","artist":"Madonna","youtubeId":"EDwb9jOVRtU","points":10},{"title":"Poker Face","artist":"Lady Gaga","youtubeId":"bESGLojNYSo","points":10}]'::jsonb)
 ON CONFLICT (id) DO NOTHING;`;

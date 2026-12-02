@@ -3,7 +3,7 @@ import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { schemaSql } from '../lib/schema';
 
-const tables = ['user', 'account', 'verification', 'session', 'game_sets', 'rooms', 'room_players', 'ai_usage'] as const;
+const tables = ['user', 'account', 'verification', 'session', 'game_sets', 'rooms', 'room_players', 'ai_usage', 'game_set_starts'] as const;
 const quoteName = (name: string) => `"${name.replaceAll('"', '""')}"`;
 function literal(value: unknown): string {
   if (value === null || value === undefined) return 'NULL';
@@ -29,14 +29,14 @@ async function main() {
       try {
         rows = (await local.query<Record<string, unknown>>(`SELECT * FROM ${quoteName(table)}`)).rows;
       } catch (error) {
-        if (table === 'ai_usage' && error instanceof Error && /does not exist/.test(error.message)) rows = [];
+        if ((table === 'ai_usage' || table === 'game_set_starts') && error instanceof Error && /does not exist/.test(error.message)) rows = [];
         else throw error;
       }
       counts[table] = rows.length;
       for (const row of rows) {
         const columns = Object.keys(row);
         const values = columns.map(column => literal(row[column]));
-        statements.push(`INSERT INTO ${quoteName(table)} (${columns.map(quoteName).join(', ')}) VALUES (${values.join(', ')}) ${table === 'game_sets' ? 'ON CONFLICT (id) DO UPDATE SET title=EXCLUDED.title, description=EXCLUDED.description, songs=EXCLUDED.songs, updated_at=EXCLUDED.updated_at' : ''};`);
+        statements.push(`INSERT INTO ${quoteName(table)} (${columns.map(quoteName).join(', ')}) VALUES (${values.join(', ')}) ${table === 'game_sets' ? 'ON CONFLICT (id) DO UPDATE SET title=EXCLUDED.title, description=EXCLUDED.description, songs=EXCLUDED.songs, music_brief=EXCLUDED.music_brief, categories=EXCLUDED.categories, starting_points=EXCLUDED.starting_points, updated_at=EXCLUDED.updated_at' : ''};`);
       }
     }
     statements.push('END $melody_migration$;');

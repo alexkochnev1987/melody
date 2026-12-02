@@ -17,7 +17,7 @@ concurrency:
 jobs:
   checks:
     name: Unit tests, lint, typecheck and build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
       run:
@@ -39,3 +39,11 @@ jobs:
         run: npm run lint
       - name: Build and typecheck
         run: npm run build
+      - name: Install isolated browser smoke-test runner
+        run: |
+          npm install --prefix "$RUNNER_TEMP/melody-browser" --no-save --package-lock=false --ignore-scripts playwright@1.58.2
+          "$RUNNER_TEMP/melody-browser/node_modules/.bin/playwright" install chromium
+      - name: Manual editor browser smoke test
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/melody-browser/node_modules/playwright/index.mjs
+        run: node scripts/test-manual-editor.mjs

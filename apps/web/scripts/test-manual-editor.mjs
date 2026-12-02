@@ -1,0 +1,111 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
+import { setTimeout as sleep } from 'node:timers/promises';
+
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(process.env.PLAYWRIGHT_MODULE).href : 'playwright');
+const origin = 'http://127.0.0.1:3101';
+const server = spawn(process.execPath, ['node_modules/next/dist/bin/next','start','-H','127.0.0.1','-p','3101'], { stdio:'inherit' });
+let browser;
+const user = { id:'tester', name:'Tester', email:'tester@example.test' };
+const legacy = { id:'legacy', owner_id:user.id, title:'Старая игра', description:'', songs:[{title:'Old', artist:'Band', youtubeId:'12345678901', points:10, category:'Рок'}] };
+try {
+  let ready = false;
+  for (let i=0;i<100;i++) {
+    try { if ((await fetch(origin + '/admin')).ok) { ready=true; break; } } catch {}
+    if (server.exitCode !== null) break;
+    await sleep(200);
+  }
+  assert.ok(ready, 'Next server did not start');
+  browser = await chromium.launch({ headless:true });
+  for (const width of [320,375,393,430,1280]) {
+    const page = await browser.newPage({ viewport:{width,height:844}, isMobile:width<500, hasTouch:width<500 });
+    let calls=0, hintCalls=0, closed=0, saved;
+    const brief='Знакомые хиты 2000-х для друзей';
+    await page.route('**/api/sets', async route => {
+      if (route.request().method()==='GET') return route.fulfill({ json:{games:[legacy],user,googleConfigured:true} });
+      const data=route.request().postDataJSON();
+      assert.equal(data.action,'saveAndStart');
+      assert.equal(data.music_brief,brief);
+      assert.equal(data.songs.length,3);
+      assert.deepEqual(data.songs.map(song=>[song.category,song.points,song.introHint]),[
+        ['Дискотека',20,'Шутка 1'],['Дискотека',20,'Шутка 2'],['Рок-вечер',30,'Шутка 3'],
+      ]);
+      assert.equal(data.categories.length,2);
+      assert.ok(data.requestId);
+      saved=data;
+      return route.fulfill({ json:{room:'ABC123',token:'test-token'} });
+    });
+    await page.route('**/api/history', route=>route.fulfill({json:{games:[]}}));
+    await page.route('**/api/categories', async route=>{
+      const data=route.request().postDataJSON();
+      assert.equal(data.musicBrief,brief);
+      return route.fulfill({json:{categories:[{title:'Дискотека',musicBrief:'Танцевальные хиты'},{title:'Рок-вечер',musicBrief:'Известные рок-песни'}],missing:4}});
+    });
+    await page.route('**/api/generate', async route=>{
+      const data=route.request().postDataJSON();
+      calls++;
+      assert.equal(data.prompt,brief);
+      assert.ok(data.workflowId);
+      assert.equal(data.category,calls===1?'Дискотека':'Рок-вечер');
+      assert.equal(data.count,calls===1?2:1);
+      assert.equal(data.existingSongs.length,calls===1?0:2);
+      const offset=calls===1?0:2;
+      return route.fulfill({json:{songs:Array.from({length:data.count},(_,i)=>({title:'Song '+(offset+i+1),artist:'Artist '+(offset+i+1),youtubeId:String(offset+i+1).padStart(11,'0')}))}});
+    });
+    await page.route('**/api/hints', async route=>{
+      const data=route.request().postDataJSON();
+      hintCalls++;
+      assert.equal(data.songs.length,3);
+      assert.equal(data.style,'ironic');
+      assert.ok(data.workflowId);
+      const events=[{type:'batch',songs:data.songs.map((_,index)=>({index,hints:['Шутка '+(index+1),'Другой вариант '+(index+1),'Третий вариант '+(index+1)],needsReview:true}))},{type:'done'}];
+      return route.fulfill({contentType:'application/x-ndjson; charset=utf-8',body:events.map(event=>JSON.stringify(event)).join('\n')+'\n'});
+    });
+    await page.route('**/api/generation-session',route=>{closed++;return route.fulfill({json:{ok:true}})});
+    await page.route('**/api/game**',route=>route.fulfill({json:{error:'Mock room'},status:404}));
+    await page.goto(origin+'/admin');
+    await page.getByRole('button',{name:'Редактировать',exact:true}).click();
+    await page.getByRole('heading',{name:'Старая игра',exact:true}).waitFor();
+    assert.equal(await page.getByRole('textbox',{name:'Общий музыкальный запрос'}).inputValue(),'');
+    await page.getByRole('button',{name:'← Все игры'}).click();
+    await page.getByRole('button',{name:'+ Создать игру',exact:true}).click();
+    await page.getByRole('textbox',{name:'Название игры'}).fill('Новая тестовая игра');
+    const generate=page.getByRole('button',{name:/Подобрать.*песен и подсказки/});
+    assert.equal(await generate.isDisabled(),true);
+    await page.getByRole('textbox',{name:'Общий музыкальный запрос'}).fill(brief);
+    await page.getByRole('button',{name:'Предложить категории'}).click();
+    await page.getByRole('button',{name:'+ Выбрать',exact:true}).first().click();
+    await page.getByRole('button',{name:'+ Выбрать',exact:true}).first().click();
+    const dance=page.locator('.manual-category-card').filter({has:page.getByText('Дискотека',{exact:true})});
+    const rock=page.locator('.manual-category-card').filter({has:page.getByText('Рок-вечер',{exact:true})});
+    await dance.getByRole('spinbutton',{name:'Всего песен'}).fill('2');
+    await dance.getByRole('spinbutton',{name:'Баллы песни'}).fill('20');
+    await rock.getByRole('spinbutton',{name:'Всего песен'}).fill('1');
+    await rock.getByRole('spinbutton',{name:'Баллы песни'}).fill('30');
+    await page.getByText('Настройки шуток (необязательно)',{exact:true}).click();
+    await page.getByRole('button',{name:/С иронией/}).click();
+    assert.equal(await generate.isDisabled(),false);
+    const clipped=await page.locator('.manual-generation').evaluate(element=>{
+      const width=document.documentElement.clientWidth;
+      return [...element.querySelectorAll('button,input,textarea,.manual-category-card')].filter(el=>{
+        const r=el.getBoundingClientRect();
+        return r.width>0 && r.height>0 && (r.left < -1 || r.right > width+1);
+      }).map(el=>el.textContent || el.getAttribute('aria-label') || el.tagName);
+    });
+    assert.deepEqual(clipped,[], 'Horizontal overflow at '+width+'px');
+    await generate.click();
+    await page.getByText('Добавлено 3 из 3 песен. Готовых подсказок: 3.',{exact:true}).waitFor();
+    assert.equal(calls,2);
+    assert.equal(hintCalls,1);
+    assert.equal(closed,1);
+    await page.getByRole('button',{name:'Сохранить и создать комнату'}).click();
+    for(let i=0;i<20&&!saved;i++) await sleep(100);
+    assert.ok(saved,'Save-and-start request was not sent');
+    console.log('Manual editor browser smoke passed at '+width+'px');
+    await page.close();
+  }
+} finally {
+  await browser?.close();
+  server.kill();
+}

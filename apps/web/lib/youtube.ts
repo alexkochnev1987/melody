@@ -20,3 +20,11 @@ export function titleLooksRelevant(songTitle: string, videoTitle: string): boole
   const actual = new Set(words(videoTitle));
   return wanted.length > 0 && wanted.filter(w => actual.has(w)).length / wanted.length >= 0.6;
 }
+
+/** Avoid Shorts and long mixes; still require organizer preview. */
+export function suitableVideoDuration(value: string): boolean {
+  const match = /^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(value);
+  if (!match) return false;
+  const seconds = Number(match[1] || 0) * 3600 + Number(match[2] || 0) * 60 + Number(match[3] || 0);
+  return seconds >= 60 && seconds <= 900;
+}

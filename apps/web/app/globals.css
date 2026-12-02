@@ -598,3 +598,35 @@ button, a, input, select, textarea { touch-action: manipulation; }
   .player-screen__gaps { display: none; }
   .player-screen__stop { height: 72px; min-height: 64px; }
 }
+
+
+/* Manual AI editor: cards are usable without horizontal scrolling on a phone. */
+.editor-fields { border:0; margin:0; padding:0; min-width:0; }
+.manual-generation { display:grid; gap:12px; min-width:0; }
+.manual-generation h2,.manual-generation h3,.manual-generation p { margin:0; overflow-wrap:anywhere; }
+.manual-generation label { min-width:0; }
+.manual-category-actions { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:end; gap:10px; }
+.manual-category-actions input { margin-bottom:0; }
+.manual-category-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr)); gap:10px; min-width:0; }
+.manual-category-card { display:grid; gap:10px; padding:12px; border:1px solid #49445f; background:#1b192b; border-radius:12px; min-width:0; overflow-wrap:anywhere; }
+.manual-category-select { display:flex; gap:10px; align-items:center; min-height:44px; cursor:pointer; }
+.manual-category-select input[type=checkbox] { width:22px; height:22px; min-height:0; margin:0; flex:0 0 22px; accent-color:#c7f763; }
+.manual-category-select span { display:grid; gap:5px; min-width:0; }
+.manual-category-select small { color:#b9b7cb; font-size:12px; }
+.manual-category-numbers,.manual-category-buttons { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.manual-category-numbers label { font-size:13px; }
+.manual-category-numbers input { margin:6px 0 0; min-width:0; }
+.manual-category-buttons button { padding:10px 8px; font-size:14px; white-space:normal; overflow-wrap:anywhere; }
+.manual-category-form { border:1px solid #49445f; border-radius:12px; padding:12px; }
+.manual-category-form summary { cursor:pointer; min-height:36px; font-weight:700; }
+.manual-category-form label { display:block; margin-top:10px; }
+.manual-generation-progress,.manual-generation-feedback { padding:12px; border:1px solid #7670a2; border-radius:10px; background:#1b192b; overflow-wrap:anywhere; }
+.manual-generation-feedback { display:grid; gap:8px; }
+@media(max-width:480px) {
+  .manual-generation { padding:12px; }
+  .manual-category-actions { grid-template-columns:minmax(0,1fr); }
+  .manual-category-grid { grid-template-columns:minmax(0,1fr); }
+}
+
+.manual-generation-fields { display:grid; gap:12px; border:0; margin:0; padding:0; min-width:0; }
+.manual-generation .hint-tone-panel { margin:12px 0 0; min-width:0; }
