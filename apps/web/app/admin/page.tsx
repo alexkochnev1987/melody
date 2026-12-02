@@ -271,13 +271,13 @@ export default function Admin() {
           <div className="mobile-song-card__fields">
             <label>Название<input disabled={readonly || anyHintBusy} value={song.title} onChange={e => patchTrack(i,{title:e.target.value})} /></label>
             <label>Исполнитель<input disabled={readonly || anyHintBusy} value={song.artist} onChange={e => patchTrack(i,{artist:e.target.value})} /></label>
-            <label>Категория<input disabled={readonly || anyHintBusy} value={song.category || 'Разное'} onChange={e => patchTrack(i,{category:e.target.value})} /></label>
-            <label>YouTube ID<input disabled={readonly || anyHintBusy} value={song.youtubeId} onChange={e => patchTrack(i,{youtubeId:e.target.value})} /></label>
+            <label>Категория<input disabled={readonly || anyHintBusy} value={song.category || 'Разное'} maxLength={60} onChange={e => patchTrack(i,{category:e.target.value})} /></label>
+            <label>YouTube ID<input disabled={readonly || anyHintBusy} value={song.youtubeId} placeholder="11 символов" onChange={e => patchTrack(i,{youtubeId:e.target.value})} /></label>
             <div className="mobile-song-card__numbers">
-              <label>Начало, сек.<input type="number" inputMode="numeric" min="0" max="86400" disabled={readonly || anyHintBusy} value={song.startSeconds ?? 0} onChange={e => patchTrack(i,{startSeconds:Number(e.target.value)})} /></label>
+              <label>Начало, сек.<input type="number" inputMode="numeric" min="0" max="86400" step="1" disabled={readonly || anyHintBusy} value={song.startSeconds ?? 0} onChange={e => patchTrack(i,{startSeconds:Number(e.target.value)})} /></label>
               <label>Баллы<input type="number" inputMode="numeric" min="0" max="100000" disabled={readonly || anyHintBusy} value={song.points} onChange={e => patchTrack(i,{points:Number(e.target.value)})} /></label>
             </div>
-            {/^[\\w-]{11}$/.test(song.youtubeId) && <button className="secondary" type="button" onClick={() => setPreview(song)}>▶ Посмотреть видео</button>}
+            {/^[\w-]{11}$/.test(song.youtubeId) && <button className="secondary" type="button" onClick={() => setPreview(song)}>▶ Посмотреть видео</button>}
             {!readonly && <div className="mobile-song-card__actions">
               <button type="button" className="secondary" disabled={anyHintBusy || i===0} onClick={() => moveTrack(i,-1)}>↑ Выше</button>
               <button type="button" className="secondary" disabled={anyHintBusy || i===editing.songs.length-1} onClick={() => moveTrack(i,1)}>↓ Ниже</button>
