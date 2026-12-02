@@ -29,3 +29,25 @@ export function cleanGeneratedHints(
   if (parsed.data.some(hint => secrets.some(secret => normalize(hint).includes(secret)))) return null;
   return parsed.data;
 }
+
+export function mergeReviewedHints(
+  previous: (string | null)[],
+  candidate: { first: string; second: string; third: string } | undefined,
+  title: string,
+  artist: string,
+): (string | null)[] {
+  const normalize = (text: string) => text.toLocaleLowerCase('ru').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const secrets = [title, artist].map(normalize).filter(text => text.length >= 3);
+  const next = [...previous];
+  const values = candidate ? [candidate.first, candidate.second, candidate.third] : [];
+  for (let i = 0; i < 3; i++) {
+    if (next[i]) continue;
+    const parsed = hintText.safeParse(values[i]);
+    if (!parsed.success) continue;
+    const normalized = normalize(parsed.data);
+    if (!/[а-яё]/iu.test(parsed.data) || !normalized || secrets.some(secret => normalized.includes(secret))) continue;
+    if (next.some(hint => hint && normalize(hint) === normalized)) continue;
+    next[i] = parsed.data;
+  }
+  return next;
+}

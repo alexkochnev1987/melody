@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { requestHints } from '@/lib/hint-stream';
 import { QRCodeSVG } from 'qrcode.react';
 import HostPlayer, { type HostPlayerHandle } from './host-player';
 import PlayerScreen from './player-screen';
@@ -48,6 +49,7 @@ export default function Home() {
   const [redeemingRecovery, setRedeemingRecovery] = useState(false);
   const [recoveryBusy, setRecoveryBusy] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [hintProgress, setHintProgress] = useState<{ ready: number; total: number } | null>(null);
   const [awardTo, setAwardTo] = useState('');
   const [adjustment, setAdjustment] = useState(0);
   const [inviteOrigin, setInviteOrigin] = useState('');
@@ -260,20 +262,27 @@ export default function Home() {
   }
   async function generateHints() {
     const candidates = songs.map(({ title, artist, category }) => ({ title, artist, category }));
-    if (candidates.length > 30 || candidates.some(s => !s.title.trim() || !s.artist.trim() || !s.category.trim())) {
+    if (!candidates.length || candidates.length > 30 || candidates.some(s => !s.title.trim() || !s.artist.trim() || !s.category.trim())) {
       setError('Для AI-подсказок заполни названия, артистов и категории (до 30 песен за раз).');
       return;
     }
-    setBusy(true); setError('');
+    setBusy(true); setError(''); setHintProgress({ ready: 0, total: candidates.length });
     try {
-      const res = await fetch('/api/hints', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ songs: candidates }) });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Не удалось создать подсказки');
-      const hints = new Map<number, string[]>(data.songs.map((s: { index: number; hints: string[] }) => [s.index, s.hints]));
-      setSongs(current => current.map((s, i) => { const generated = hints.get(i); return generated?.length ? { ...s, hints: generated, introHint: s.introHint || generated[0] } : s; }));
-      if (data.songs.some((s: { warning?: string }) => s.warning)) setError('Некоторые подсказки не прошли проверку. Их можно перегенерировать или ввести вручную.');
+      let succeeded = 0;
+      await requestHints({ songs: candidates }, batch => {
+        const hints = new Map(batch.filter(result => result.hints.length === 3).map(result => [result.index, result.hints]));
+        succeeded += hints.size;
+        setHintProgress({ ready: succeeded, total: candidates.length });
+        setSongs(current => current.map((song, i) => {
+          const generated = hints.get(i);
+          const expected = candidates[i];
+          if (!generated || !expected || song.title !== expected.title || song.artist !== expected.artist || song.category !== expected.category) return song;
+          return { ...song, hints: generated, introHint: song.introHint || generated[0] };
+        }));
+      });
+      if (succeeded < candidates.length) setError('Некоторые подсказки не прошли проверку. Их можно перегенерировать или ввести вручную.');
     } catch (err) { setError(err instanceof Error ? err.message : 'Ошибка подсказок'); }
-    finally { setBusy(false); }
+    finally { setBusy(false); setHintProgress(null); }
   }
   const stop = () => {
     localStorage.removeItem('melody-session');
@@ -351,7 +360,7 @@ export default function Home() {
           value={song.introHint ?? ''} placeholder="Выбери вариант или напиши свою шутку"
           onChange={e => setSongs(current => current.map((s,i) => i === index ? { ...s, introHint: e.target.value } : s))} />
       </div>
-      <label>Баллы<input type="number" min="0" max="100000" value={song.points} onChange={e => setSongs(songs.map((s, i) => i === index ? { ...s, points: Number(e.target.value) } : s))} /></label></div>)}<button className="secondary" onClick={() => setSongs([...songs, emptySong()])}>+ Добавить песню</button><button className="secondary" disabled={busy || songs.length > 30} onClick={generateHints}>✦ Сгенерировать смешные подсказки</button><label>Начальные очки каждому игроку
+      <label>Баллы<input type="number" min="0" max="100000" value={song.points} onChange={e => setSongs(songs.map((s, i) => i === index ? { ...s, points: Number(e.target.value) } : s))} /></label></div>)}<button className="secondary" onClick={() => setSongs([...songs, emptySong()])}>+ Добавить песню</button><button className="secondary" disabled={busy || songs.length > 30} onClick={generateHints}>{hintProgress ? `Подсказки: ${hintProgress.ready} из ${hintProgress.total}` : '✦ Сгенерировать смешные подсказки'}</button>{hintProgress && <p role="status">Готово: {hintProgress.ready} из {hintProgress.total} песен</p>}<label>Начальные очки каждому игроку
           <input type="number" min="1" max="100000" step="1" inputMode="numeric"
             value={startingPoints} onChange={e => setStartingPoints(Number(e.target.value))} />
         </label>

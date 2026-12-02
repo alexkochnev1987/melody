@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ALL_HINTS, canStartHintTask, songHintKey, type HintOperation, type HintTasks } from '@/lib/hint-activity';
 import type { HumorStyle } from '@/lib/humor-style';
+import { requestHints } from '@/lib/hint-stream';
 import { authClient } from '@/lib/auth-client';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -134,27 +135,21 @@ export default function Admin() {
       let succeeded = 0;
       let failed = 0;
       const preferences = { style: humorStyle, humorBrief: humorBrief.trim() };
-      for (let offset = 0; offset < selected.length; offset += 15) {
-        const batch = selected.slice(offset, offset + 15);
+      for (let offset = 0; offset < selected.length; offset += 30) {
+        const batch = selected.slice(offset, offset + 30);
         const songs = batch.map(index => ({
           title: snapshot.songs[index].title,
           artist: snapshot.songs[index].artist,
           category: snapshot.songs[index].category || 'Разное',
         }));
-        const res = await fetch('/api/hints', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ songs, ...preferences }),
-        });
-        const data: { songs?: { index: number; hints: string[] }[]; error?: string } = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Не удалось создать подсказки');
+        await requestHints({ songs, ...preferences }, results => {
         const updates = new Map<number, string[]>();
-        for (const result of data.songs ?? []) {
+        for (const result of results) {
           const index = batch[result.index];
           if (index === undefined) continue;
           if (result.hints.length === 3) { updates.set(index, result.hints); succeeded++; }
-          else failed++;
         }
+        failed = selected.length - succeeded;
         // Apply each batch immediately. Successful results survive a later batch failure.
         setEditing(current => {
           if (!current || current.id !== snapshot.id) return current;
@@ -162,9 +157,11 @@ export default function Admin() {
             const expected = snapshot.songs[index];
             const hints = updates.get(index);
             if (!hints || !expected || song.title !== expected.title ||
-              song.artist !== expected.artist || song.youtubeId !== expected.youtubeId) return song;
+              song.artist !== expected.artist || song.youtubeId !== expected.youtubeId || song.category !== expected.category) return song;
             return { ...song, hints, introHint: song.introHint?.trim() || hints[0] };
           }) };
+        });
+        setHintFeedback(old => ({ ...old, [key]: { text: `Готово: ${succeeded} из ${selected.length} песен`, error: false } }));
         });
       }
       if (!succeeded) throw new Error('Подсказки не прошли проверку. Попробуй другие пожелания к юмору.');
