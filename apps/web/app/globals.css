@@ -576,3 +576,25 @@ button, a, input, select, textarea { touch-action: manipulation; }
   .player-screen--choosing .player-screen__stat { padding: 8px 12px; }
   .player-screen--choosing .player-screen__center h1 { font-size: 24px; }
 }
+
+.player-screen__compact-result { display: grid; gap: 3px; width: 100%; padding: 8px 12px; background: #242635; border-radius: 12px; text-align: left; overflow-wrap: anywhere; }
+.player-screen__compact-result strong { color: #c7f763; font-size: 13px; }
+.player-screen__compact-result span { font-size: 12px; color: #c2c2d0; }
+.player-screen__picker .song-board--compact .song-board__choices { grid-template-columns: repeat(auto-fit,minmax(44px,1fr)); }
+.player-screen__center { overflow-y: auto; overscroll-behavior: contain; justify-content: safe center; }
+.player-screen__center > * { flex-shrink: 0; max-width: 100%; }
+.player-screen__leaderboard-row span { min-width: 0; overflow-wrap: anywhere; }
+.player-screen__leaderboard-row strong { flex-shrink: 0; }
+.player-screen__active-bid { overflow-wrap: anywhere; }
+.player-screen__action { flex-shrink: 0; }
+@media (max-width: 750px) {
+  .player-shell > header { flex: 0 0 auto; min-height: 48px; height: auto; padding-block: 6px; }
+  .player-screen__navigation { position: static; }
+  .player-screen__bid-action { flex: 0 1 auto; max-height: 55dvh; }
+  .player-screen__bid-action input { font-size: 16px; }
+}
+@media (max-width: 750px) and (max-height: 500px) {
+  .player-screen__meta { display: none; }
+  .player-screen__gaps { display: none; }
+  .player-screen__stop { height: 72px; min-height: 64px; }
+}
