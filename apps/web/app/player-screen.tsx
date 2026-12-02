@@ -41,7 +41,7 @@ export default function PlayerScreen({ state, playerId, room, connected, busy, o
   };
 
   return (
-    <section className={`player-screen${bidding || preparing ? ' player-screen--auction' : ''}`} aria-label="Экран игрока">
+    <section className={`player-screen${choosing && !showTable ? ' player-screen--choosing' : bidding || preparing ? ' player-screen--auction' : ''}`} aria-label="Экран игрока">
       <div className="player-screen__meta">
         <span className="eyebrow">КОМНАТА {room}</span>
         <span className={connected ? 'connection' : 'connection offline'}>
@@ -90,14 +90,14 @@ export default function PlayerScreen({ state, playerId, room, connected, busy, o
       {!showTable && <>
       <div className="player-screen__center" aria-live="polite" aria-atomic="true">
         <span className="player-screen__round">РАУНД {state.round} ИЗ {state.totalRounds} · {state.song.availablePoints ?? state.song.points} ОЧКОВ</span>
-        <h1>{view.title}</h1>
-        <p>{view.description}</p>
+        <h1>{choosing ? 'Твой выбор!' : view.title}</h1>
+        <p>{choosing ? 'Выбери категорию и мелодию' : view.description}</p>
         {state.auctionEnabled && (state.status === 'playing' || state.status === 'buzzed') && state.currentBid &&
           <div className="player-screen__active-bid">
             <strong>{state.players.find(p => p.id === state.currentBid?.playerId)?.name ?? 'Игрок'} · {state.currentBid.points} очков / {state.currentBid.seconds} с</strong>
             {state.status === 'playing' && <span>Осталось ~{Math.max(0, Math.ceil(state.remainingSeconds ?? state.currentBid.seconds))} с</span>}
           </div>}
-        {view.answer && <RoundResult song={state.song} result={state.roundResult} players={state.players} />}
+        {view.answer && !choosing && <RoundResult song={state.song} result={state.roundResult} players={state.players} />}
         {(bidding || preparing) && <div className="player-screen__auction">
           <AuctionSummary bid={state.currentBid} players={state.players}
             category={state.song.category ?? 'Разное'} nominal={state.song.points} introHint={state.introHint} />
@@ -108,7 +108,7 @@ export default function PlayerScreen({ state, playerId, room, connected, busy, o
           </div>
         }
         {choosing && <div className="player-screen__picker">
-          <SongBoard songs={state.board ?? []} disabled={busy || !connected} onChoose={onChoose} />
+          <SongBoard compact songs={state.board ?? []} disabled={busy || !connected} onChoose={onChoose} />
         </div>}
       </div>
 
