@@ -518,3 +518,23 @@ button, a, input, select, textarea { touch-action: manipulation; }
   .player-screen__stat { padding: 5px 8px; }
   .player-screen__stop { min-height: 90px; }
 }
+
+/* Mobile QA: keep controls reachable and prevent compact headers from overflowing. */
+@media (max-width: 750px) {
+  .shell > header { height: auto; min-height: 72px; flex-wrap: wrap; padding-block: 12px; }
+  .header-actions { min-width: 0; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+  .header-actions button { white-space: normal; }
+  .home-grid, .game-grid, .editor-meta { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .intro { padding-top: 12px; }
+  .intro h1 { font-size: clamp(36px, 10vw, 54px); letter-spacing: -2px; overflow-wrap: anywhere; }
+  .catalog-head, .table-heading { flex-wrap: wrap; gap: 12px; }
+  .catalog-head > *, .table-heading > * { min-width: 0; }
+  .mobile-song-card__fields input { width: 100%; min-width: 0; }
+  .mobile-song-card__actions button { min-height: 44px; overflow-wrap: anywhere; }
+  .player-screen__leaderboard { flex: 1 1 auto; }
+  .player-screen__navigation { position: sticky; bottom: env(safe-area-inset-bottom); z-index: 4; background: #1a1b29; padding-block: 6px; }
+}
+@media (max-width: 350px) {
+  .mobile-song-card__actions { grid-template-columns: 1fr 1fr; }
+  .mobile-song-card__actions button:last-child { grid-column: 1 / -1; }
+}
