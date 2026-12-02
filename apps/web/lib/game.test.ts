@@ -98,7 +98,7 @@ test('wrong answer loses wager once and opens second-chance replay', () => {
   assert.throws(()=>exec(g,{type:'buzz',id:'silent-stop',songId:'a',playerId:'two'}),/повторного воспроизведения/);
   g = exec(g,{type:'playback',id:'replay-play',songId:'a',active:true});
   assert.equal(hasActivePlayback(g),true);
-  assert.throws(()=>exec(g,{type:'buzz',id:'bidder-retry',songId:'a',playerId:'one'}),/повторного воспроизведения/);
+  assert.throws(()=>exec(g,{type:'buzz',id:'bidder-retry',songId:'a',playerId:'one'}),/STOP недоступен/);
   g = exec(g,{type:'buzz',id:'new-player',songId:'a',playerId:'two'});
   assert.equal(g.status,'secondBuzzed');
   assert.equal(g.playbackActive,false);
@@ -254,7 +254,7 @@ test('bidder cannot outbid their own leading offer, but may re-enter after someo
   assert.equal(g.currentBid?.playerId,'one');
 });
 
-test('wrong second-chance answer resumes replay with no extra penalty; bidder remains excluded', () => {
+test('wrong second-chance answer deducts points and blocks repeat STOP', () => {
   let g = prepared();
   g = exec(g,{type:'expire',id:'end',songId:'a'});
   g = exec(g,{type:'judge',id:'wrong',correct:false});
@@ -264,13 +264,13 @@ test('wrong second-chance answer resumes replay with no extra penalty; bidder re
   assert.throws(()=>exec(g,{type:'playback',id:'invalid-play',songId:'a',active:true}));
   g = exec(g,{type:'judge',id:'two-wrong',correct:false});
   assert.equal(g.status,'openAnswer');
-  assert.deepEqual(g.scoreEvents.map(e=>e.delta),[-50]);
+  assert.deepEqual(g.scoreEvents.map(e=>e.delta),[-50,-50]);
+  assert.deepEqual(g.blockedPlayerIds,['one','two']);
   g = exec(g,{type:'playback',id:'play-again',songId:'a',active:true});
   assert.throws(()=>exec(g,{type:'buzz',id:'bidder',songId:'a',playerId:'one'}));
-  g = exec(g,{type:'buzz',id:'two-retry',songId:'a',playerId:'two'});
-  g = exec(g,{type:'judge',id:'two-right',correct:true});
-  assert.equal(g.players[1].score,350);
-  assert.equal(g.status,'revealed');
+  assert.throws(()=>exec(g,{type:'buzz',id:'two-retry',songId:'a',playerId:'two'}),/STOP недоступен/);
+  assert.equal(g.players[1].score,250);
+  assert.equal(g.status,'openAnswer');
   assert.equal(g.scoreEvents.length,2);
 });
 

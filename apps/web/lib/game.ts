@@ -282,8 +282,11 @@ export function applyCommand(game: Game, command: Command): Game {
     }
     case 'buzz':
       player(command.playerId);
-      if (command.songId !== song.id || next.blockedPlayerIds.includes(command.playerId)) {
+      if (command.songId !== song.id) {
         throw new Error('Нажатие недоступно');
+      }
+      if (next.blockedPlayerIds.includes(command.playerId)) {
+        throw new Error(next.auctionEnabled ? 'STOP недоступен для этой песни после неверного ответа или ставки. Дождись следующей песни.' : 'Нажатие недоступно');
       }
       if (next.auctionEnabled) {
         if (next.status !== 'openAnswer' || next.currentBid?.playerId === command.playerId ||
