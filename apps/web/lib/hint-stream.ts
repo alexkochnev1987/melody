@@ -3,6 +3,7 @@ import type { HumorStyle } from './humor-style';
 export type HintResult = { index: number; hints: string[]; needsReview: boolean; warning?: string };
 export type HintStreamEvent = { type: 'batch'; songs: HintResult[] } | { type: 'done' } | { type: 'error'; error: string };
 type HintRequest = {
+  workflowId?: string;
   songs: { title: string; artist: string; category: string }[];
   style?: HumorStyle;
   humorBrief?: string;

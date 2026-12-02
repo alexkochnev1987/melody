@@ -15,8 +15,11 @@ ALTER TABLE game_sets ADD COLUMN IF NOT EXISTS music_brief text NOT NULL DEFAULT
 ALTER TABLE game_sets ADD COLUMN IF NOT EXISTS categories jsonb NOT NULL DEFAULT '[]';
 CREATE TABLE IF NOT EXISTS ai_work_leases (
   user_id text PRIMARY KEY REFERENCES "user"(id) ON DELETE CASCADE,
-  token text NOT NULL, expires_at timestamptz NOT NULL
+  token text, workflow_id text, closing boolean NOT NULL DEFAULT false, expires_at timestamptz NOT NULL
 );
+ALTER TABLE ai_work_leases ADD COLUMN IF NOT EXISTS workflow_id text;
+ALTER TABLE ai_work_leases ADD COLUMN IF NOT EXISTS closing boolean NOT NULL DEFAULT false;
+ALTER TABLE ai_work_leases ALTER COLUMN token DROP NOT NULL;
 CREATE TABLE IF NOT EXISTS game_set_starts (
   user_id text NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
   request_id text NOT NULL, fingerprint text NOT NULL,
