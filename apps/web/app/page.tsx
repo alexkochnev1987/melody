@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { requestHints } from '@/lib/hint-stream';
 import { QRCodeSVG } from 'qrcode.react';
 import HostPlayer, { type HostPlayerHandle } from './host-player';
 import PlayerScreen from './player-screen';
@@ -260,18 +261,24 @@ export default function Home() {
   }
   async function generateHints() {
     const candidates = songs.map(({ title, artist, category }) => ({ title, artist, category }));
-    if (candidates.length > 30 || candidates.some(s => !s.title.trim() || !s.artist.trim() || !s.category.trim())) {
+    if (!candidates.length || candidates.length > 30 || candidates.some(s => !s.title.trim() || !s.artist.trim() || !s.category.trim())) {
       setError('Для AI-подсказок заполни названия, артистов и категории (до 30 песен за раз).');
       return;
     }
     setBusy(true); setError('');
     try {
-      const res = await fetch('/api/hints', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ songs: candidates }) });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Не удалось создать подсказки');
-      const hints = new Map<number, string[]>(data.songs.map((s: { index: number; hints: string[] }) => [s.index, s.hints]));
-      setSongs(current => current.map((s, i) => { const generated = hints.get(i); return generated?.length ? { ...s, hints: generated, introHint: s.introHint || generated[0] } : s; }));
-      if (data.songs.some((s: { warning?: string }) => s.warning)) setError('Некоторые подсказки не прошли проверку. Их можно перегенерировать или ввести вручную.');
+      let succeeded = 0;
+      await requestHints({ songs: candidates }, batch => {
+        const hints = new Map(batch.filter(result => result.hints.length === 3).map(result => [result.index, result.hints]));
+        succeeded += hints.size;
+        setSongs(current => current.map((song, i) => {
+          const generated = hints.get(i);
+          const expected = candidates[i];
+          if (!generated || !expected || song.title !== expected.title || song.artist !== expected.artist || song.category !== expected.category) return song;
+          return { ...song, hints: generated, introHint: song.introHint || generated[0] };
+        }));
+      });
+      if (succeeded < candidates.length) setError('Некоторые подсказки не прошли проверку. Их можно перегенерировать или ввести вручную.');
     } catch (err) { setError(err instanceof Error ? err.message : 'Ошибка подсказок'); }
     finally { setBusy(false); }
   }
