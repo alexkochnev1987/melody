@@ -277,7 +277,7 @@ export default function Admin() {
               <label>Начало, сек.<input type="number" inputMode="numeric" min="0" max="86400" step="1" disabled={readonly || anyHintBusy} value={song.startSeconds ?? 0} onChange={e => patchTrack(i,{startSeconds:Number(e.target.value)})} /></label>
               <label>Баллы<input type="number" inputMode="numeric" min="0" max="100000" disabled={readonly || anyHintBusy} value={song.points} onChange={e => patchTrack(i,{points:Number(e.target.value)})} /></label>
             </div>
-            {/^[\w-]{11}$/.test(song.youtubeId) && <button className="secondary" type="button" onClick={() => setPreview(song)}>▶ Посмотреть видео</button>}
+            {/^[\w-]{11}$/.test(song.youtubeId) ? <button className="secondary" type="button" onClick={() => setPreview(song)}>▶ Посмотреть видео</button> : <a className="search-link" target="_blank" rel="noreferrer" href={`https://www.youtube.com/results?search_query=${encodeURIComponent(song.artist + " " + song.title)}`}>Найти видео</a>}
             {!readonly && <div className="mobile-song-card__actions">
               <button type="button" className="secondary" disabled={anyHintBusy || i===0} onClick={() => moveTrack(i,-1)}>↑ Выше</button>
               <button type="button" className="secondary" disabled={anyHintBusy || i===editing.songs.length-1} onClick={() => moveTrack(i,1)}>↓ Ниже</button>
