@@ -419,7 +419,7 @@ export function applyCommand(game: Game, command: Command): Game {
 }
 
 /** Player and TV snapshots must never reveal upcoming titles or the YouTube ID. */
-export function publicGame(game: Game) {
+export function publicGame(game: Game, now = Date.now()) {
   const song = game.songs[game.songIndex];
   const played = playedIds(game);
   const revealed = game.status === 'revealed' || game.status === 'finished';
@@ -435,9 +435,9 @@ export function publicGame(game: Game) {
     choiceOpen: game.choiceOpen !== false,
     round: Math.min(game.songs.length, Math.max(1, currentRound)), totalRounds: game.songs.length,
     players: game.players, winnerId: game.winnerId, chooserId: game.chooserId ?? null,
-    blockedPlayerIds: game.blockedPlayerIds, playbackActive: hasActivePlayback(game),
+    blockedPlayerIds: game.blockedPlayerIds, playbackActive: hasActivePlayback(game, now),
     remainingSeconds: game.auctionEnabled && game.currentBid ?
-      Math.max(0, game.currentBid.seconds - playbackUsedMs(game) / 1000) : null,
+      Math.max(0, game.currentBid.seconds - playbackUsedMs(game, now) / 1000) : null,
     board: game.songs.map(s => ({
       id: s.id, category: s.category || 'Разное', points: s.points,
       played: played.includes(s.id), selected: s.id === song.id && isPreparation,
