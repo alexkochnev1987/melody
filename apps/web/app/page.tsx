@@ -40,6 +40,7 @@ export default function Home() {
   const [startingPoints, setStartingPoints] = useState(300);
   const [previewId, setPreviewId] = useState('');
   const [error, setError] = useState('');
+  const [generationError, setGenerationError] = useState<{ message: string } | null>(null);
   const [connected, setConnected] = useState(true);
   const [recoverable, setRecoverable] = useState<RecoverablePlayer | null>(null);
   const [checkingRecovery, setCheckingRecovery] = useState(false);
@@ -241,13 +242,20 @@ export default function Home() {
   }
 
   async function generate() {
-    setBusy(true); setError('');
+    setBusy(true); setError(''); setGenerationError(null);
     try {
       const res = await fetch('/api/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt: aiPrompt, count: aiCount }) });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Ошибка генерации');
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        setGenerationError({ message: typeof data?.error === 'string' ? data.error : 'Сервер не смог завершить генерацию. Попробуйте позже.' });
+        return;
+      }
+      if (!Array.isArray(data?.songs) || !data.songs.length) {
+        setGenerationError({ message: 'AI не вернул песни. Измените описание и попробуйте ещё раз.' });
+        return;
+      }
       setSongs((data.songs as { title: string; artist: string; youtubeId: string; category?: string; hints?: string[]; videoTitle: string; channel: string; verification: 'verified' | 'unavailable' | 'missing' }[]).map(song => ({ ...song, candidateId: song.youtubeId, youtubeId: '', points: 10, category: song.category || 'Разное', hints: song.hints ?? [] })));
-    } catch (err) { setError(err instanceof Error ? err.message : 'Ошибка'); }
+    } catch { setGenerationError({ message: 'Не удалось получить подборку. Проверьте подключение и попробуйте ещё раз.' }); }
     finally { setBusy(false); }
   }
   async function generateHints() {
@@ -325,7 +333,7 @@ export default function Home() {
         </details>
       </section>
       <section className="panel"><span className="eyebrow">ДЛЯ ВЕДУЩЕГО</span><h2>Создать игру</h2><p className="muted">Добавь песни и назначь баллы за правильный ответ.</p>
-      <div className="ai-box"><div className="ai-heading">✦ Подборка с AI</div><p className="muted">Опиши вечеринку — AI найдёт песни и ссылки, а YouTube проверит видео одним запросом.</p><label>Какую музыку подбираем?<textarea value={aiPrompt} onChange={e => setAiPrompt(e.target.value)} maxLength={500} placeholder="Например: танцевальные хиты 2000-х для вечеринки" /></label><label>Количество песен<input type="number" min="1" max="30" value={aiCount || ''} aria-invalid={invalidAiCount} aria-describedby={invalidAiCount ? 'ai-count-error' : undefined} onChange={e => setAiCount(Number(e.target.value))} /></label>{invalidAiCount && <p id="ai-count-error" className="field-error" role="alert">Можно выбрать от 1 до 30 песен.</p>}<button className="secondary" disabled={busy || aiPrompt.trim().length < 5 || invalidAiCount} onClick={generate}>{busy ? 'Ищем и проверяем…' : '✦ Сгенерировать подборку'}</button><p className="hint">Генерация заменит текущий список. Проверь каждую песню и выбери видео перед игрой.</p></div>
+      <div className="ai-box"><div className="ai-heading">✦ Подборка с AI</div><p className="muted">Опиши вечеринку — AI найдёт песни и ссылки, а YouTube проверит видео одним запросом.</p><label>Какую музыку подбираем?<textarea value={aiPrompt} onChange={e => setAiPrompt(e.target.value)} maxLength={500} placeholder="Например: танцевальные хиты 2000-х для вечеринки" /></label><label>Количество песен<input type="number" min="1" max="30" value={aiCount || ''} aria-invalid={invalidAiCount} aria-describedby={invalidAiCount ? 'ai-count-error' : undefined} onChange={e => setAiCount(Number(e.target.value))} /></label>{invalidAiCount && <p id="ai-count-error" className="field-error" role="alert">Можно выбрать от 1 до 30 песен.</p>}<button className="secondary" disabled={busy || aiPrompt.trim().length < 5 || invalidAiCount} onClick={generate}>{busy ? 'Ищем и проверяем…' : '✦ Сгенерировать подборку'}</button>{generationError && <div className="notice" role="alert"><strong>Не удалось создать подборку</strong><p>{generationError.message}</p></div>}<p className="hint">Генерация заменит текущий список. Проверь каждую песню и выбери видео перед игрой.</p></div>
       {songs.map((song, index) => <div className="song-form" key={index}><div className="song-head"><strong>Песня {index + 1}</strong>{songs.length > 1 && <button className="text-button" onClick={() => setSongs(songs.filter((_, i) => i !== index))}>Убрать</button>}</div>{(['title', 'artist', 'youtubeId'] as const).map(field => <input aria-label={`${field === 'title' ? 'Название песни' : field === 'artist' ? 'Исполнитель' : 'YouTube ID'} ${index+1}`} key={field} placeholder={{ title: 'Название песни', artist: 'Исполнитель', youtubeId: 'YouTube ID (11 символов)' }[field]} value={song[field]} onChange={e => setSongs(songs.map((s, i) => i === index ? { ...s, [field]: e.target.value } : s))} />)}
       {song.verification === 'verified' && song.candidateId && <div className="video-result"><span className="verified">✓ YouTube: доступно для встраивания</span><strong>{song.videoTitle}</strong><span className="muted">{song.channel}</span><button className="secondary" onClick={() => setPreviewId(previewId === song.candidateId ? '' : song.candidateId || '')}>{previewId === song.candidateId ? 'Закрыть предпросмотр' : 'Посмотреть видео'}</button>{previewId === song.candidateId && <div className="video"><iframe title={`Предпросмотр ${song.videoTitle}`} src={`https://www.youtube.com/embed/${song.candidateId}`} allow="encrypted-media; picture-in-picture" allowFullScreen /></div>}<a className="search-link" target="_blank" rel="noreferrer" href={`https://www.youtube.com/watch?v=${song.candidateId}`}>Открыть на YouTube</a><button className="secondary" onClick={() => setSongs(songs.map((s, i) => i === index ? { ...s, youtubeId: s.candidateId || '' } : s))}>{song.youtubeId === song.candidateId ? '✓ Видео выбрано' : 'Выбрать это видео'}</button><span className="hint">Проверь, что это нужная версия и она воспроизводится в твоём регионе.</span></div>}
       {song.verification === 'missing' && <p className="hint">GPT не нашёл подтверждённое подходящее видео. Найди его вручную.</p>}
