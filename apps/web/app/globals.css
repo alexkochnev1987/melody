@@ -627,3 +627,6 @@ button, a, input, select, textarea { touch-action: manipulation; }
   .manual-category-actions { grid-template-columns:minmax(0,1fr); }
   .manual-category-grid { grid-template-columns:minmax(0,1fr); }
 }
+
+.manual-generation-fields { display:grid; gap:12px; border:0; margin:0; padding:0; min-width:0; }
+.manual-generation .hint-tone-panel { margin:12px 0 0; min-width:0; }

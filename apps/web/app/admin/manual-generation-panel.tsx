@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { musicKey, type CategorySuggestion } from '@/lib/ai-game/categories';
 import { editableCategorySchema, type EditableCategory } from '@/lib/ai-game/game-metadata';
 import { categoryTarget, countCategory, type CategoryJob, type EditorTrack } from '@/lib/ai-game/manual-generation';
@@ -15,8 +15,9 @@ type Props = {
   onGenerate: (jobs: CategoryJob[]) => void;
   progress: string;
   feedback: string[];
+  hintControls?: ReactNode;
 };
-export default function ManualGenerationPanel({ brief, categories, songs, busy, onBrief, onCategories, onSuggest, onGenerate, progress, feedback }: Props) {
+export default function ManualGenerationPanel({ brief, categories, songs, busy, onBrief, onCategories, onSuggest, onGenerate, progress, feedback, hintControls }: Props) {
   const [suggestions, setSuggestions] = useState<CategorySuggestion[]>([]);
   const [suggestionCount, setSuggestionCount] = useState(6);
   const [suggestionNote, setSuggestionNote] = useState('');
@@ -33,6 +34,7 @@ export default function ManualGenerationPanel({ brief, categories, songs, busy, 
     points: category.points ?? 10,
   })).filter(job => job.count > 0);
   const requested = jobs.reduce((sum, job) => sum + job.count, 0);
+  const validCategories = categories.every(category => editableCategorySchema.safeParse(category).success);
   const validJobs = jobs.every(job => Number.isInteger(job.count) && job.count <= 30 && Number.isInteger(job.points) && job.points >= 0 && job.points <= 100000);
   function toggle(title: string, checked: boolean) {
     const key = musicKey(title);
@@ -66,6 +68,7 @@ export default function ManualGenerationPanel({ brief, categories, songs, busy, 
     resetForm();
   }
   return <section className="ai-box manual-generation" aria-label="Подбор песен с AI" aria-busy={busy}>
+    <fieldset className="manual-generation-fields" disabled={busy}>
     <h2 className="ai-heading">✦ Подбор песен с AI</h2>
     <p className="muted">Опиши музыку для всей игры, выбери категории и наполни их песнями. Проверенные видео получат подсказки автоматически.</p>
     <label>Общий музыкальный запрос
@@ -115,8 +118,10 @@ export default function ManualGenerationPanel({ brief, categories, songs, busy, 
       <div className="manual-category-buttons"><button type="button" className="secondary" onClick={saveCategory}>{editingCategory ? 'Применить изменения' : 'Добавить категорию'}</button>{editingCategory && <button type="button" className="secondary" onClick={resetForm}>Отмена</button>}</div>
     </details>
     <p className="hint">Выбрано категорий: {selectedCategories.length} · новых песен: {requested} · максимум 30 за один запрос к категории и 100 в игре.</p>
-    {(!validJobs || songs.length + requested > 100) && <p className="field-error" role="alert">Проверь количество и баллы. Уменьши число новых песен.</p>}
-    <button type="button" disabled={busy || !validBrief || !jobs.length || !validJobs || songs.length + requested > 100} onClick={() => onGenerate(jobs)}>Подобрать {requested || ''} песен и подсказки</button>
+    {(!validCategories || !validJobs || songs.length + requested > 100) && <p className="field-error" role="alert">Проверь количество и баллы. Уменьши число новых песен.</p>}
+    {hintControls}
+    <button type="button" disabled={busy || !validBrief || !jobs.length || !validCategories || !validJobs || songs.length + requested > 100} onClick={() => onGenerate(jobs)}>Подобрать {requested || ''} песен и подсказки</button>
+    </fieldset>
     {progress && <p className="manual-generation-progress" role="status" aria-live="polite">{progress}</p>}
     {feedback.length > 0 && <div className="manual-generation-feedback" role="status">{feedback.map((message, index) => <p key={index}>{message}</p>)}</div>}
   </section>;

@@ -262,6 +262,14 @@ export default function Admin() {
       return;
     }
     if (!selected.length) return;
+    const stored = catalog?.games.find(item => item.id === game.id);
+    if (!stored || selected.some(index => {
+      const current = game.songs[index]; const previous = stored.songs[index];
+      return !current || !previous || current.title !== previous.title || current.artist !== previous.artist || current.youtubeId !== previous.youtubeId;
+    })) {
+      setHintFeedback(old => ({ ...old, [key]: { text: 'Сначала сохрани игру: список песен изменился.', error: true } }));
+      return;
+    }
     await runHintTask(key, 'save', async () => {
       const updates = selected.map(index => {
         const song = game.songs[index];
@@ -333,7 +341,7 @@ export default function Admin() {
         Ставка не может превышать текущий баланс игрока.</p>
     </section>}
     {!catalog ? <div className="panel">Загружаем игры…</div> : !editing ? <>
-      <div className="catalog-head"><div><span className="eyebrow">ТВОЯ МУЗЫКАЛЬНАЯ КОЛЛЕКЦИЯ</span><h1>Игры для любой компании</h1><p className="muted">Выбери готовый набор или создай свой. Комнату для игроков можно открыть в любой момент.</p></div><button className="new-game" disabled={!catalog.user} onClick={() => openEditing(emptyGame())}>+ Создать игру</button></div>
+      <div className="catalog-head"><div><span className="eyebrow">ТВОЯ МУЗЫКАЛЬНАЯ КОЛЛЕКЦИЯ</span><h1>Игры для любой компании</h1><p className="muted">Выбери готовый набор или создай свой. Комнату для игроков можно открыть в любой момент.</p></div><button className="new-game" disabled={!catalog.user} onClick={() => openEditing({ ...emptyGame(), starting_points: startingPoints })}>+ Создать игру</button></div>
       {!catalog.user && <div className="login-hint">{catalog.googleConfigured ? 'Войди через Google, чтобы копировать и создавать игры.' : 'Для создания своих игр нужно подключить вход через Google.'}</div>}
       <h2>Общие игры</h2><div className="catalog-grid">{catalog.games.filter(g => !g.owner_id).map(g => <article className="panel game-card" key={g.id}><span className="game-mark">♫</span><span className="eyebrow">ОБЩИЙ НАБОР</span><h2>{g.title}</h2><p className="muted">{g.description}</p><p>{g.songs.length} песен</p><button className="secondary" onClick={() => openEditing(g)}>Посмотреть песни</button><button disabled={!catalog.user || busy} onClick={() => copy(g.id)}>Скопировать к себе</button></article>)}</div>
       <h2 className="section-title">Мои игры</h2>{catalog.user ? <div className="catalog-grid">{catalog.games.filter(g => g.owner_id === catalog.user?.id).map(g => <article className="panel game-card" key={g.id}><span className="game-mark">♪</span><span className="eyebrow">МОЯ ИГРА</span><h2>{g.title}</h2><p className="muted">{g.description || 'Своя музыкальная подборка'}</p><p>{g.songs.length} песен</p><button className="secondary" onClick={() => openEditing(g)}>Редактировать</button><button disabled={busy || !g.songs.length || !Number.isSafeInteger(startingPoints) || startingPoints < 1 || startingPoints > 100000} onClick={() => start(g.id)}>Создать комнату</button></article>)}{catalog.games.every(g => g.owner_id !== catalog.user?.id) && <p className="muted">Пока нет своих игр. Создай игру или скопируй общий набор.</p>}</div> : <p className="muted">Здесь будут игры, которые ты создашь или скопируешь.</p>}
@@ -343,7 +351,25 @@ export default function Admin() {
       <section className="panel"><fieldset className="editor-fields" disabled={busy}><div className="editor-meta"><label>Название игры<input disabled={readonly} value={editing.title} onChange={e => setEditing({ ...editing, title: e.target.value })} placeholder="Например, Вечеринка 2000-х" /></label><label>Описание<input disabled={readonly} value={editing.description} onChange={e => setEditing({ ...editing, description: e.target.value })} placeholder="Для кого и какое настроение" /></label></div>
       {!readonly && <ManualGenerationPanel key={editing.id || 'new'} brief={editing.music_brief ?? ''} categories={mergeCategories(editing.categories ?? [], editing.songs)} songs={editing.songs} busy={busy || anyHintBusy}
         onBrief={music_brief => setEditing(current => current ? { ...current, music_brief } : current)} onCategories={updateCategories}
-        onSuggest={suggestCategories} onGenerate={generateCategories} progress={generationProgress} feedback={generationFeedback} />}
+        onSuggest={suggestCategories} onGenerate={generateCategories} progress={generationProgress} feedback={generationFeedback}
+        hintControls={<details className="manual-category-form"><summary>Настройки шуток (необязательно)</summary><section className="hint-tone-panel" aria-label="Настройки юмора AI">
+        <h3>Как должна звучать шутка?</h3>
+        <p className="muted">Меньше шаблонных AI-фраз, больше живой человеческой речи. Выбери тон для следующей генерации.</p>
+        <div className="hint-tone-options" role="group" aria-label="Стиль подсказок">
+          {humorModes.map(mode => <button key={mode.id} type="button"
+            aria-pressed={humorStyle === mode.id}
+            className={humorStyle === mode.id ? 'hint-tone-option hint-tone-option--selected' : 'hint-tone-option'}
+            onClick={() => setHumorStyle(mode.id)}>
+            <strong>{mode.title}</strong><span>{mode.example}</span>
+          </button>)}
+        </div>
+        <label>Пожелания к шуткам (необязательно)
+          <textarea maxLength={300} rows={3} value={humorBrief}
+            onChange={e => setHumorBrief(e.target.value)}
+            placeholder="Например: шутки как у друзей на кухне, немного самоиронии, без пафоса и банальных метафор" />
+        </label>
+        <p className="hint">Эти настройки используются только при следующей генерации. Уже выбранные и сохранённые подсказки не меняются.</p>
+      </section></details>} />}
 
       <div className="table-heading"><div><span className="eyebrow">СОСТАВ ИГРЫ</span><h2>Песни · {editing.songs.length}</h2></div>{!readonly && <button className="secondary table-add" disabled={anyHintBusy || editing.songs.length >= 100} onClick={() => setEditing({ ...editing, songs: [...editing.songs, blankSong()] })}>+ Добавить песню</button>}</div>
       <div className="table-scroll"><table><thead><tr><th>№</th><th>Название</th><th>Исполнитель</th><th>Категория</th><th>YouTube ID</th><th>Начало, сек.</th><th>Баллы</th><th>Видео</th>{!readonly && <th>Порядок</th>}</tr></thead><tbody>{editing.songs.map((s, i) => <tr key={i}><td>{i+1}</td><td><input aria-label={`Название песни ${i+1}`} disabled={readonly || Boolean(hintTasks[ALL_HINTS] || hintTasks[songHintKey(i)])} value={s.title} onChange={e => patchTrack(i, { title: e.target.value })} /></td><td><input aria-label={`Исполнитель ${i+1}`} disabled={readonly || Boolean(hintTasks[ALL_HINTS] || hintTasks[songHintKey(i)])} value={s.artist} onChange={e => patchTrack(i, { artist: e.target.value })} /></td><td><input aria-label={`Категория песни ${i+1}`} disabled={readonly || Boolean(hintTasks[ALL_HINTS] || hintTasks[songHintKey(i)])} value={s.category || 'Разное'} maxLength={60} onChange={e => patchTrack(i, { category: e.target.value })} /></td><td><input aria-label={`YouTube ID ${i+1}`} disabled={readonly || Boolean(hintTasks[ALL_HINTS] || hintTasks[songHintKey(i)])} value={s.youtubeId} onChange={e => patchTrack(i, { youtubeId: e.target.value })} placeholder="11 символов" /></td><td><input className="points" aria-label={`Начало в секундах ${i+1}`} disabled={readonly || Boolean(hintTasks[ALL_HINTS] || hintTasks[songHintKey(i)])} type="number" min="0" max="86400" step="1" value={s.startSeconds ?? 0} onChange={e => patchTrack(i, { startSeconds: Number(e.target.value) })} /></td><td><input className="points" aria-label={`Баллы ${i+1}`} disabled={readonly || Boolean(hintTasks[ALL_HINTS] || hintTasks[songHintKey(i)])} type="number" min="0" max="100000" value={s.points} onChange={e => patchTrack(i, { points: Number(e.target.value) })} /></td><td>{/^[\w-]{11}$/.test(s.youtubeId) ? <button className="text-button" onClick={() => setPreview(s)}>▶ Посмотреть</button> : <a className="search-link" target="_blank" rel="noreferrer" href={`https://www.youtube.com/results?search_query=${encodeURIComponent(s.artist + ' ' + s.title)}`}>Найти</a>}</td>{!readonly && <td><div className="row-actions"><button aria-label="Поднять песню" disabled={anyHintBusy || i === 0} onClick={() => moveTrack(i,-1)}>↑</button><button aria-label="Опустить песню" disabled={anyHintBusy || i === editing.songs.length-1} onClick={() => moveTrack(i,1)}>↓</button><button aria-label="Удалить песню" disabled={anyHintBusy} onClick={() => setEditing({ ...editing, songs: editing.songs.filter((_, n) => n !== i) })}>×</button></div></td>}</tr>)}</tbody></table>{editing.songs.length === 0 && <p className="muted">Пока нет песен. Добавь первую вручную или с помощью AI.</p>}</div>
@@ -368,24 +394,6 @@ export default function Admin() {
           </div>
         </details>)}
       </div>
-      {!readonly && <section className="hint-tone-panel" aria-label="Настройки юмора AI">
-        <h3>Как должна звучать шутка?</h3>
-        <p className="muted">Меньше шаблонных AI-фраз, больше живой человеческой речи. Выбери тон для следующей генерации.</p>
-        <div className="hint-tone-options" role="group" aria-label="Стиль подсказок">
-          {humorModes.map(mode => <button key={mode.id} type="button"
-            aria-pressed={humorStyle === mode.id}
-            className={humorStyle === mode.id ? 'hint-tone-option hint-tone-option--selected' : 'hint-tone-option'}
-            onClick={() => setHumorStyle(mode.id)}>
-            <strong>{mode.title}</strong><span>{mode.example}</span>
-          </button>)}
-        </div>
-        <label>Пожелания к шуткам (необязательно)
-          <textarea maxLength={300} rows={3} value={humorBrief}
-            onChange={e => setHumorBrief(e.target.value)}
-            placeholder="Например: шутки как у друзей на кухне, немного самоиронии, без пафоса и банальных метафор" />
-        </label>
-        <p className="hint">Эти настройки используются только при следующей генерации. Уже выбранные и сохранённые подсказки не меняются.</p>
-      </section>}
       {!readonly && editing.songs.length > 0 && <div className="hint-editor" aria-busy={Boolean(hintTasks[ALL_HINTS])}>
         <h3>Предыгровые подсказки для всей игры</h3>
         <button className="secondary" disabled={busy || anyHintBusy} onClick={() => generateHints()}>
