@@ -1,5 +1,7 @@
 'use client';
 
+import { useState } from 'react';
+
 export type BoardChoice = {
   id: string;
   category: string;
@@ -12,17 +14,20 @@ type Props = {
   songs: BoardChoice[];
   onChoose?: (songId: string) => void;
   disabled?: boolean;
+  compact?: boolean;
 };
 
 /** Public board intentionally renders neither song titles nor YouTube links. */
-export default function SongBoard({ songs, onChoose, disabled = false }: Props) {
+export default function SongBoard({ songs, onChoose, disabled = false, compact = false }: Props) {
   const groups = Array.from(new Set(songs.map(song => song.category || 'Разное')));
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const active = expanded ?? groups.find(category => songs.some(song => (song.category || 'Разное') === category && !song.played));
   return (
-    <div className="song-board" aria-label="Выбор следующей песни">
+    <div className={`song-board${compact ? " song-board--compact" : ""}`} aria-label="Выбор следующей песни">
       {groups.map(category => (
         <section className="song-board__category" key={category}>
-          <h3>{category}</h3>
-          <div className="song-board__choices">
+          {compact ? <button type="button" className="song-board__category-toggle secondary" aria-expanded={active === category} onClick={() => setExpanded(active === category ? "" : category)}><span>{category}</span><small>{songs.filter(song => (song.category || "Разное") === category && !song.played).length} осталось {active === category ? "⌃" : "⌄"}</small></button> : <h3>{category}</h3>}
+          <div className="song-board__choices" hidden={compact && active !== category}>
             {songs.filter(song => (song.category || 'Разное') === category).map(song => (
               <button
                 key={song.id}

@@ -21,7 +21,7 @@ type Props = {
 };
 
 export default function PlayerScreen({ state, playerId, room, connected, busy, onBuzz, onChoose, onBid,
-  recoveryCode, recoveryBusy, onRefreshRecovery }: Props) {
+}: Props) {
   const [showTable, setShowTable] = useState(false);
   const view = getPlayerView(state, playerId, connected, busy);
   const choosing = state.status === 'revealed' && state.chooserId === playerId &&
@@ -41,7 +41,7 @@ export default function PlayerScreen({ state, playerId, room, connected, busy, o
   };
 
   return (
-    <section className={`player-screen${bidding || preparing ? ' player-screen--auction' : ''}`} aria-label="Экран игрока">
+    <section className={`player-screen${choosing && !showTable ? ' player-screen--choosing' : bidding || preparing ? ' player-screen--auction' : ''}`} aria-label="Экран игрока">
       <div className="player-screen__meta">
         <span className="eyebrow">КОМНАТА {room}</span>
         <span className={connected ? 'connection' : 'connection offline'}>
@@ -65,7 +65,7 @@ export default function PlayerScreen({ state, playerId, room, connected, busy, o
         </div>
       </div>
 
-      <div aria-label="Разница до соседей по таблице" style={{display:'flex',justifyContent:'space-between',gap:12,marginBottom:12}}>
+      <div aria-label="Разница до соседей по таблице" className="player-screen__gaps">
         {(() => {
           const ranked=[...state.players].sort((a,b)=>b.score-a.score||a.name.localeCompare(b.name,'ru'));
           const position=ranked.findIndex(p=>p.id===playerId);
@@ -77,27 +77,28 @@ export default function PlayerScreen({ state, playerId, room, connected, busy, o
           </>;
         })()}
       </div>
-      <nav aria-label="Навигация игрока" style={{display:'flex',gap:12,marginBottom:16}}>
-        <button type="button" className={!showTable ? '' : 'secondary'} onClick={() => setShowTable(false)}>🎮 Игра</button>
-        <button type="button" className={showTable ? '' : 'secondary'} onClick={() => setShowTable(true)}>🏆 Таблица</button>
+      <nav aria-label="Навигация игрока" className="player-screen__navigation">
+        <button type="button" aria-pressed={!showTable} className={!showTable ? '' : 'secondary'} onClick={() => setShowTable(false)}>🎮 Игра</button>
+        <button type="button" aria-pressed={showTable} className={showTable ? '' : 'secondary'} onClick={() => setShowTable(true)}>🏆 Таблица</button>
       </nav>
-      {showTable && <section aria-label="Таблица результатов" style={{display:'grid',gap:8}}>
+      {showTable && <section aria-label="Таблица результатов" className="player-screen__leaderboard">
         {[...state.players].sort((a,b) => b.score-a.score || a.name.localeCompare(b.name,'ru')).map((participant,index) =>
-          <div key={participant.id} style={{display:'flex',justifyContent:'space-between',padding:12,border:'1px solid currentColor',borderRadius:10,fontWeight:participant.id===playerId?700:400}}>
+          <div key={participant.id} className={`player-screen__leaderboard-row${participant.id===playerId ? ' player-screen__leaderboard-row--self' : ''}`}>
             <span>{index+1}. {participant.name}{participant.id===playerId?' (ты)':''}</span><strong>{participant.score}</strong>
           </div>)}
       </section>}
       {!showTable && <>
       <div className="player-screen__center" aria-live="polite" aria-atomic="true">
         <span className="player-screen__round">РАУНД {state.round} ИЗ {state.totalRounds} · {state.song.availablePoints ?? state.song.points} ОЧКОВ</span>
-        <h1>{view.title}</h1>
-        <p>{view.description}</p>
+        <h1>{choosing ? 'Твой выбор!' : view.title}</h1>
+        <p>{choosing ? 'Выбери категорию и мелодию' : view.description}</p>
         {state.auctionEnabled && (state.status === 'playing' || state.status === 'buzzed') && state.currentBid &&
           <div className="player-screen__active-bid">
             <strong>{state.players.find(p => p.id === state.currentBid?.playerId)?.name ?? 'Игрок'} · {state.currentBid.points} очков / {state.currentBid.seconds} с</strong>
             {state.status === 'playing' && <span>Осталось ~{Math.max(0, Math.ceil(state.remainingSeconds ?? state.currentBid.seconds))} с</span>}
           </div>}
-        {view.answer && <RoundResult song={state.song} result={state.roundResult} players={state.players} />}
+        {view.answer && choosing && state.song.title && <div className="player-screen__compact-result" role="status"><strong>{state.roundResult?.playerId === playerId ? `✓ Угадано · +${state.roundResult.points} очков` : 'Предыдущая мелодия'}</strong><span>{state.song.title} — {state.song.artist}</span></div>}
+        {view.answer && !choosing && <RoundResult song={state.song} result={state.roundResult} players={state.players} />}
         {(bidding || preparing) && <div className="player-screen__auction">
           <AuctionSummary bid={state.currentBid} players={state.players}
             category={state.song.category ?? 'Разное'} nominal={state.song.points} introHint={state.introHint} />
@@ -108,7 +109,7 @@ export default function PlayerScreen({ state, playerId, room, connected, busy, o
           </div>
         }
         {choosing && <div className="player-screen__picker">
-          <SongBoard songs={state.board ?? []} disabled={busy || !connected} onChoose={onChoose} />
+          <SongBoard compact songs={state.board ?? []} disabled={busy || !connected} onChoose={onChoose} />
         </div>}
       </div>
 
@@ -128,7 +129,7 @@ export default function PlayerScreen({ state, playerId, room, connected, busy, o
         </>}
       </div>}
 
-      {!choosing && !bidding && !preparing && canShowStop && <div className="player-screen__action">
+      {!choosing && !bidding && !preparing && canShowStop && state.status !== 'revealed' && state.status !== 'finished' && <div className="player-screen__action">
         <button
           type="button"
           className={`player-screen__stop${view.canBuzz ? ' player-screen__stop--active' : ''}`}

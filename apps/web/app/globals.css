@@ -449,3 +449,152 @@ header { height:88px; display:flex; align-items:center; gap:18px; border-bottom:
 .player-recovery-dialog p.player-recovery-details { font-size: 12px; color: #acb0bb; }
 .player-recovery-dialog p.player-recovery-empty { font-size: 13px; }
 @media(max-width:550px) { .player-recovery-dialog { padding: 24px 14px; } }
+
+/* Mobile interaction layer: avoid viewport clipping and preserve reachable actions. */
+html { min-width: 0; }
+body { overflow-x: clip; }
+button, input, select, textarea { max-width: 100%; }
+button, a, input, select, textarea { touch-action: manipulation; }
+:focus-visible { outline: 3px solid #c7f763; outline-offset: 3px; }
+.player-screen__gaps { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; font-size: 12px; line-height: 1.35; }
+.player-screen__gaps > span { min-width: 0; padding: 8px; border: 1px solid #393b4e; border-radius: 10px; overflow-wrap: anywhere; }
+.player-screen__navigation { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; flex: 0 0 auto; }
+.player-screen__navigation button { min-width: 0; min-height: 44px; padding: 8px; }
+.player-screen__leaderboard { min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: grid; align-content: start; gap: 8px; padding: 4px 0 12px; }
+.player-screen__leaderboard-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-width: 0; padding: 12px; border: 1px solid #3b3d50; border-radius: 10px; }
+.player-screen__leaderboard-row span { min-width: 0; overflow-wrap: anywhere; }
+.player-screen__leaderboard-row strong { flex-shrink: 0; color: #c7f763; }
+.player-screen__leaderboard-row--self { background: #303e2b; border-color: #c7f763; font-weight: 800; }
+.mobile-song-list { display: none; }
+@media (max-width: 750px) {
+  .shell { padding-left: 12px; padding-right: 12px; padding-bottom: max(28px,env(safe-area-inset-bottom)); }
+  .shell > header { gap: 8px; }
+  .shell > header .brand { font-size: 23px; flex-shrink: 0; }
+  .panel { padding: 14px; min-width: 0; }
+  .panel, .main-panel, .game-grid, .stack, .catalog-head, .editor-meta { min-width: 0; }
+  .game-top { flex-wrap: wrap; }
+  .game-top h1 { font-size: clamp(22px,6vw,28px); overflow-wrap: anywhere; }
+  .host-song { margin: 12px 0; padding: 12px; overflow-wrap: anywhere; }
+  .status { margin: 12px 0; padding: 12px; font-size: 16px; }
+  .actions { position: sticky; bottom: 0; z-index: 5; padding: 10px 0 max(10px,env(safe-area-inset-bottom)); background: #1a1b29; }
+  .actions button { min-height: 48px; }
+  .table-scroll { display: none; }
+  .mobile-song-list { display: grid; gap: 10px; }
+  .mobile-song-card { min-width: 0; border: 1px solid #414358; border-radius: 14px; background: #222435; overflow: hidden; }
+  .mobile-song-card summary { display: flex; align-items: center; gap: 10px; padding: 14px 12px; min-height: 64px; cursor: pointer; list-style: none; }
+  .mobile-song-card summary::-webkit-details-marker { display: none; }
+  .mobile-song-card__index { display: grid; place-items: center; flex: 0 0 32px; height: 32px; border-radius: 9px; background: #363a4c; }
+  .mobile-song-card__title { display: grid; gap: 4px; min-width: 0; flex: 1; overflow-wrap: anywhere; }
+  .mobile-song-card__title small { color: #b7b9c9; line-height: 1.4; }
+  .mobile-song-card__fields { padding: 0 12px 14px; }
+  .mobile-song-card__numbers { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+  .mobile-song-card__actions { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; margin-top: 12px; }
+  .mobile-song-card__actions button { padding: 8px 4px; font-size: 12px; }
+  .editor-actions { position: sticky; bottom: 0; z-index: 6; background: #0d0e17; padding: 8px 0 max(8px,env(safe-area-inset-bottom)); }
+  .ai-actions { flex-wrap: wrap; }
+  .ai-actions button { width: 100%; }
+  .modal-backdrop { align-items: start; overflow-y: auto; }
+  .modal { max-height: calc(100dvh - 32px); overflow-y: auto; }
+  .player-shell { padding-bottom: max(8px,env(safe-area-inset-bottom)); }
+  .player-screen { min-height: 0; }
+  .player-screen__gaps { font-size: 11px; }
+  .player-screen__navigation { order: 10; margin-top: auto; }
+  .player-screen__bid-action { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .player-screen__bid-action .auction-bid-form__quick button { min-height: 44px; }
+  .player-screen__stop { max-height: 30dvh; }
+  .song-board__choices { grid-template-columns: repeat(3,minmax(0,1fr)); }
+}
+@media (max-width: 350px) {
+  .player-screen__gaps { grid-template-columns: 1fr; gap: 4px; }
+  .player-screen__gaps > span { padding: 5px 8px; }
+  .song-board__choices { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .auction-bid-form__fields { gap: 6px; }
+  .auction-bid-form__quick { gap: 6px; }
+  .auction-bid-form__quick button { padding: 6px 3px; }
+}
+@media (max-height: 600px) and (max-width: 750px) {
+  .player-screen__identity { display: none; }
+  .player-screen__stats { gap: 4px; }
+  .player-screen__stat { padding: 5px 8px; }
+  .player-screen__stop { min-height: 90px; }
+}
+
+/* Mobile QA: keep controls reachable and prevent compact headers from overflowing. */
+@media (max-width: 750px) {
+  .shell > header { height: auto; min-height: 72px; flex-wrap: wrap; padding-block: 12px; }
+  .header-actions { min-width: 0; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+  .header-actions button { white-space: normal; }
+  .home-grid, .game-grid, .editor-meta { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .intro { padding-top: 12px; }
+  .intro h1 { font-size: clamp(36px, 10vw, 54px); letter-spacing: -2px; overflow-wrap: anywhere; }
+  .catalog-head, .table-heading { flex-wrap: wrap; gap: 12px; }
+  .catalog-head > *, .table-heading > * { min-width: 0; }
+  .mobile-song-card__fields input { width: 100%; min-width: 0; }
+  .mobile-song-card__actions button { min-height: 44px; overflow-wrap: anywhere; }
+  .player-screen__leaderboard { flex: 1 1 auto; }
+  .player-screen__navigation { position: sticky; bottom: env(safe-area-inset-bottom); z-index: 4; background: #1a1b29; padding-block: 6px; }
+}
+@media (max-width: 350px) {
+  .mobile-song-card__actions { grid-template-columns: 1fr 1fr; }
+  .mobile-song-card__actions button:last-child { grid-column: 1 / -1; }
+}
+
+/* Remaining screens: profile, room lobby and narrow viewport safeguards. */
+@media (max-width: 750px) {
+  .shell:not(.player-shell) { overflow-wrap: anywhere; }
+  .shell:not(.player-shell) > header { margin-bottom: 20px; }
+  .shell:not(.player-shell) > header > .tag { display: none; }
+  .shell:not(.player-shell) > header > .display-link { min-height: 44px; display: inline-flex; align-items: center; }
+  .profile-page .profile-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .profile-history__game, .profile-stat { min-width: 0; overflow-wrap: anywhere; }
+  .profile-history__top, .profile-history__score { align-items: flex-start; }
+  .auction-summary__values { min-width: 0; flex-wrap: wrap; gap: 8px; }
+  .auction-summary__values b { font-size: clamp(24px, 7vw, 36px); }
+  .invite-qr, .invite-qr img, .invite-qr svg { max-width: 100%; height: auto; }
+  .host-hints, .hint-editor, .video-result { min-width: 0; overflow-wrap: anywhere; }
+  .modal, .modal-head { min-width: 0; }
+  .modal-head { flex-wrap: wrap; }
+}
+@media (max-width: 350px) {
+  .profile-page .profile-stats { grid-template-columns: minmax(0, 1fr); }
+  .shell:not(.player-shell) > header { gap: 6px; }
+  .shell:not(.player-shell) > header .brand { font-size: 21px; }
+}
+
+.song-board--compact .song-board__choices[hidden] { display: none; }
+.song-board--compact .song-board__category-toggle { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; min-height: 48px; width: 100%; margin: 0; }
+.song-board__category-toggle span { min-width: 0; overflow-wrap: anywhere; }
+.song-board__category-toggle small { flex-shrink: 0; font-size: 11px; }
+.song-board--compact .song-board__choices { margin-top: 8px; grid-template-columns: repeat(auto-fit,minmax(44px,1fr)); }
+.song-board--compact .song-board__tile { min-height: 44px; }
+.player-screen--choosing .player-screen__center { flex: 1 1 0; min-height: 0; justify-content: flex-start; overflow-y: auto; overscroll-behavior: contain; }
+.player-screen--choosing .player-screen__picker { flex: 0 0 auto; max-height: none; overflow: visible; width: 100%; }
+.player-screen--choosing .player-screen__identity { display: none; }
+.player-screen--choosing .player-screen__navigation { flex-shrink: 0; }
+@media (max-width: 750px) {
+  .player-screen--choosing { gap: 8px; }
+  .player-screen--choosing .player-screen__stat { padding: 8px 12px; }
+  .player-screen--choosing .player-screen__center h1 { font-size: 24px; }
+}
+
+.player-screen__compact-result { display: grid; gap: 3px; width: 100%; padding: 8px 12px; background: #242635; border-radius: 12px; text-align: left; overflow-wrap: anywhere; }
+.player-screen__compact-result strong { color: #c7f763; font-size: 13px; }
+.player-screen__compact-result span { font-size: 12px; color: #c2c2d0; }
+.player-screen__picker .song-board--compact .song-board__choices { grid-template-columns: repeat(auto-fit,minmax(44px,1fr)); }
+.player-screen__center { overflow-y: auto; overscroll-behavior: contain; justify-content: safe center; }
+.player-screen__center > * { flex-shrink: 0; max-width: 100%; }
+.player-screen__leaderboard-row span { min-width: 0; overflow-wrap: anywhere; }
+.player-screen__leaderboard-row strong { flex-shrink: 0; }
+.player-screen__active-bid { overflow-wrap: anywhere; }
+.player-screen__action { flex-shrink: 0; }
+@media (max-width: 750px) {
+  .player-shell > header { flex: 0 0 auto; min-height: 48px; height: auto; padding-block: 6px; }
+  .player-screen__navigation { position: static; }
+  .player-screen__bid-action { flex: 0 1 auto; max-height: 55dvh; }
+  .player-screen__bid-action input { font-size: 16px; }
+}
+@media (max-width: 750px) and (max-height: 500px) {
+  .player-screen__meta { display: none; }
+  .player-screen__gaps { display: none; }
+  .player-screen__stop { height: 72px; min-height: 64px; }
+}
