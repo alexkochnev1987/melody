@@ -538,3 +538,25 @@ button, a, input, select, textarea { touch-action: manipulation; }
   .mobile-song-card__actions { grid-template-columns: 1fr 1fr; }
   .mobile-song-card__actions button:last-child { grid-column: 1 / -1; }
 }
+
+/* Remaining screens: profile, room lobby and narrow viewport safeguards. */
+@media (max-width: 750px) {
+  .shell:not(.player-shell) { overflow-wrap: anywhere; }
+  .shell:not(.player-shell) > header { margin-bottom: 20px; }
+  .shell:not(.player-shell) > header > .tag { display: none; }
+  .shell:not(.player-shell) > header > .display-link { min-height: 44px; display: inline-flex; align-items: center; }
+  .profile-page .profile-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .profile-history__game, .profile-stat { min-width: 0; overflow-wrap: anywhere; }
+  .profile-history__top, .profile-history__score { align-items: flex-start; }
+  .auction-summary__values { min-width: 0; flex-wrap: wrap; gap: 8px; }
+  .auction-summary__values b { font-size: clamp(24px, 7vw, 36px); }
+  .invite-qr, .invite-qr img, .invite-qr svg { max-width: 100%; height: auto; }
+  .host-hints, .hint-editor, .video-result { min-width: 0; overflow-wrap: anywhere; }
+  .modal, .modal-head { min-width: 0; }
+  .modal-head { flex-wrap: wrap; }
+}
+@media (max-width: 350px) {
+  .profile-page .profile-stats { grid-template-columns: minmax(0, 1fr); }
+  .shell:not(.player-shell) > header { gap: 6px; }
+  .shell:not(.player-shell) > header .brand { font-size: 21px; }
+}
