@@ -8,6 +8,7 @@ import { readDraft, createDraft, requireDraft, writeDraft, deleteDraft, WizardCo
 import { clarifyBrief, refineBrief, reviewGame } from '@/lib/ai-game/wizard-ai';
 import { runWizardStep } from '@/lib/ai-game/wizard-step';
 import { songKey } from '@/lib/ai-game/song-selection';
+import { publishWizard } from '@/lib/ai-game/wizard-publication';
 
 export const maxDuration = 300;
 const json = (value: unknown, status = 200) => Response.json(value, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -46,6 +47,7 @@ export async function POST(req: Request) {
       await deleteDraft(db,userId,action.id,action.revision);
       return json({ draft:null });
     }
+    if(action.action==='publish')return json({draft:null,publication:await publishWizard(db,userId,action.id,action.revision,action.launch)});
     const first = await requireDraft(db,userId,action.id,action.revision);
     const state=first.state;
     const save=(next:WizardState)=>writeDraft(db,userId,first.id,first.revision,next);
@@ -81,7 +83,7 @@ export async function POST(req: Request) {
         searchAttempts:category?{...state.searchAttempts,[category.id!]:0}:state.searchAttempts,
         tracks:track?state.tracks.map(t=>t.id===track.id?{...t,hintAttempts:0,hints:[],introHint:''}:t):state.tracks})});
     }
-    if (state.calls>=MAX_WIZARD_CALLS) throw new WizardConflict('Лимит AI-операций для черновика исчерпан. Дополни игру вручную.',429);
+    if (state.calls>=(action.action==='review'?MAX_WIZARD_CALLS:MAX_WIZARD_CALLS-1)) throw new WizardConflict('Лимит AI-операций для черновика исчерпан. Дополни игру вручную.',429);
     if (!canSuggestCategories(state)) throw new WizardConflict('Опиши музыку для всей игры (от 5 символов).',400);
     if((action.action==='dialogue'||action.action==='refine'||action.action==='categories')&&state.tracks.length)throw new WizardConflict('Сначала сохрани изменение структуры с явным подтверждением замены затронутых песен.',400);
     if(action.action==='refine'&&(!state.dialogue||action.answers.length!==state.dialogue.questions.length))throw new WizardConflict('Ответь на предложенные вопросы.',400);

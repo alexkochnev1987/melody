@@ -17,8 +17,12 @@ export const saveAndStartActionSchema = fields.extend({
 type SaveAction = z.infer<typeof saveGameActionSchema> | z.infer<typeof saveAndStartActionSchema>;
 
 export async function saveGameSnapshot(db: DatabaseClient, owner: string, body: SaveAction) {
-  if (body.action === 'saveAndStart' && !body.songs.length) return { status: 400, value: { error: 'Добавьте хотя бы одну песню' } };
-  return db.transaction(async tx => {
+  return db.transaction(tx=>saveGameSnapshotInTransaction(tx,owner,body));
+}
+
+// The wizard publishes its snapshot and receipt in the same transaction.
+export async function saveGameSnapshotInTransaction(tx: Pick<DatabaseClient,'query'>, owner: string, body: SaveAction, newId?:string) {
+    if (body.action === 'saveAndStart' && !body.songs.length) return { status: 400, value: { error: 'Добавьте хотя бы одну песню' } };
     const fingerprint = body.action === 'saveAndStart'
       ? createHash('sha256').update(JSON.stringify(body)).digest('hex') : '';
     if (body.action === 'saveAndStart') {
@@ -33,7 +37,7 @@ export async function saveGameSnapshot(db: DatabaseClient, owner: string, body: 
         ? { status: 200, value: { room: previous.room, token: previous.token } }
         : { status: 409, value: { error: 'Запрос запуска уже использован для другой версии игры' } };
     }
-    const id = body.id || randomUUID();
+    const id = body.id || newId || randomUUID();
     const values = [id, owner, body.title, body.description, JSON.stringify(body.songs),
       body.music_brief ?? null, body.categories ? JSON.stringify(body.categories) : null,
       body.action === 'saveAndStart' ? body.startingPoints : body.starting_points ?? null];
@@ -54,5 +58,4 @@ export async function saveGameSnapshot(db: DatabaseClient, owner: string, body: 
     await tx.query('INSERT INTO rooms(id,host_token,state) VALUES ($1,$2,$3)', [room, token, JSON.stringify(game)]);
     await tx.query('INSERT INTO game_set_starts(user_id,request_id,fingerprint,room_id) VALUES ($1,$2,$3,$4)', [owner, body.requestId, fingerprint, room]);
     return { status: 201, value: { room, token } };
-  });
 }

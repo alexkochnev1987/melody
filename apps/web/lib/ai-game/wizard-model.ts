@@ -81,6 +81,7 @@ export const wizardActionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('confirm'), ...identity }),
   z.object({ action: z.literal('next'), ...identity }),
   z.object({ action: z.literal('review'), ...identity }),
+  z.object({ action: z.literal('publish'), ...identity, launch:z.boolean(), acknowledged:z.literal(true) }),
   z.object({ action: z.literal('editTrack'), ...identity, trackId:z.string().uuid(), track:wizardTrackInputSchema }),
   z.object({ action: z.literal('removeTrack'), ...identity, trackId:z.string().uuid() }),
   z.object({ action: z.literal('addTrack'), ...identity, categoryId:z.string().uuid(), track:wizardTrackInputSchema }),
@@ -131,7 +132,7 @@ export function applyWizardConfig(previous:WizardState, input:WizardConfig, disc
 }
 export type WizardStep = {kind:'songs'; categoryId:string; count:number} | {kind:'hints'; trackIds:string[]};
 export function nextWizardStep(state:WizardState):WizardStep|null {
-  if (!state.confirmed || state.calls>=MAX_WIZARD_CALLS) return null;
+  if (!state.confirmed || state.calls>=MAX_WIZARD_CALLS-1) return null;
   for (const c of state.categories) {
     if (!c.id) continue;
     const count=c.targetCount-state.tracks.filter(t=>t.categoryId===c.id).length;
@@ -144,7 +145,8 @@ export function generationProblems(state:WizardState):string[] {
   const problems:string[]=[];
   if (!state.confirmed) problems.push('Подтверди структуру игры.');
   if (!state.title.trim()) problems.push('Укажи название игры.');
-  if (!state.categories.length) problems.push('Добавь категории.');
+  if (!canSuggestCategories(state)) problems.push('Укажи музыкальный запрос.');
+  if (!state.categories.length || state.categories.some(c=>!c.id)) problems.push('Добавь категории.');
   for(const category of state.categories) {
     const actual=state.tracks.filter(t=>t.categoryId===category.id).length;
     if(actual!==category.targetCount) problems.push(category.title+': '+actual+' из '+category.targetCount+' песен.');

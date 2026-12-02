@@ -16,6 +16,13 @@ export const aiWizardSchemaSql = `CREATE TABLE IF NOT EXISTS ai_game_drafts (
   revision integer NOT NULL DEFAULT 0 CHECK(revision>=0),
   state jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS ai_game_publications (
+  draft_id text PRIMARY KEY, owner_id text NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
+  revision integer NOT NULL, launch boolean NOT NULL,
+  set_id text NOT NULL REFERENCES game_sets(id) ON DELETE CASCADE,
+  room_id text REFERENCES rooms(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
 );`;
 
 export const schemaSql = `CREATE TABLE IF NOT EXISTS rooms (
