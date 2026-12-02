@@ -65,6 +65,7 @@ export default function Home() {
   const latestRoom = useRef<State | null>(null);
   const [playerMessage, setPlayerMessage] = useState('');
   const lastStatus = useRef('');
+  const autoPlaySong = useRef<string | null>(null);
   const playbackBlocked = useCallback(() => setPlayerMessage('Браузер заблокировал воспроизведение. Нажмите кнопку Play внутри YouTube-плеера.'), []);
   const playbackError = useCallback(() => setPlayerMessage('Видео не удалось загрузить. Проверьте его доступность в YouTube.'), []);
   useEffect(() => {
@@ -160,6 +161,34 @@ export default function Home() {
     }
     lastStatus.current = state?.status ?? '';
   }, [state?.status, session?.role]);
+  useEffect(() => {
+    if (session?.role !== 'host' || !state || state.status !== 'playing' ||
+      autoPlaySong.current !== state.song.id || !playerReady) return;
+    autoPlaySong.current = null;
+    setPlayerMessage('');
+    if (!player.current?.play()) {
+      setPlayerMessage('Автозапуск заблокирован. Нажмите «Включить фрагмент».');
+    }
+  }, [session?.role, state?.status, state?.song.id, playerReady]);
+
+  async function closeAuctionAndPlay() {
+    if (!session || !state?.currentBid || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      await api({ action: 'command', room: session.room,
+        command: { type: 'closeBidding', id: commandId() } }, session.token);
+      await api({ action: 'command', room: session.room,
+        command: { type: 'start', id: commandId() } }, session.token);
+      autoPlaySong.current = state.song.id;
+      await refresh();
+    } catch (err) {
+      autoPlaySong.current = null;
+      setError(err instanceof Error ? err.message : 'Не удалось завершить торги');
+      await refresh().catch(() => {});
+    } finally { setBusy(false); }
+  }
+
   async function command(command: Record<string, unknown>, pauseOnFailure = false) {
     if (!session) return;
     setBusy(true); setError('');
