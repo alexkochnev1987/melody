@@ -66,7 +66,7 @@ export function AuctionBidForm({ bid, nominal, balance, disabled, onBid }: FormP
           value={secondsInput} onChange={e => setSecondsInput(e.target.value)} aria-label="Время ставки в секундах" />
       </label>
     </div>
-    <div className="auction-bid-form__quick" style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:12}}>
+    <div className="auction-bid-form__quick">
       <button type="button" className="secondary" disabled={disabled || points - 10 < nominal}
         onClick={() => setPointsInput(String(Math.max(nominal, points - 10)))}>−10 очков</button>
       <button type="button" className="secondary" disabled={disabled || points + 10 > Math.min(balance,100000)}

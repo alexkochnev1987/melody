@@ -454,7 +454,7 @@ export default function Home() {
         
         {session.role === 'host' && <div className="actions">
           {state.auctionEnabled && state.status === 'bidding' &&
-            <button disabled={busy || !state.currentBid} onClick={() => command({ type: 'closeBidding' })}>
+            <button disabled={busy || !state.currentBid} onClick={() => void closeAuctionAndPlay()}>
               Закрыть торги · {state.currentBid ? `${state.currentBid.points} очков / ${state.currentBid.seconds} сек` : 'ожидаем ставку'}
             </button>}
           {(state.status === 'selected' || (!state.auctionEnabled && state.status === 'lobby')) && <>

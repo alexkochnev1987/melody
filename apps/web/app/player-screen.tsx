@@ -21,7 +21,7 @@ type Props = {
 };
 
 export default function PlayerScreen({ state, playerId, room, connected, busy, onBuzz, onChoose, onBid,
-  recoveryCode, recoveryBusy, onRefreshRecovery }: Props) {
+}: Props) {
   const [showTable, setShowTable] = useState(false);
   const view = getPlayerView(state, playerId, connected, busy);
   const choosing = state.status === 'revealed' && state.chooserId === playerId &&
@@ -65,7 +65,7 @@ export default function PlayerScreen({ state, playerId, room, connected, busy, o
         </div>
       </div>
 
-      <div aria-label="Разница до соседей по таблице" style={{display:'flex',justifyContent:'space-between',gap:12,marginBottom:12}}>
+      <div aria-label="Разница до соседей по таблице" className="player-screen__gaps">
         {(() => {
           const ranked=[...state.players].sort((a,b)=>b.score-a.score||a.name.localeCompare(b.name,'ru'));
           const position=ranked.findIndex(p=>p.id===playerId);
@@ -77,13 +77,13 @@ export default function PlayerScreen({ state, playerId, room, connected, busy, o
           </>;
         })()}
       </div>
-      <nav aria-label="Навигация игрока" style={{display:'flex',gap:12,marginBottom:16}}>
+      <nav aria-label="Навигация игрока" className="player-screen__navigation">
         <button type="button" className={!showTable ? '' : 'secondary'} onClick={() => setShowTable(false)}>🎮 Игра</button>
         <button type="button" className={showTable ? '' : 'secondary'} onClick={() => setShowTable(true)}>🏆 Таблица</button>
       </nav>
-      {showTable && <section aria-label="Таблица результатов" style={{display:'grid',gap:8}}>
+      {showTable && <section aria-label="Таблица результатов" className="player-screen__leaderboard">
         {[...state.players].sort((a,b) => b.score-a.score || a.name.localeCompare(b.name,'ru')).map((participant,index) =>
-          <div key={participant.id} style={{display:'flex',justifyContent:'space-between',padding:12,border:'1px solid currentColor',borderRadius:10,fontWeight:participant.id===playerId?700:400}}>
+          <div key={participant.id} className={`player-screen__leaderboard-row${participant.id===playerId ? ' player-screen__leaderboard-row--self' : ''}`}>
             <span>{index+1}. {participant.name}{participant.id===playerId?' (ты)':''}</span><strong>{participant.score}</strong>
           </div>)}
       </section>}
