@@ -6,6 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "db:migrate": "node --import tsx scripts/migrate.ts",
+    "db:migrate:manual-editor": "node --import tsx scripts/migrate-manual-editor.ts",
     "db:copy-local": "node --import tsx scripts/copy-local-to-production.ts",
     "db:export-local": "node --import tsx scripts/export-local-sql.ts",
     "start": "next start",

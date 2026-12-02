@@ -3,7 +3,7 @@ import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { schemaSql } from '../lib/schema';
 
-const tables = ['user', 'account', 'verification', 'session', 'game_sets', 'rooms', 'room_players', 'ai_usage'] as const;
+const tables = ['user', 'account', 'verification', 'session', 'game_sets', 'rooms', 'room_players', 'ai_usage', 'game_set_starts'] as const;
 const quoteName = (name: string) => `"${name.replaceAll('"', '""')}"`;
 function literal(value: unknown): string {
   if (value === null || value === undefined) return 'NULL';
@@ -29,7 +29,7 @@ async function main() {
       try {
         rows = (await local.query<Record<string, unknown>>(`SELECT * FROM ${quoteName(table)}`)).rows;
       } catch (error) {
-        if (table === 'ai_usage' && error instanceof Error && /does not exist/.test(error.message)) rows = [];
+        if ((table === 'ai_usage' || table === 'game_set_starts') && error instanceof Error && /does not exist/.test(error.message)) rows = [];
         else throw error;
       }
       counts[table] = rows.length;

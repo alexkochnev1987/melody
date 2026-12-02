@@ -19,6 +19,12 @@ The wizard stores its own versioned draft, category slots, jobs, receipts and re
 
 Release B has its own PR, CI and user acceptance. No dependency on the second release may prevent the first from working.
 
-## Current scope
+## Release A implementation and migration
 
-This commit adds only pure validation and a reusable server-side category suggestion service. It does not expose a new endpoint or alter the running editor. Integration follows after admission and persistence are implemented. Production DB access and live provider smoke remain unverified.
+The manual editor has its own category selection panel, target counts, points, shared AI calls, automatic hints and atomic save-and-start. The existing per-song hint editor is retained; generation requests are serialized per account (saves are still independent). The old free-form API payload is accepted for older clients. Ten AI requests per hour are counted, including failures, to bound spending; one category suggestion call, six song requests and one hint batch can fit within that limit. Unverified songs remain editable but must have a valid video ID before save/start.
+
+Production migration is additive. On Vercel, after the production build succeeds and before it is served, a dedicated script verifies the existing Melody schema, applies the three new game-set columns and two new tables in a transaction with short lock/statement timeouts, then verifies their presence. A migration failure fails the deployment rather than serving a build that cannot read the database. The script runs only in the production environment from main (when the Git ref is available). It does not expose database credentials or run against previews. Subsequent builds skip DDL when the schema is already ready. Rollback of the application remains safe because previous code does not depend on the new columns/tables. The existing db:migrate command also installs the additive schema for local setup.
+
+Manual generation checkpoints are in the current editor until the organizer saves; durable resumable AI drafts remain Release B. If the browser disappears while a request is running, its account lease expires after six minutes at most from the last step. Failed search/hint steps retain successful results in the current editor. No full AI wizard is part of this release.
+
+Production DB is not exposed through the connected Neon account; the Vercel migration performs verification inside the existing production environment. Live provider and production mobile smoke checks must be reported separately from CI.
