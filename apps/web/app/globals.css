@@ -560,3 +560,19 @@ button, a, input, select, textarea { touch-action: manipulation; }
   .shell:not(.player-shell) > header { gap: 6px; }
   .shell:not(.player-shell) > header .brand { font-size: 21px; }
 }
+
+.song-board--compact .song-board__choices[hidden] { display: none; }
+.song-board--compact .song-board__category-toggle { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; min-height: 48px; width: 100%; margin: 0; }
+.song-board__category-toggle span { min-width: 0; overflow-wrap: anywhere; }
+.song-board__category-toggle small { flex-shrink: 0; font-size: 11px; }
+.song-board--compact .song-board__choices { margin-top: 8px; grid-template-columns: repeat(auto-fit,minmax(44px,1fr)); }
+.song-board--compact .song-board__tile { min-height: 44px; }
+.player-screen--choosing .player-screen__center { flex: 1 1 0; min-height: 0; justify-content: flex-start; overflow-y: auto; overscroll-behavior: contain; }
+.player-screen--choosing .player-screen__picker { flex: 0 0 auto; max-height: none; overflow: visible; width: 100%; }
+.player-screen--choosing .player-screen__identity { display: none; }
+.player-screen--choosing .player-screen__navigation { flex-shrink: 0; }
+@media (max-width: 750px) {
+  .player-screen--choosing { gap: 8px; }
+  .player-screen--choosing .player-screen__stat { padding: 8px 12px; }
+  .player-screen--choosing .player-screen__center h1 { font-size: 24px; }
+}
