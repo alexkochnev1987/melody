@@ -78,8 +78,8 @@ export default function PlayerScreen({ state, playerId, room, connected, busy, o
         })()}
       </div>
       <nav aria-label="Навигация игрока" className="player-screen__navigation">
-        <button type="button" className={!showTable ? '' : 'secondary'} onClick={() => setShowTable(false)}>🎮 Игра</button>
-        <button type="button" className={showTable ? '' : 'secondary'} onClick={() => setShowTable(true)}>🏆 Таблица</button>
+        <button type="button" aria-pressed={!showTable} className={!showTable ? '' : 'secondary'} onClick={() => setShowTable(false)}>🎮 Игра</button>
+        <button type="button" aria-pressed={showTable} className={showTable ? '' : 'secondary'} onClick={() => setShowTable(true)}>🏆 Таблица</button>
       </nav>
       {showTable && <section aria-label="Таблица результатов" className="player-screen__leaderboard">
         {[...state.players].sort((a,b) => b.score-a.score || a.name.localeCompare(b.name,'ru')).map((participant,index) =>
@@ -97,6 +97,7 @@ export default function PlayerScreen({ state, playerId, room, connected, busy, o
             <strong>{state.players.find(p => p.id === state.currentBid?.playerId)?.name ?? 'Игрок'} · {state.currentBid.points} очков / {state.currentBid.seconds} с</strong>
             {state.status === 'playing' && <span>Осталось ~{Math.max(0, Math.ceil(state.remainingSeconds ?? state.currentBid.seconds))} с</span>}
           </div>}
+        {view.answer && choosing && state.song.title && <div className="player-screen__compact-result" role="status"><strong>{state.roundResult?.playerId === playerId ? `✓ Угадано · +${state.roundResult.points} очков` : 'Предыдущая мелодия'}</strong><span>{state.song.title} — {state.song.artist}</span></div>}
         {view.answer && !choosing && <RoundResult song={state.song} result={state.roundResult} players={state.players} />}
         {(bidding || preparing) && <div className="player-screen__auction">
           <AuctionSummary bid={state.currentBid} players={state.players}
@@ -128,7 +129,7 @@ export default function PlayerScreen({ state, playerId, room, connected, busy, o
         </>}
       </div>}
 
-      {!choosing && !bidding && !preparing && canShowStop && <div className="player-screen__action">
+      {!choosing && !bidding && !preparing && canShowStop && state.status !== 'revealed' && state.status !== 'finished' && <div className="player-screen__action">
         <button
           type="button"
           className={`player-screen__stop${view.canBuzz ? ' player-screen__stop--active' : ''}`}
