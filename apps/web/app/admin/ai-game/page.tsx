@@ -185,7 +185,7 @@ export default function AIWizardPage(){
                   <button className="secondary" disabled={local.calls>=MAX_WIZARD_CALLS-1} onClick={()=>{if(window.confirm('Подобрать другую песню? Текущая останется, если замена не найдена.'))void perform(async()=>receive(await request({action:'replaceTrack',...identity(draft),trackId:t.id})));}}>Заменить песню с AI</button>
                 </>}
               </article>)}
-              {editing?.categoryId===c.id&&!editing.trackId?<WizardTrackEditor points={c.points} busy={busy} onCancel={()=>setEditing(null)} onSave={track=>perform(async()=>{receive(await request({action:'addTrack',...identity(draft),categoryId:c.id!,track}));setEditing(null);})}/>:<button className="secondary" disabled={tracks.length>=c.targetCount} onClick={()=>setEditing({categoryId:c.id!})}>+ Добавить песню</button>}
+              {editing && editing.categoryId===c.id&&!editing.trackId?<WizardTrackEditor points={c.points} busy={busy} onCancel={()=>setEditing(null)} onSave={track=>perform(async()=>{receive(await request({action:'addTrack',...identity(draft),categoryId:c.id!,track}));setEditing(null);})}/>:<button className="secondary" disabled={tracks.length>=c.targetCount} onClick={()=>setEditing({categoryId:c.id!})}>+ Добавить песню</button>}
               {tracks.length<c.targetCount&&(local.searchAttempts[c.id!]??0)>=3&&<button className="secondary" onClick={()=>perform(async()=>receive(await request({action:'retry',...identity(draft),categoryId:c.id!})))}>Повторить поиск в категории</button>}
             </fieldset>
           </details>;
