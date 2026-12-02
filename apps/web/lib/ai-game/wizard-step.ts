@@ -2,7 +2,7 @@ import 'server-only';
 import type { DatabaseClient } from '../db';
 import { generateSongs } from './song-generator';
 import { createHintReviewer } from './hint-generator';
-import { runHintBatches } from '../hint-pipeline';
+import { generateHintBatch, runHintBatches } from '../hint-pipeline';
 import { songKey, songSelectionSchema } from './song-selection';
 import { nextWizardStep, videoIdSchema, wizardTrackSchema, type WizardDraft, type WizardState } from './wizard-model';
 import { writeDraft, WizardConflict } from './wizard-store';
@@ -66,4 +66,34 @@ export async function runWizardStep(db:DatabaseClient,owner:string,draft:WizardD
     const missing=current.state.tracks.filter(t=>step.trackIds.includes(t.id)&&!t.introHint).length;
     return {draft:current,warning:missing?'Подсказки не готовы для '+missing+' песен. Готовые варианты сохранены.':''};
   } finally {abort.abort();await queue;}
+}
+
+
+// Keep a working song/hint intact if an AI replacement cannot be verified.
+export async function refreshWizardTrack(db:DatabaseClient,owner:string,draft:WizardDraft,trackId:string,kind:'replaceTrack'|'refreshHint',key:string,youtubeKey:string|undefined,signal:AbortSignal){
+  const old=draft.state.tracks.find(t=>t.id===trackId);
+  const category=draft.state.categories.find(c=>c.id===old?.categoryId);
+  if(!old||!category)throw new WizardConflict('Песня не найдена.',404);
+  if(kind==='replaceTrack'&&!youtubeKey)throw new WizardConflict('Не настроен YOUTUBE_API_KEY.',503);
+  const charged=await writeDraft(db,owner,draft.id,draft.revision,{...draft.state,calls:draft.state.calls+1});
+  let replacement=old;
+  try{
+    if(kind==='replaceTrack'){
+      const input=songSelectionSchema.parse({prompt:charged.state.musicBrief,category:category.title,categoryBrief:category.musicBrief,count:1,workflowId:draft.id,
+        existingSongs:charged.state.tracks.map(t=>({title:t.title,artist:t.artist,...(t.youtubeId?{youtubeId:t.youtubeId}:{})}))});
+      const result=await generateSongs(input,key,youtubeKey!,signal);
+      const candidate=result.songs.find(s=>videoIdSchema.safeParse(s.youtubeId).success&&!charged.state.tracks.some(t=>songKey(t)===songKey(s)||t.youtubeId===s.youtubeId));
+      if(!candidate)return {draft:charged,warning:'Не найдено подходящей замены. Исходная песня сохранена.'};
+      replacement=wizardTrackSchema.parse({...old,title:candidate.title,artist:candidate.artist,youtubeId:candidate.youtubeId,verification:'verified',startSeconds:0,hints:[],introHint:'',hintAttempts:0});
+    }else{
+      const results=await generateHintBatch([{title:old.title,artist:old.artist,category:category.title}],0,AbortSignal.any([signal,AbortSignal.timeout(240000)]),createHintReviewer(key,charged.state.humorStyle,charged.state.humorBrief));
+      const hints=results[0]?.hints;
+      if(hints?.length!==3)return {draft:charged,warning:'Не удалось получить три новых подсказки. Исходная подсказка сохранена.'};
+      replacement={...old,hints,introHint:hints[0],hintAttempts:0};
+    }
+  }catch(error){
+    if(error instanceof WizardConflict)throw error;
+    return {draft:charged,warning:'AI не завершил замену. Исходные данные сохранены.'};
+  }
+  return {draft:await writeDraft(db,owner,draft.id,charged.revision,{...charged.state,tracks:charged.state.tracks.map(t=>t.id===old.id?replacement:t),review:null}),warning:''};
 }

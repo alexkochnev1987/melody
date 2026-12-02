@@ -6,7 +6,7 @@ import { wizardEnabled } from '@/lib/ai-game/wizard-feature';
 import { wizardActionSchema, canSuggestCategories, normalizeSuggestions, applyWizardConfig, generationProblems, nextWizardStep, MAX_WIZARD_CALLS, type WizardState, type WizardTrack } from '@/lib/ai-game/wizard-model';
 import { readDraft, createDraft, requireDraft, writeDraft, deleteDraft, WizardConflict } from '@/lib/ai-game/wizard-store';
 import { clarifyBrief, refineBrief, reviewGame } from '@/lib/ai-game/wizard-ai';
-import { runWizardStep } from '@/lib/ai-game/wizard-step';
+import { runWizardStep, refreshWizardTrack } from '@/lib/ai-game/wizard-step';
 import { songKey } from '@/lib/ai-game/song-selection';
 import { publishWizard } from '@/lib/ai-game/wizard-publication';
 
@@ -70,10 +70,18 @@ export async function POST(req: Request) {
         const old=tracks.find(t=>t.id===action.trackId);
         if(!old)throw new WizardConflict('Песня не найдена.',404);
         if(action.action==='removeTrack')tracks=tracks.filter(t=>t.id!==old.id);
-        else tracks=tracks.map(t=>t.id!==old.id?t:{...t,...action.track,verification:!action.track.youtubeId?'missing':action.track.youtubeId===old.youtubeId&&action.track.title===old.title&&action.track.artist===old.artist?old.verification:'manual',hintAttempts:0});
+        else {
+          const identityChanged=action.track.title!==old.title||action.track.artist!==old.artist;
+          tracks=tracks.map(t=>t.id!==old.id?t:{...t,...action.track,
+            hints:identityChanged?[]:action.track.hints,
+            introHint:identityChanged&&action.track.introHint===old.introHint?'':action.track.introHint,
+            verification:!action.track.youtubeId?'missing':action.track.youtubeId===old.youtubeId&&!identityChanged?old.verification:'manual',hintAttempts:0});
+        }
       }
       assertUnique(tracks);
-      return json({draft:await save({...state,tracks,review:null})});
+      const removed=action.action==='removeTrack'?state.tracks.find(t=>t.id===action.trackId):undefined;
+      const searchAttempts=removed?{...state.searchAttempts,[removed.categoryId]:0}:state.searchAttempts;
+      return json({draft:await save({...state,tracks,searchAttempts,review:null})});
     }
     if(action.action==='retry'){
       const category=state.categories.find(c=>c.id===action.categoryId);
@@ -94,6 +102,7 @@ export async function POST(req: Request) {
     release = await acquireAI(userId,action.id,{ wizard:true });
     let draft = await requireDraft(db,userId,action.id,action.revision);
     if(action.action==='next')return json(await runWizardStep(db,userId,draft,key,process.env.YOUTUBE_API_KEY,req.signal));
+    if(action.action==='replaceTrack'||action.action==='refreshHint')return json(await refreshWizardTrack(db,userId,draft,action.trackId,action.action,key,process.env.YOUTUBE_API_KEY,req.signal));
     // Charge an attempt before external I/O, so a dropped response cannot undo it.
     draft=await writeDraft(db,userId,draft.id,draft.revision,{...draft.state,calls:draft.state.calls+1});
     let next=draft.state;

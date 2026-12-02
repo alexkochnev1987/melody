@@ -181,7 +181,8 @@ export default function AIWizardPage(){
                   {t.introHint&&<p>{t.introHint}</p>}
                   {t.youtubeId&&<a className="search-link" href={'https://www.youtube.com/watch?v='+t.youtubeId+'&t='+t.startSeconds+'s'} target="_blank" rel="noreferrer">▶ Проверить видео</a>}
                   <div className={styles.numbers}><button className="secondary" onClick={()=>setEditing({categoryId:c.id!,trackId:t.id})}>Изменить</button><button className="secondary" onClick={()=>{if(window.confirm('Удалить эту песню?'))void perform(async()=>receive(await request({action:'removeTrack',...identity(draft),trackId:t.id})));}}>Удалить</button></div>
-                  <button className="secondary" onClick={()=>{if(window.confirm('Сбросить подсказку этой песни для повторной генерации?'))void perform(async()=>receive(await request({action:'retry',...identity(draft),trackId:t.id})));}}>Перегенерировать подсказку</button>
+                  <button className="secondary" disabled={local.calls>=MAX_WIZARD_CALLS-1} onClick={()=>perform(async()=>receive(await request({action:'refreshHint',...identity(draft),trackId:t.id})))}>Перегенерировать подсказку</button>
+                  <button className="secondary" disabled={local.calls>=MAX_WIZARD_CALLS-1} onClick={()=>{if(window.confirm('Подобрать другую песню? Текущая останется, если замена не найдена.'))void perform(async()=>receive(await request({action:'replaceTrack',...identity(draft),trackId:t.id})));}}>Заменить песню с AI</button>
                 </>}
               </article>)}
               {editing?.categoryId===c.id&&!editing.trackId?<WizardTrackEditor points={c.points} busy={busy} onCancel={()=>setEditing(null)} onSave={track=>perform(async()=>{receive(await request({action:'addTrack',...identity(draft),categoryId:c.id!,track}));setEditing(null);})}/>:<button className="secondary" disabled={tracks.length>=c.targetCount} onClick={()=>setEditing({categoryId:c.id!})}>+ Добавить песню</button>}

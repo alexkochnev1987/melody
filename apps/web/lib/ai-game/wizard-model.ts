@@ -81,6 +81,8 @@ export const wizardActionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('confirm'), ...identity }),
   z.object({ action: z.literal('next'), ...identity }),
   z.object({ action: z.literal('review'), ...identity }),
+  z.object({ action: z.literal('replaceTrack'), ...identity, trackId:z.string().uuid() }),
+  z.object({ action: z.literal('refreshHint'), ...identity, trackId:z.string().uuid() }),
   z.object({ action: z.literal('publish'), ...identity, launch:z.boolean(), acknowledged:z.literal(true) }),
   z.object({ action: z.literal('editTrack'), ...identity, trackId:z.string().uuid(), track:wizardTrackInputSchema }),
   z.object({ action: z.literal('removeTrack'), ...identity, trackId:z.string().uuid() }),
@@ -98,7 +100,14 @@ export function normalizeSuggestions(state: WizardState, suggestions: { title: s
     const existing = prior.get(musicKey(suggestion.title));
     return { ...suggestion, id:existing?.id ?? crypto.randomUUID(), targetCount: existing?.targetCount ?? 5, points: existing?.points ?? 10 };
   });
-  return wizardStateSchema.parse({ ...state, categories: next, confirmed:false, tracks:[], searchAttempts:{}, review:null });
+  // A regenerated structure may retain custom target counts, but cannot exceed 100 songs.
+  let remaining=100;
+  const bounded=next.map((category,index)=>{
+    const targetCount=Math.min(category.targetCount,remaining-(next.length-index-1));
+    remaining-=targetCount;
+    return {...category,targetCount};
+  });
+  return wizardStateSchema.parse({ ...state, categories: bounded, confirmed:false, tracks:[], searchAttempts:{}, review:null });
 }
 
 export function changedCategoryIds(previous:WizardState, config:WizardConfig): Set<string> {
@@ -123,6 +132,10 @@ export function applyWizardConfig(previous:WizardState, input:WizardConfig, disc
   const validIds=new Set(categories.map(c=>c.id));
   const tracks=previous.tracks.filter(t=>validIds.has(t.categoryId)&&!removed.has(t.categoryId));
   const searchAttempts=Object.fromEntries(Object.entries(previous.searchAttempts).filter(([id])=>validIds.has(id)&&!removed.has(id)));
+  for(const category of categories){
+    const old=previous.categories.find(c=>c.id===category.id);
+    if(old&&category.targetCount>old.targetCount)delete searchAttempts[category.id];
+  }
   const changed=JSON.stringify(wizardConfigSchema.parse(previous))!==JSON.stringify(next);
   const humorChanged=previous.humorStyle!==next.humorStyle||previous.humorBrief!==next.humorBrief;
   return wizardStateSchema.parse({...previous,...next,

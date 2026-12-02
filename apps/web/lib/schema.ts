@@ -17,6 +17,8 @@ export const aiWizardSchemaSql = `CREATE TABLE IF NOT EXISTS ai_game_drafts (
   state jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+CREATE TABLE IF NOT EXISTS ai_generation_gate (id integer PRIMARY KEY CHECK(id=1));
+INSERT INTO ai_generation_gate(id) VALUES (1) ON CONFLICT DO NOTHING;
 CREATE TABLE IF NOT EXISTS ai_game_publications (
   draft_id text PRIMARY KEY, owner_id text NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
   revision integer NOT NULL, launch boolean NOT NULL,
