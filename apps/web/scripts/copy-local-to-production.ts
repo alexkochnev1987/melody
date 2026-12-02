@@ -38,14 +38,14 @@ async function main() {
       const columns = Object.keys(row);
       const values = columns.map(column => {
         const value = row[column];
-        return (column === 'state' || column === 'songs') && typeof value !== 'string'
+        return (column === 'state' || column === 'songs' || column === 'categories') && typeof value !== 'string'
           ? JSON.stringify(value)
           : value;
       });
       await remote.query(
         `INSERT INTO ${quote(table)} (${columns.map(quote).join(',')})
          VALUES (${columns.map((_, index) => `$${index + 1}`).join(',')})
-         ${table === 'game_sets' ? 'ON CONFLICT (id) DO UPDATE SET title=EXCLUDED.title, description=EXCLUDED.description, songs=EXCLUDED.songs, updated_at=EXCLUDED.updated_at' : ''}`,
+         ${table === 'game_sets' ? 'ON CONFLICT (id) DO UPDATE SET title=EXCLUDED.title, description=EXCLUDED.description, songs=EXCLUDED.songs, music_brief=EXCLUDED.music_brief, categories=EXCLUDED.categories, updated_at=EXCLUDED.updated_at' : ''}`,
         values,
       );
     }

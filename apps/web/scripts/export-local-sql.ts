@@ -36,7 +36,7 @@ async function main() {
       for (const row of rows) {
         const columns = Object.keys(row);
         const values = columns.map(column => literal(row[column]));
-        statements.push(`INSERT INTO ${quoteName(table)} (${columns.map(quoteName).join(', ')}) VALUES (${values.join(', ')}) ${table === 'game_sets' ? 'ON CONFLICT (id) DO UPDATE SET title=EXCLUDED.title, description=EXCLUDED.description, songs=EXCLUDED.songs, updated_at=EXCLUDED.updated_at' : ''};`);
+        statements.push(`INSERT INTO ${quoteName(table)} (${columns.map(quoteName).join(', ')}) VALUES (${values.join(', ')}) ${table === 'game_sets' ? 'ON CONFLICT (id) DO UPDATE SET title=EXCLUDED.title, description=EXCLUDED.description, songs=EXCLUDED.songs, music_brief=EXCLUDED.music_brief, categories=EXCLUDED.categories, updated_at=EXCLUDED.updated_at' : ''};`);
       }
     }
     statements.push('END $melody_migration$;');
