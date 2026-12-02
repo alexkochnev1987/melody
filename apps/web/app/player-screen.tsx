@@ -4,7 +4,7 @@ import { getPlayerView, type PlayerSnapshot } from '@/lib/player-view';
 import SongBoard from './song-board';
 import { AuctionBidForm, AuctionSummary } from './auction-panel';
 import RoundResult from './round-result';
-import RecoveryAccess from './recovery-access';
+import { useState } from 'react';
 
 type Props = {
   state: PlayerSnapshot;
@@ -22,6 +22,7 @@ type Props = {
 
 export default function PlayerScreen({ state, playerId, room, connected, busy, onBuzz, onChoose, onBid,
   recoveryCode, recoveryBusy, onRefreshRecovery }: Props) {
+  const [showTable, setShowTable] = useState(false);
   const view = getPlayerView(state, playerId, connected, busy);
   const choosing = state.status === 'revealed' && state.chooserId === playerId &&
     state.choiceOpen !== false;
@@ -64,11 +65,29 @@ export default function PlayerScreen({ state, playerId, room, connected, busy, o
         </div>
       </div>
 
-      <div className="player-screen__links">
-        <a className="player-screen__profile-link" href="/profile">Моя статистика</a>
-        <RecoveryAccess room={room} code={recoveryCode} busy={recoveryBusy} onRefresh={onRefreshRecovery} />
+      <div aria-label="Разница до соседей по таблице" style={{display:'flex',justifyContent:'space-between',gap:12,marginBottom:12}}>
+        {(() => {
+          const ranked=[...state.players].sort((a,b)=>b.score-a.score||a.name.localeCompare(b.name,'ru'));
+          const position=ranked.findIndex(p=>p.id===playerId);
+          const above=position>0?ranked[position-1]:null;
+          const below=position>=0&&position<ranked.length-1?ranked[position+1]:null;
+          return <>
+            <span>↑ До следующего места: <strong>{above ? above.score-view.score+1 : 'Ты лидер'}</strong>{above?' очк.':''}</span>
+            <span>↓ Отрыв: <strong>{below ? view.score-below.score : 'Последнее место'}</strong>{below?' очк.':''}</span>
+          </>;
+        })()}
       </div>
-
+      <nav aria-label="Навигация игрока" style={{display:'flex',gap:12,marginBottom:16}}>
+        <button type="button" className={!showTable ? '' : 'secondary'} onClick={() => setShowTable(false)}>🎮 Игра</button>
+        <button type="button" className={showTable ? '' : 'secondary'} onClick={() => setShowTable(true)}>🏆 Таблица</button>
+      </nav>
+      {showTable && <section aria-label="Таблица результатов" style={{display:'grid',gap:8}}>
+        {[...state.players].sort((a,b) => b.score-a.score || a.name.localeCompare(b.name,'ru')).map((participant,index) =>
+          <div key={participant.id} style={{display:'flex',justifyContent:'space-between',padding:12,border:'1px solid currentColor',borderRadius:10,fontWeight:participant.id===playerId?700:400}}>
+            <span>{index+1}. {participant.name}{participant.id===playerId?' (ты)':''}</span><strong>{participant.score}</strong>
+          </div>)}
+      </section>}
+      {!showTable && <>
       <div className="player-screen__center" aria-live="polite" aria-atomic="true">
         <span className="player-screen__round">РАУНД {state.round} ИЗ {state.totalRounds} · {state.song.availablePoints ?? state.song.points} ОЧКОВ</span>
         <h1>{view.title}</h1>
@@ -121,6 +140,7 @@ export default function PlayerScreen({ state, playerId, room, connected, busy, o
           <span>{view.buttonHint}</span>
         </button>
       </div>}
+      </>}
     </section>
   );
 }

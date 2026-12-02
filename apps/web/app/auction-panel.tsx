@@ -58,7 +58,7 @@ export function AuctionBidForm({ bid, nominal, balance, disabled, onBid }: FormP
     <p className="auction-bid-form__balance">Твой баланс: <strong>{balance} очков</strong></p>
     <div className="auction-bid-form__fields">
       <label>Очки
-        <input type="number" inputMode="numeric" min={nominal} max={100000} step="1"
+        <input type="number" inputMode="numeric" min={nominal} max={100000} step="10"
           value={pointsInput} onChange={e => setPointsInput(e.target.value)} aria-label="Очки ставки" />
       </label>
       <label>Секунды
@@ -66,11 +66,15 @@ export function AuctionBidForm({ bid, nominal, balance, disabled, onBid }: FormP
           value={secondsInput} onChange={e => setSecondsInput(e.target.value)} aria-label="Время ставки в секундах" />
       </label>
     </div>
-    <div className="auction-bid-form__quick">
-      <button type="button" className="secondary" disabled={disabled || points > balance - 10 || points > 99990}
-        onClick={() => setPointsInput(String(Math.min(balance, 100000, Math.max(points, bid?.points ?? nominal) + 10)))}>+10 очков</button>
+    <div className="auction-bid-form__quick" style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:12}}>
+      <button type="button" className="secondary" disabled={disabled || points - 10 < nominal}
+        onClick={() => setPointsInput(String(Math.max(nominal, points - 10)))}>−10 очков</button>
+      <button type="button" className="secondary" disabled={disabled || points + 10 > Math.min(balance,100000)}
+        onClick={() => setPointsInput(String(points + 10))}>+10 очков</button>
       <button type="button" className="secondary" disabled={disabled || seconds <= 2}
-        onClick={() => setSecondsInput(String(Math.max(2, Math.min(seconds, bid?.seconds ?? seconds) - 1)))}>−1 секунда</button>
+        onClick={() => setSecondsInput(String(Math.max(2,seconds - 1)))}>−1 секунда</button>
+      <button type="button" className="secondary" disabled={disabled || seconds >= 86400}
+        onClick={() => setSecondsInput(String(seconds + 1))}>+1 секунда</button>
     </div>
     {reason && <p className="auction-bid-form__error" role="status">{reason}</p>}
     <p className="auction-bid-form__rules">Угадал: +{Number.isSafeInteger(points) ? points : '—'} · Ошибка или время вышло: −{Number.isSafeInteger(points) ? points : '—'}</p>

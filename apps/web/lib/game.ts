@@ -316,6 +316,8 @@ export function applyCommand(game: Game, command: Command): Game {
         } else {
           // The host will replay; other players (except the bidder) may try
           // again, until one of them succeeds or the host closes the round.
+          award(next.winnerId, -song.points, 'Второй шанс: неправильный ответ');
+          next.blockedPlayerIds.push(next.winnerId);
           next.winnerId = null;
           next.status = 'openAnswer';
           next.playbackActive = false;
@@ -333,6 +335,7 @@ export function applyCommand(game: Game, command: Command): Game {
           next.roundResult = { playerId: next.currentBid.playerId, points };
           completeRound(next.currentBid.playerId);
         } else {
+          next.blockedPlayerIds.push(next.currentBid.playerId);
           next.status = 'openAnswer';
           next.winnerId = null;
           resetClip();
