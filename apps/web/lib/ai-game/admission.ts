@@ -1,6 +1,8 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
 import { database } from '@/lib/db';
+import { wizardEnabled } from './wizard-feature';
+import { lockWizardOwner, readDraft } from './wizard-store';
 import { reserveLeaseSql, reserveQuotaSql, releaseWorkflowStepSql, finishWorkflowSql, deleteClosedWorkflowSql, releaseStandaloneSql } from './admission-queries';
 
 export class AIAdmissionError extends Error {
@@ -9,10 +11,17 @@ export class AIAdmissionError extends Error {
 
 // A workflow holds the account across successive short requests. At most one
 // request can run within it; a stale token cannot release a replacement lease.
-export async function acquireAI(userId: string, workflowId?: string): Promise<() => Promise<void>> {
+export async function acquireAI(userId: string, workflowId?: string, options: { wizard?: boolean } = {}): Promise<() => Promise<void>> {
   const db = await database();
   const token = randomUUID();
   await db.transaction(async tx => {
+    if (wizardEnabled() || options.wizard) {
+      await lockWizardOwner(tx, userId);
+      const draft = await readDraft(tx, userId);
+      if (options.wizard ? (!draft || draft.id !== workflowId) : Boolean(draft)) {
+        throw new AIAdmissionError(options.wizard ? 'Черновик не найден.' : 'Сначала заверши или удали AI-черновик игры.', 409);
+      }
+    }
     const lease = await tx.query<{ token: string }>(reserveLeaseSql, [userId, token, workflowId ?? null]);
     if (!lease.rows.length) throw new AIAdmissionError('Уже выполняется AI-генерация. Дождитесь завершения.', 409);
     const quota = await tx.query<{ requests: number }>(reserveQuotaSql, [userId]);
