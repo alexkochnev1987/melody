@@ -29,13 +29,13 @@ const bodySchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('start'), id: z.string().min(1), startingPoints: z.number().int().min(1).max(100000).default(300) }),
 ]);
 type Song = z.infer<typeof song>;
-type GameSet = { id: string; owner_id: string | null; title: string; description: string; songs: Song[]; music_brief: string; categories: EditableCategory[] };
+type GameSet = { id: string; owner_id: string | null; title: string; description: string; songs: Song[]; music_brief: string; categories: EditableCategory[]; starting_points: number };
 const json = (value: unknown, status = 200) => Response.json(value, { status, headers: { 'Cache-Control': 'no-store' } });
 
 export async function GET(req: Request) {
   const session = await (await getAuth()).api.getSession({ headers: req.headers });
   const db = await database();
-  const result = await db.query<GameSet>('SELECT id, owner_id, title, description, songs, music_brief, categories FROM game_sets WHERE owner_id IS NULL OR owner_id = $1 ORDER BY owner_id NULLS FIRST, updated_at DESC', [session?.user.id ?? '']);
+  const result = await db.query<GameSet>('SELECT id, owner_id, title, description, songs, music_brief, categories, starting_points FROM game_sets WHERE owner_id IS NULL OR owner_id = $1 ORDER BY owner_id NULLS FIRST, updated_at DESC', [session?.user.id ?? '']);
   return json({ games: result.rows, googleConfigured: Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET), user: session?.user ? { id: session.user.id, name: session.user.name, email: session.user.email } : null });
 }
 
@@ -83,14 +83,15 @@ export async function POST(req: Request) {
         }
         const id = body.id || randomUUID();
         const values = [id, owner, body.title, body.description, JSON.stringify(body.songs),
-          body.music_brief ?? null, body.categories ? JSON.stringify(body.categories) : null];
+          body.music_brief ?? null, body.categories ? JSON.stringify(body.categories) : null,
+          body.action === 'saveAndStart' ? body.startingPoints : body.starting_points ?? null];
         if (!body.id) {
           await tx.query(
-            "INSERT INTO game_sets(id,owner_id,title,description,songs,music_brief,categories) VALUES ($1,$2,$3,$4,$5,COALESCE($6,''),COALESCE($7::jsonb,'[]'::jsonb))", values,
+            "INSERT INTO game_sets(id,owner_id,title,description,songs,music_brief,categories,starting_points) VALUES ($1,$2,$3,$4,$5,COALESCE($6,''),COALESCE($7::jsonb,'[]'::jsonb),COALESCE($8,300))", values,
           );
         } else {
           const result = await tx.query<{ id: string }>(
-            'UPDATE game_sets SET title=$3,description=$4,songs=$5,music_brief=COALESCE($6,music_brief),categories=COALESCE($7::jsonb,categories),updated_at=now() WHERE id=$1 AND owner_id=$2 RETURNING id', values,
+            'UPDATE game_sets SET title=$3,description=$4,songs=$5,music_brief=COALESCE($6,music_brief),categories=COALESCE($7::jsonb,categories),starting_points=COALESCE($8,starting_points),updated_at=now() WHERE id=$1 AND owner_id=$2 RETURNING id', values,
           );
           if (!result.rows.length) return json({ error: 'Игру нельзя изменить' }, 403);
         }
@@ -103,11 +104,11 @@ export async function POST(req: Request) {
         return json({ room, token }, 201);
       });
     }
-    const selected = (await db.query<GameSet>('SELECT id, owner_id, title, description, songs, music_brief, categories FROM game_sets WHERE id=$1 AND (owner_id IS NULL OR owner_id=$2)', [body.id, session.user.id])).rows[0];
+    const selected = (await db.query<GameSet>('SELECT id, owner_id, title, description, songs, music_brief, categories, starting_points FROM game_sets WHERE id=$1 AND (owner_id IS NULL OR owner_id=$2)', [body.id, session.user.id])).rows[0];
     if (!selected) return json({ error: 'Игра не найдена' }, 404);
     if (body.action === 'copy') {
       const id = randomUUID();
-      await db.query('INSERT INTO game_sets(id,owner_id,title,description,songs,music_brief,categories) VALUES ($1,$2,$3,$4,$5,$6,$7)', [id, session.user.id, selected.title + ' — копия', selected.description, JSON.stringify(selected.songs), selected.music_brief, JSON.stringify(selected.categories)]);
+      await db.query('INSERT INTO game_sets(id,owner_id,title,description,songs,music_brief,categories,starting_points) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)', [id, session.user.id, selected.title + ' — копия', selected.description, JSON.stringify(selected.songs), selected.music_brief, JSON.stringify(selected.categories), selected.starting_points]);
       return json({ id }, 201);
     }
     if (!selected.songs.length) return json({ error: 'Добавьте хотя бы одну песню' }, 400);

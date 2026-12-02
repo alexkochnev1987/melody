@@ -14,8 +14,8 @@ test('additive schema migration preserves older games and enforces fenced accoun
       INSERT INTO game_sets(id,owner_id,title,songs) VALUES ('old','a','Old','[{"title":"Test"}]');`);
     await db.exec(schemaSql);
     await db.exec(schemaSql);
-    const game = await db.query('SELECT title,songs,music_brief,categories FROM game_sets WHERE id=$1',['old']);
-    assert.deepEqual(game.rows[0], { title:'Old', songs:[{title:'Test'}], music_brief:'', categories:[] });
+    const game = await db.query('SELECT title,songs,music_brief,categories,starting_points FROM game_sets WHERE id=$1',['old']);
+    assert.deepEqual(game.rows[0], { title:'Old', songs:[{title:'Test'}], music_brief:'', categories:[], starting_points:300 });
     assert.equal((await db.query(reserveLeaseSql,['a','t1','w1'])).rows.length,1);
     assert.equal((await db.query(reserveLeaseSql,['a','t2','w1'])).rows.length,0);
     assert.equal((await db.query(reserveLeaseSql,['b','tb',null])).rows.length,1);

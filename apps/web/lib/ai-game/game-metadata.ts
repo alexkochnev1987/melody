@@ -4,11 +4,14 @@ import { categoryNameSchema, categoryBriefSchema, musicKey } from './categories'
 export const editableCategorySchema = z.object({
   title: categoryNameSchema,
   musicBrief: categoryBriefSchema.default(''),
+  targetCount: z.number().int().min(1).max(100).optional(),
+  points: z.number().int().min(0).max(100000).optional(),
 });
 export type EditableCategory = z.infer<typeof editableCategorySchema>;
 
 export const gameMetadataSchema = z.object({
   music_brief: z.string().trim().max(500).optional(),
+  starting_points: z.number().int().min(1).max(100000).optional(),
   categories: z.array(editableCategorySchema).max(100).superRefine((categories, ctx) => {
     const seen = new Set<string>();
     for (const [index, category] of categories.entries()) {

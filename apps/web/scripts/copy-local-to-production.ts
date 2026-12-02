@@ -45,7 +45,7 @@ async function main() {
       await remote.query(
         `INSERT INTO ${quote(table)} (${columns.map(quote).join(',')})
          VALUES (${columns.map((_, index) => `$${index + 1}`).join(',')})
-         ${table === 'game_sets' ? 'ON CONFLICT (id) DO UPDATE SET title=EXCLUDED.title, description=EXCLUDED.description, songs=EXCLUDED.songs, music_brief=EXCLUDED.music_brief, categories=EXCLUDED.categories, updated_at=EXCLUDED.updated_at' : ''}`,
+         ${table === 'game_sets' ? 'ON CONFLICT (id) DO UPDATE SET title=EXCLUDED.title, description=EXCLUDED.description, songs=EXCLUDED.songs, music_brief=EXCLUDED.music_brief, categories=EXCLUDED.categories, starting_points=EXCLUDED.starting_points, updated_at=EXCLUDED.updated_at' : ''}`,
         values,
       );
     }

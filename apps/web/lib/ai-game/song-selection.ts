@@ -5,7 +5,7 @@ import { cleanGeneratedCategory } from '../generated-songs';
 const identitySchema = z.object({
   title: z.string().trim().min(1).max(120),
   artist: z.string().trim().min(1).max(120),
-  youtubeId: z.string().regex(/^[\\w-]{11}$/).optional(),
+  youtubeId: z.string().regex(/^[A-Za-z0-9_-]{11}$/).optional(),
 });
 export const songSelectionSchema = z.object({
   prompt: musicBriefSchema,
