@@ -21,7 +21,9 @@ test('validates request and applies defaults', () => {
 
 test('provider wire schema has required fields and no length constraints', () => {
   const wire = z.toJSONSchema(generatedCategoriesSchema);
-  const items = wire.properties?.categories?.items;
+  const categories = wire.properties?.categories;
+  assert.ok(categories && typeof categories === 'object');
+  const items = categories.items;
   assert.ok(items && typeof items === 'object' && !Array.isArray(items));
   assert.deepEqual([...(items.required ?? [])].sort(), ['musicBrief', 'title']);
   assert.equal(items.additionalProperties, false);
