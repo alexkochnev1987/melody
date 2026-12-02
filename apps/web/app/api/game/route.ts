@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import { purgePublicRoom } from '@/lib/room-cache-server';
 import { database } from '@/lib/db';
 import { applyCommand, createGame, publicGame, type Game, type Command } from '@/lib/game';
 import { getAuth } from '@/lib/auth';
@@ -65,7 +66,8 @@ export async function POST(req: Request) {
       await db.query('INSERT INTO rooms (id, host_token, state) VALUES ($1,$2,$3)', [room, hostToken, JSON.stringify(game)]);
       return reply({ room, token: hostToken }, 201);
     }
-    return await db.transaction(async tx => {
+    let publicChanged = false;
+    const response = await db.transaction(async tx => {
       const row = (await tx.query<Row>('SELECT state, host_token FROM rooms WHERE id = $1 FOR UPDATE', [body.room])).rows[0];
       if (!row) return reply({ error: 'Комната не найдена' }, 404);
       if (body.action === 'issueRecovery') {
@@ -166,6 +168,7 @@ export async function POST(req: Request) {
         };
         await tx.query('INSERT INTO room_players (room_id,token,player_id) VALUES ($1,$2,$3)', [body.room, playerToken, playerId]);
         await tx.query('UPDATE rooms SET state=$2 WHERE id=$1', [body.room, JSON.stringify(persisted)]);
+        publicChanged = true;
         return reply({
           room: body.room, token: playerToken, playerId, recoveryCode: code,
         }, 200, identity.setCookie);
@@ -189,8 +192,12 @@ export async function POST(req: Request) {
       }
       const game = applyCommand(row.state, command);
       await tx.query('UPDATE rooms SET state=$2 WHERE id=$1', [body.room, JSON.stringify(game)]);
+      publicChanged = game.revision !== row.state.revision;
       return reply(publicGame(game));
     });
+    // The transaction has committed before invalidating. Never purge inside it.
+    if (publicChanged) await purgePublicRoom(body.room);
+    return response;
   } catch (error) {
     return reply({ error: error instanceof z.ZodError ? 'Проверьте данные' : error instanceof Error ? error.message : 'Ошибка сервера' }, 400);
   }

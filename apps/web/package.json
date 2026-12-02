@@ -17,6 +17,7 @@
     "@better-auth/drizzle-adapter": "^1.7.27",
     "@electric-sql/pglite": "^0.5.17",
     "@neondatabase/serverless": "^1.2.1",
+    "@vercel/functions": "3.4.3",
     "ai": "^7.0.179",
     "better-auth": "^1.7.27",
     "dotenv": "^18.0.10",

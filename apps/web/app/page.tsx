@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { requestHints } from '@/lib/hint-stream';
+import { observeRoomClock, projectRoomSnapshot, type PublicRoomSnapshot, type ClockObservation } from '@/lib/room-cache';
 import { QRCodeSVG } from 'qrcode.react';
 import HostPlayer, { type HostPlayerHandle } from './host-player';
 import PlayerScreen from './player-screen';
@@ -63,6 +64,7 @@ export default function Home() {
   }, []);
   const playbackSync = useRef<Promise<void>>(Promise.resolve());
   const latestRoom = useRef<State | null>(null);
+  const roomClock = useRef<ClockObservation | undefined>(undefined);
   const [playerMessage, setPlayerMessage] = useState('');
   const lastStatus = useRef('');
   const autoPlaySong = useRef<string | null>(null);
@@ -102,11 +104,34 @@ export default function Home() {
 
   const refresh = useCallback(async () => {
     if (!session) return;
-    const res = await fetch(`/api/game?room=${encodeURIComponent(session.room)}`, { cache: 'no-store', headers: session.token ? { Authorization: `Bearer ${session.token}` } : {} });
-    if (!res.ok) throw new Error('Не удалось получить состояние');
-    const snapshot = await res.json() as State;
-    latestRoom.current = snapshot;
-    setState(snapshot); setConnected(true);
+    const room = encodeURIComponent(session.room);
+    let snapshot: State;
+    if (session.role === 'host') {
+      const res = await fetch(`/api/game?room=${room}`, {
+        cache: 'no-store', headers: { Authorization: `Bearer ${session.token}` },
+      });
+      if (!res.ok) throw new Error('Не удалось получить состояние');
+      snapshot = await res.json() as State;
+    } else {
+      const res = await fetch(`/api/game/public/${room}`, { credentials: 'omit' });
+      if (!res.ok) throw new Error('Не удалось получить состояние');
+      const cached = await res.json() as PublicRoomSnapshot;
+      roomClock.current = observeRoomClock(cached, res.headers.get('age'), performance.now(), roomClock.current);
+      snapshot = projectRoomSnapshot(cached, roomClock.current.elapsedMs);
+      // A just-joined player may encounter a cached snapshot during purge propagation.
+      if (session.playerId && !snapshot.players.some(p => p.id === session.playerId)) {
+        const fresh = await fetch(`/api/game?room=${room}`, { cache: 'no-store', credentials: 'omit' });
+        if (!fresh.ok) throw new Error('Не удалось получить состояние');
+        snapshot = await fresh.json() as State;
+      }
+    }
+    const previous = latestRoom.current;
+    // Concurrent fetches and edge propagation must not roll back an observed revision.
+    if (!previous || previous.id !== snapshot.id || previous.revision <= snapshot.revision) {
+      latestRoom.current = snapshot;
+      setState(snapshot);
+    }
+    setConnected(true);
   }, [session]);
   useEffect(() => {
     if (session?.role !== 'host') return;
@@ -192,7 +217,16 @@ export default function Home() {
   async function command(command: Record<string, unknown>, pauseOnFailure = false) {
     if (!session) return;
     setBusy(true); setError('');
-    try { await api({ action: 'command', room: session.room, command: { ...command, id: commandId() } }, session.token); await refresh(); }
+    try {
+      const snapshot = await api({ action: 'command', room: session.room, command: { ...command, id: commandId() } }, session.token) as State;
+      // Use the committed response immediately for a player; do not wait for CDN purge propagation.
+      const previous = latestRoom.current;
+      if (session.role === 'player' && (!previous || previous.id !== snapshot.id || previous.revision <= snapshot.revision)) {
+        latestRoom.current = snapshot;
+        setState(snapshot);
+      }
+      await refresh();
+    }
     catch (err) { if (pauseOnFailure) player.current?.pause(); setError(err instanceof Error ? err.message : 'Ошибка'); }
     finally { setBusy(false); }
   }
