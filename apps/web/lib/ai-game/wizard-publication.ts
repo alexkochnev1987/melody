@@ -22,7 +22,7 @@ export async function publishWizard(db:DatabaseClient,owner:string,id:string,rev
     if(problems.length)throw new WizardConflict(problems.join(' '),400);
     if(!state.review&&state.calls<MAX_WIZARD_CALLS)throw new WizardConflict('Сначала выполни AI-проверку качества.',400);
     const tracks=state.categories.flatMap(c=>state.tracks.filter(t=>t.categoryId===c.id).map(t=>({...t,category:c.title})));
-    const fields={title:state.title,description:state.review?.summary.slice(0,500)??'',music_brief:state.musicBrief,categories:state.categories,starting_points:state.startingPoints,songs:tracks};
+    const fields={title:state.title,description:state.musicBrief,music_brief:state.musicBrief,categories:state.categories,starting_points:state.startingPoints,songs:tracks};
     const body=launch?saveAndStartActionSchema.parse({...fields,action:'saveAndStart',startingPoints:state.startingPoints,requestId:id}):saveGameActionSchema.parse({...fields,action:'save'});
     // Deleting conditionally first acquires the draft row lock. Any exception
     // rolls the entire transaction back, including this deletion.
@@ -38,4 +38,12 @@ export async function publishWizard(db:DatabaseClient,owner:string,id:string,rev
     await tx.query(deleteClosedWorkflowSql,[owner,id]);
     return {setId:id,...(room&&token?{room,token}:{})};
   });
+}
+
+
+export async function latestWizardPublication(db:Pick<DatabaseClient,'query'>,owner:string):Promise<Publication|null>{
+  const row=(await db.query<{set_id:string;room_id:string|null;token:string|null}>(
+    'SELECT p.set_id,p.room_id,r.host_token AS token FROM ai_game_publications p LEFT JOIN rooms r ON r.id=p.room_id WHERE p.owner_id=$1 ORDER BY p.created_at DESC LIMIT 1',[owner],
+  )).rows[0];
+  return row?{setId:row.set_id,...(row.room_id&&row.token?{room:row.room_id,token:row.token}:{})}:null;
 }

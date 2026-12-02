@@ -37,7 +37,7 @@ export default function AIWizardPage(){
   const receive=useCallback((result:Result)=>{
     setDraft(result.draft);setLocal(result.draft?.state??null);setNote(result.warning??'');
     setAnswers(result.draft?.state.dialogue?.answers??[]);setAck(false);
-    if(result.publication)setPublication(result.publication);
+    setPublication(result.publication??null);
   },[]);
   const load=useCallback(async()=>{
     const result=await request();receive(result);setAvailable(true);setLoginNeeded(false);
@@ -56,7 +56,7 @@ export default function AIWizardPage(){
       setError(error instanceof Error?error.message:'Не удалось выполнить действие.');
       // A provider attempt may have advanced the revision before failing.
       // Refresh only on conflicts/provider failures, not on local validation.
-      if(error instanceof RequestError&&(error.status===409||error.status>=500)){
+      if(error instanceof TypeError||(error instanceof RequestError&&(error.status===409||error.status>=500))){
         try{await load();}catch{/* Keep the existing editor visible. */}
       }
     }finally{pending.current=false;setBusy(false);setProgress('');}
@@ -117,8 +117,8 @@ export default function AIWizardPage(){
     {note&&<p className={styles.status} role="status">{note}</p>}
     {loginNeeded&&<button onClick={()=>perform(async()=>{await authClient.signIn.social({provider:'google',callbackURL:'/admin/ai-game'});})}>Войти через Google</button>}
     {!loading&&!available&&!loginNeeded&&<Link href="/admin">Вернуться к ручному редактору</Link>}
-    {publication&&<section className="panel"><h2>Игра сохранена</h2><p>Набор доступен в твоей коллекции.</p><Link className="search-link" href="/admin">Открыть мои игры</Link></section>}
-    {available&&!draft&&!publication&&<section className="panel"><h2>Новая игра с AI</h2><p className="muted">На аккаунт можно создать один активный AI-черновик.</p><button disabled={busy} onClick={()=>perform(async()=>receive(await request({action:'create'})))}>Создать AI-черновик</button></section>}
+    {publication&&<section className="panel"><h2>Игра сохранена</h2><p>Набор доступен в твоей коллекции.</p><Link className="search-link" href="/admin">Открыть мои игры</Link>{publication.room&&publication.token&&<button className="secondary" onClick={()=>{localStorage.setItem('melody-session',JSON.stringify({room:publication.room,token:publication.token,role:'host'}));router.push('/?room='+encodeURIComponent(publication.room!));}}>Открыть созданную комнату</button>}</section>}
+    {available&&!draft&&<section className="panel"><h2>Новая игра с AI</h2><p className="muted">На аккаунт можно создать один активный AI-черновик.</p><button disabled={busy} onClick={()=>perform(async()=>receive(await request({action:'create'})))}>Создать AI-черновик</button></section>}
     {draft&&local&&<>
       <section className="panel" aria-busy={busy}>
         <fieldset className={styles.fields} disabled={busy}>

@@ -8,7 +8,7 @@ import { readDraft, createDraft, requireDraft, writeDraft, deleteDraft, WizardCo
 import { clarifyBrief, refineBrief, reviewGame } from '@/lib/ai-game/wizard-ai';
 import { runWizardStep, refreshWizardTrack } from '@/lib/ai-game/wizard-step';
 import { songKey } from '@/lib/ai-game/song-selection';
-import { publishWizard } from '@/lib/ai-game/wizard-publication';
+import { publishWizard, latestWizardPublication } from '@/lib/ai-game/wizard-publication';
 
 export const maxDuration = 300;
 const json = (value: unknown, status = 200) => Response.json(value, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -31,7 +31,9 @@ function assertUnique(tracks:WizardTrack[]){
 export async function GET(req: Request) {
   try {
     const userId = await owner(req);
-    return json({ draft:await readDraft(await database(),userId) });
+    const db=await database();
+    const draft=await readDraft(db,userId);
+    return json({draft,...(!draft?{publication:await latestWizardPublication(db,userId)}:{})});
   } catch (error) { return failure(error); }
 }
 export async function POST(req: Request) {
