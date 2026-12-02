@@ -5,7 +5,11 @@ import { cleanGeneratedCategory, generatedSongsSchema } from './generated-songs.
 
 test('song output schema requires every property and permits null category', () => {
   const wire = z.toJSONSchema(generatedSongsSchema);
-  const item = (wire as { properties: { songs: { items: { properties: Record<string, unknown>; required: string[]; additionalProperties: boolean } } } }).properties.songs.items;
+  const songs = wire.properties?.songs;
+  assert.ok(songs && typeof songs === 'object');
+  const item = songs.items;
+  assert.ok(item && typeof item === 'object' && !Array.isArray(item));
+  assert.ok(item.required && item.properties);
   assert.deepEqual([...item.required].sort(), Object.keys(item.properties).sort());
   assert.equal(item.additionalProperties, false);
   assert.equal(JSON.stringify(wire).includes('"maxLength"'), false);
