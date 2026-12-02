@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseClient } from '../db';
-import { initialWizardState, type WizardDraft, type WizardState } from './wizard-model';
+import { initialWizardState, wizardStateSchema, type WizardDraft, type WizardState } from './wizard-model';
 import { finishWorkflowSql, deleteClosedWorkflowSql } from './admission-queries';
 
 type QueryClient = Pick<DatabaseClient, 'query'>;
@@ -14,7 +14,8 @@ export async function lockWizardOwner(tx: QueryClient, owner: string) {
 }
 export async function readDraft(db: QueryClient, owner: string): Promise<WizardDraft | null> {
   const result = await db.query<WizardDraft>('SELECT id,revision,state FROM ai_game_drafts WHERE owner_id=$1', [owner]);
-  return result.rows[0] ?? null;
+  const row=result.rows[0];
+  return row?{...row,state:wizardStateSchema.parse(row.state)}:null;
 }
 export async function createDraft(db: DatabaseClient, owner: string): Promise<WizardDraft> {
   return db.transaction(async tx => {
@@ -39,7 +40,7 @@ export async function requireDraft(db: QueryClient, owner: string, id: string, r
 export async function writeDraft(db: QueryClient, owner: string, id: string, revision: number, state: WizardState): Promise<WizardDraft> {
   const result = await db.query<WizardDraft>(
     'UPDATE ai_game_drafts SET state=$4,revision=revision+1,updated_at=now() WHERE owner_id=$1 AND id=$2 AND revision=$3 RETURNING id,revision,state',
-    [owner,id,revision,JSON.stringify(state)],
+    [owner,id,revision,JSON.stringify(wizardStateSchema.parse(state))],
   );
   if (!result.rows.length) throw new WizardConflict('Черновик изменён или удалён. Результат не сохранён.');
   return result.rows[0];

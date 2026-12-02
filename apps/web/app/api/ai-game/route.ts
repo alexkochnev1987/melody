@@ -3,10 +3,13 @@ import { database } from '@/lib/db';
 import { acquireAI, AIAdmissionError } from '@/lib/ai-game/admission';
 import { suggestCategories } from '@/lib/ai-game/category-generator';
 import { wizardEnabled } from '@/lib/ai-game/wizard-feature';
-import { wizardActionSchema, canSuggestCategories, normalizeSuggestions } from '@/lib/ai-game/wizard-model';
+import { wizardActionSchema, canSuggestCategories, normalizeSuggestions, applyWizardConfig, generationProblems, nextWizardStep, MAX_WIZARD_CALLS, type WizardState, type WizardTrack } from '@/lib/ai-game/wizard-model';
 import { readDraft, createDraft, requireDraft, writeDraft, deleteDraft, WizardConflict } from '@/lib/ai-game/wizard-store';
+import { clarifyBrief, refineBrief, reviewGame } from '@/lib/ai-game/wizard-ai';
+import { runWizardStep } from '@/lib/ai-game/wizard-step';
+import { songKey } from '@/lib/ai-game/song-selection';
 
-export const maxDuration = 60;
+export const maxDuration = 300;
 const json = (value: unknown, status = 200) => Response.json(value, { status, headers: { 'Cache-Control': 'no-store' } });
 async function owner(req: Request) {
   if (!wizardEnabled()) throw new WizardConflict('AI-конструктор пока недоступен.', 404);
@@ -17,7 +20,12 @@ async function owner(req: Request) {
 function failure(error: unknown) {
   if (error instanceof WizardConflict || error instanceof AIAdmissionError) return json({ error:error.message },error.status);
   console.error('AI wizard request failed:',error instanceof Error ? error.name : 'UnknownError');
-  return json({ error:'Не удалось выполнить действие. Сохранённый черновик не потерян.' },502);
+  return json({ error:'Не удалось выполнить действие. Сохранённый черновик не потерян; обнови его перед повтором.' },502);
+}
+function assertUnique(tracks:WizardTrack[]){
+  if(new Set(tracks.map(songKey)).size!==tracks.length)throw new WizardConflict('Такая песня уже есть в игре.',400);
+  const ids=tracks.map(t=>t.youtubeId).filter(Boolean);
+  if(new Set(ids).size!==ids.length)throw new WizardConflict('Такое YouTube-видео уже есть в игре.',400);
 }
 export async function GET(req: Request) {
   try {
@@ -38,18 +46,72 @@ export async function POST(req: Request) {
       await deleteDraft(db,userId,action.id,action.revision);
       return json({ draft:null });
     }
-    if (action.action === 'save') return json({ draft:await writeDraft(db,userId,action.id,action.revision,action.state) });
     const first = await requireDraft(db,userId,action.id,action.revision);
-    if (!canSuggestCategories(first.state)) return json({ error:'Опиши музыку для всей игры (от 5 символов).' },400);
+    const state=first.state;
+    const save=(next:WizardState)=>writeDraft(db,userId,first.id,first.revision,next);
+    if (action.action === 'save') {
+      let next;
+      try{next=applyWizardConfig(state,action.state,action.discardChanged);}catch(error){throw new WizardConflict(error instanceof Error?error.message:'Проверь настройки.',400);}
+      return json({draft:await save(next)});
+    }
+    if(action.action==='confirm'){
+      if(!canSuggestCategories(state)||!state.title||!state.categories.length||state.categories.some(c=>!c.id))throw new WizardConflict('Укажи название, музыкальный запрос и категории.',400);
+      return json({draft:await save({...state,confirmed:true})});
+    }
+    if(action.action==='editTrack'||action.action==='addTrack'||action.action==='removeTrack'){
+      let tracks=state.tracks;
+      if(action.action==='addTrack'){
+        const category=state.categories.find(c=>c.id===action.categoryId);
+        if(!category||tracks.filter(t=>t.categoryId===category.id).length>=category.targetCount||tracks.length>=100)throw new WizardConflict('В категории нет свободных мест.',400);
+        tracks=[...tracks,{...action.track,id:crypto.randomUUID(),categoryId:action.categoryId,verification:action.track.youtubeId?'manual':'missing',hintAttempts:0}];
+      }else{
+        const old=tracks.find(t=>t.id===action.trackId);
+        if(!old)throw new WizardConflict('Песня не найдена.',404);
+        if(action.action==='removeTrack')tracks=tracks.filter(t=>t.id!==old.id);
+        else tracks=tracks.map(t=>t.id!==old.id?t:{...t,...action.track,verification:!action.track.youtubeId?'missing':action.track.youtubeId===old.youtubeId&&action.track.title===old.title&&action.track.artist===old.artist?old.verification:'manual',hintAttempts:0});
+      }
+      assertUnique(tracks);
+      return json({draft:await save({...state,tracks,review:null})});
+    }
+    if(action.action==='retry'){
+      const category=state.categories.find(c=>c.id===action.categoryId);
+      const track=state.tracks.find(t=>t.id===action.trackId);
+      if(Boolean(category)===Boolean(track))throw new WizardConflict('Выбери категорию или песню.',400);
+      return json({draft:await save({...state,review:null,
+        searchAttempts:category?{...state.searchAttempts,[category.id!]:0}:state.searchAttempts,
+        tracks:track?state.tracks.map(t=>t.id===track.id?{...t,hintAttempts:0,hints:[],introHint:''}:t):state.tracks})});
+    }
+    if (state.calls>=MAX_WIZARD_CALLS) throw new WizardConflict('Лимит AI-операций для черновика исчерпан. Дополни игру вручную.',429);
+    if (!canSuggestCategories(state)) throw new WizardConflict('Опиши музыку для всей игры (от 5 символов).',400);
+    if((action.action==='dialogue'||action.action==='refine'||action.action==='categories')&&state.tracks.length)throw new WizardConflict('Сначала сохрани изменение структуры с явным подтверждением замены затронутых песен.',400);
+    if(action.action==='refine'&&(!state.dialogue||action.answers.length!==state.dialogue.questions.length))throw new WizardConflict('Ответь на предложенные вопросы.',400);
+    if(action.action==='review'&&generationProblems(state).length)throw new WizardConflict('Сначала заполни игру и исправь недостающие данные.',400);
+    if(action.action==='next'&&!nextWizardStep(state))throw new WizardConflict('Нет доступных шагов.',400);
     const key = process.env.OPENAI_API_KEY;
     if (!key) return json({ error:'Не настроен OPENAI_API_KEY.' },503);
     release = await acquireAI(userId,action.id,{ wizard:true });
-    const draft = await requireDraft(db,userId,action.id,action.revision);
-    const result = await suggestCategories({ musicBrief:draft.state.musicBrief, count:draft.state.categoryCount, existingCategories:[] },key,req.signal);
-    if (!result.categories.length) return json({ error:'Подходящих категорий не найдено. Уточни запрос.' },502);
-    const state = normalizeSuggestions(draft.state,result.categories);
-    const saved = await writeDraft(db,userId,draft.id,draft.revision,state);
-    return json({ draft:saved, warning:result.missing ? 'Получено не все запрошенные категории: можно дополнить вручную.' : '' });
+    let draft = await requireDraft(db,userId,action.id,action.revision);
+    if(action.action==='next')return json(await runWizardStep(db,userId,draft,key,process.env.YOUTUBE_API_KEY,req.signal));
+    // Charge an attempt before external I/O, so a dropped response cannot undo it.
+    draft=await writeDraft(db,userId,draft.id,draft.revision,{...draft.state,calls:draft.state.calls+1});
+    let next=draft.state;
+    let warning='';
+    if(action.action==='dialogue'){
+      const questions=await clarifyBrief(next,key,req.signal);
+      next={...next,dialogue:{questions,answers:questions.map(()=> '')}};
+      if(!questions.length)warning='Музыкальный запрос уже достаточно подробный.';
+    }else if(action.action==='refine'){
+      const refined=await refineBrief(next,action.answers,key,req.signal);
+      next={...next,...refined,dialogue:{questions:next.dialogue!.questions,answers:action.answers},categories:[],confirmed:false,searchAttempts:{},review:null};
+    }else if(action.action==='review'){
+      next={...next,review:await reviewGame(next,key,req.signal)};
+    }else if(action.action==='categories'){
+      const result=await suggestCategories({musicBrief:next.musicBrief,count:next.categoryCount,existingCategories:[]},key,req.signal);
+      if(!result.categories.length)return json({draft,warning:'Подходящих категорий не найдено. Уточни запрос.'});
+      next=normalizeSuggestions(next,result.categories);
+      warning=result.missing?'Получено не все запрошенные категории: можно дополнить вручную.':'';
+    }
+    return json({draft:await writeDraft(db,userId,draft.id,draft.revision,next),warning});
   } catch (error) { return failure(error); }
   finally { await release?.(); }
 }
