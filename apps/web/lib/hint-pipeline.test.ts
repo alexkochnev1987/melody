@@ -43,7 +43,7 @@ test('runs at most two batches concurrently and publishes each index once', asyn
     await Promise.resolve();
     active--;
     return pending.map(p => ({ index: p.index, hints: valid }));
-  }, batch => indices.push(...batch.map(r => r.index)), assert.fail);
+  }, batch => indices.push(...batch.map(r => r.index)), error => { throw error; });
   assert.equal(peak, 2);
   assert.deepEqual(indices.sort((a, b) => a - b), Array.from({ length: 13 }, (_, i) => i));
 });
