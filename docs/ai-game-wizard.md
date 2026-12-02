@@ -1,14 +1,54 @@
-# Release B — separate AI game wizard
+# Release B — isolated AI game wizard
 
-Base: Release A, already deployed. Keep /admin, existing sets, and rooms independent.
-New route: /admin/ai-game; authenticated API /api/ai-game; server-side feature flag AI_GAME_WIZARD_ENABLED=true, disabled by default. No new entry link or production enablement until the complete feature passes review.
+Base: Release A. Keep /admin, existing sets, and rooms independent.
+New route: /admin/ai-game; authenticated API /api/ai-game; server-side
+feature flag AI_GAME_WIZARD_ENABLED=true, disabled by default. The catalog
+link is only displayed when the server enables the flag.
 
-Iteration 1: persistent one-active-draft-per-owner store, optimistic revision fencing, cross-account isolation and coordination with the existing account AI lease. Separate mobile-friendly page for a brief, title, categories and target counts. Reuse suggestCategories and the existing shared metadata validation. Additive migration; no room changes.
+## Workflow
+1. Create a versioned PostgreSQL draft (one per account), optionally ask AI
+   for up to four clarification questions and consolidate the answers into
+   an editable brief.
+2. Suggest categories using Release A's service. Edit labels, descriptions,
+   target counts, starting points, default song points and humor style.
+   Explicitly confirm before generation.
+3. The server derives the next bounded category selection or hint batch from
+   saved state. Persist attempt counters before external calls. Save each
+   category and successful hint batch. Closing the page stops scheduling
+   further requests; reload/continue resumes from durable results.
+4. Edit or add individual songs, replace a song via the existing verified
+   song service (keep the original on failure), regenerate a single hint
+   via the shared author/editor (keep the original on failure), remove
+   songs and retry missing slots. A label-only rename preserves songs.
+   Semantic category changes invalidate only affected songs; changing
+   the global brief invalidates all songs after explicit confirmation.
+5. Deterministic validation and independent AI semantic review. The
+   organizer verifies actual videos and playback offsets and acknowledges
+   the review. The AI does not listen to audio. Publication is atomic with
+   a durable receipt and shared set/room creation, including retry and
+   recovery of the latest publication after a lost response.
 
-Next iterations:
-1. Short structured dialogue (questions, answers, consolidated editable brief), then explicit confirmation of the structure.
-2. Persist song slots, verified tracks and hint status. Server chooses the next bounded operation. Reuse generateSongs, createHintReviewer, generateHintBatch and the existing admission controls. Checkpoint each result, recover from expired in-flight requests; cap retries and costs.
-3. Edit, replace individual tracks, regenerate only affected categories/hints. Separate semantic review, explicit organizer review of video and offset. Reuse common validation and existing song editor pieces after regression checks.
-4. Publish using shared game-set storage with an atomic receipt; room engine unchanged. Add catalog entry, feature toggle and full desktop/mobile, concurrency, timeout, deletion and live provider tests.
+## Concurrency and cost
+- Ownership and optimistic revisions fence stale writes and deleted drafts.
+- Account row and AI lease coordinate manual and wizard AI requests when
+  enabled; normal manual editing and gameplay remain independent.
+- A persistent gate limits concurrent active AI requests to five across
+  accounts when enabled. No lock is held during external calls.
+- Existing ten requests per hour per account retained; a large game may
+  pause until the next window. Forty AI operations per wizard draft, with
+  the final operation reserved for review. At most three automatic
+  attempts per missing category or hint set. Organizer can explicitly
+  retry within the remaining budget. If the budget is exhausted without
+  a successful review, publication requires explicit manual verification.
+- Vercel functions are bounded; 300-second limit, hints use a 240-second
+  deadline, songs use the existing bounded search/verification pipeline.
+- Additive schema includes drafts, publication receipts, and admission gate.
+  Production migration verifies the baseline and new tables before traffic
+  is assigned. Flag off hides the route entry and restores manual-only AI
+  admission behavior without destructive migrations.
 
-Current scope: first iteration only. Not a complete release; no merge or production rollout yet. The manual editor is untouched except shared admission when the feature flag is enabled; an active AI draft intentionally excludes other AI generation for that account.
+## Release gates
+Unit and PGlite integration, manual editor regression, mocked wizard
+browser scenario (320/375/393/430/1280 widths), build and lint; review,
+then separately verify production migration and live authenticated
+OpenAI/YouTube generation. Mocked tests do not establish provider quality.

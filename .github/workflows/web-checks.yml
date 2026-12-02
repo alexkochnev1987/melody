@@ -47,3 +47,8 @@ jobs:
         env:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/melody-browser/node_modules/playwright/index.mjs
         run: node scripts/test-manual-editor.mjs
+
+      - name: AI wizard browser smoke test
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/melody-browser/node_modules/playwright/index.mjs
+        run: node --import tsx scripts/test-ai-wizard.mjs
