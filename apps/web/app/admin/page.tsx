@@ -436,25 +436,33 @@ export default function Admin() {
       <div className="table-heading"><div><span className="eyebrow">СОСТАВ ИГРЫ</span><h2>Песни · {editing.songs.length}</h2></div>{!readonly && <button className="secondary table-add" disabled={anyHintBusy || editing.songs.length >= 100} onClick={() => setEditing({ ...editing, songs: [...editing.songs, blankSong()] })}>+ Добавить песню</button>}</div>
       <div className="table-scroll"><table><thead><tr><th>№</th><th>Название</th><th>Исполнитель</th><th>Категория</th><th>YouTube ID</th><th>Начало, сек.</th><th>Баллы</th><th>Видео</th>{!readonly && <th>Порядок</th>}</tr></thead><tbody>{editing.songs.map((s, i) => <tr key={i}><td>{i+1}</td><td><input aria-label={`Название песни ${i+1}`} disabled={readonly || Boolean(hintTasks[ALL_HINTS] || hintTasks[songHintKey(i)])} value={s.title} onChange={e => patchTrack(i, { title: e.target.value })} /></td><td><input aria-label={`Исполнитель ${i+1}`} disabled={readonly || Boolean(hintTasks[ALL_HINTS] || hintTasks[songHintKey(i)])} value={s.artist} onChange={e => patchTrack(i, { artist: e.target.value })} /></td><td><input aria-label={`Категория песни ${i+1}`} disabled={readonly || Boolean(hintTasks[ALL_HINTS] || hintTasks[songHintKey(i)])} value={s.category || 'Разное'} maxLength={60} onChange={e => patchTrack(i, { category: e.target.value })} /></td><td><input aria-label={`YouTube ID ${i+1}`} disabled={readonly || Boolean(hintTasks[ALL_HINTS] || hintTasks[songHintKey(i)])} value={s.youtubeId} onChange={e => patchTrack(i, { youtubeId: e.target.value })} placeholder="11 символов" /></td><td><input className="points" aria-label={`Начало в секундах ${i+1}`} disabled={readonly || Boolean(hintTasks[ALL_HINTS] || hintTasks[songHintKey(i)])} type="number" min="0" max="86400" step="1" value={s.startSeconds ?? 0} onChange={e => patchTrack(i, { startSeconds: Number(e.target.value) })} /></td><td><input className="points" aria-label={`Баллы ${i+1}`} disabled={readonly || Boolean(hintTasks[ALL_HINTS] || hintTasks[songHintKey(i)])} type="number" min="0" max="100000" value={s.points} onChange={e => patchTrack(i, { points: Number(e.target.value) })} /></td><td>{/^[\w-]{11}$/.test(s.youtubeId) ? <button className="text-button" onClick={() => setPreview(s)}>▶ Посмотреть</button> : <a className="search-link" target="_blank" rel="noreferrer" href={`https://www.youtube.com/results?search_query=${encodeURIComponent(s.artist + ' ' + s.title)}`}>Найти</a>}</td>{!readonly && <td><div className="row-actions"><button aria-label="Поднять песню" disabled={anyHintBusy || i === 0} onClick={() => moveTrack(i,-1)}>↑</button><button aria-label="Опустить песню" disabled={anyHintBusy || i === editing.songs.length-1} onClick={() => moveTrack(i,1)}>↓</button><button aria-label="Удалить песню" disabled={anyHintBusy} onClick={() => setEditing({ ...editing, songs: editing.songs.filter((_, n) => n !== i) })}>×</button></div></td>}</tr>)}</tbody></table>{editing.songs.length === 0 && <p className="muted">Пока нет песен. Добавь первую вручную или с помощью AI.</p>}</div>
       <div className="mobile-song-list" aria-label="Песни в игре">
-        {editing.songs.map((song, i) => <details className="mobile-song-card" key={i}>
-          <summary><span className="mobile-song-card__index">{i+1}</span><span className="mobile-song-card__title"><strong>{song.title || 'Новая песня'}</strong><small>{song.artist || 'Исполнитель не указан'} · {song.points} очков · {song.startSeconds ?? 0} с</small></span><span aria-hidden="true">⌄</span></summary>
-          <div className="mobile-song-card__fields">
-            <label>Название<input disabled={readonly || anyHintBusy} value={song.title} onChange={e => patchTrack(i,{title:e.target.value})} /></label>
-            <label>Исполнитель<input disabled={readonly || anyHintBusy} value={song.artist} onChange={e => patchTrack(i,{artist:e.target.value})} /></label>
-            <label>Категория<input disabled={readonly || anyHintBusy} value={song.category || 'Разное'} maxLength={60} onChange={e => patchTrack(i,{category:e.target.value})} /></label>
-            <label>YouTube ID<input disabled={readonly || anyHintBusy} value={song.youtubeId} placeholder="11 символов" onChange={e => patchTrack(i,{youtubeId:e.target.value})} /></label>
-            <div className="mobile-song-card__numbers">
-              <label>Начало, сек.<input type="number" inputMode="numeric" min="0" max="86400" step="1" disabled={readonly || anyHintBusy} value={song.startSeconds ?? 0} onChange={e => patchTrack(i,{startSeconds:Number(e.target.value)})} /></label>
-              <label>Баллы<input type="number" inputMode="numeric" min="0" max="100000" disabled={readonly || anyHintBusy} value={song.points} onChange={e => patchTrack(i,{points:Number(e.target.value)})} /></label>
-            </div>
-            {/^[\w-]{11}$/.test(song.youtubeId) ? <button className="secondary" type="button" onClick={() => setPreview(song)}>▶ Посмотреть видео</button> : <a className="search-link" target="_blank" rel="noreferrer" href={`https://www.youtube.com/results?search_query=${encodeURIComponent(song.artist + " " + song.title)}`}>Найти видео</a>}
-            {!readonly && <div className="mobile-song-card__actions">
-              <button type="button" className="secondary" disabled={anyHintBusy || i===0} onClick={() => moveTrack(i,-1)}>↑ Выше</button>
-              <button type="button" className="secondary" disabled={anyHintBusy || i===editing.songs.length-1} onClick={() => moveTrack(i,1)}>↓ Ниже</button>
-              <button type="button" className="secondary" disabled={anyHintBusy} onClick={() => setEditing({...editing,songs:editing.songs.filter((_,n)=>n!==i)})}>Удалить</button>
-            </div>}
-          </div>
-        </details>)}
+        {editing.songs.map((song, i) => {
+          const canPreview = /^[\w-]{11}$/.test(song.youtubeId);
+          return <article className={`mobile-song-card${canPreview ? ' mobile-song-card--preview' : ''}`} key={i}>
+            <details>
+              <summary><span className="mobile-song-card__index">{i+1}</span><span className="mobile-song-card__title"><strong>{song.title || 'Новая песня'}</strong><small>{song.artist || 'Исполнитель не указан'} · {song.points} очков · {song.startSeconds ?? 0} с</small></span><span aria-hidden="true">⌄</span></summary>
+              <div className="mobile-song-card__fields">
+                <label>Название<input disabled={readonly || anyHintBusy} value={song.title} onChange={e => patchTrack(i,{title:e.target.value})} /></label>
+                <label>Исполнитель<input disabled={readonly || anyHintBusy} value={song.artist} onChange={e => patchTrack(i,{artist:e.target.value})} /></label>
+                <label>Категория<input disabled={readonly || anyHintBusy} value={song.category || 'Разное'} maxLength={60} onChange={e => patchTrack(i,{category:e.target.value})} /></label>
+                <label>YouTube ID<input disabled={readonly || anyHintBusy} value={song.youtubeId} placeholder="11 символов" onChange={e => patchTrack(i,{youtubeId:e.target.value})} /></label>
+                <div className="mobile-song-card__numbers">
+                  <label>Начало, сек.<input type="number" inputMode="numeric" min="0" max="86400" step="1" disabled={readonly || anyHintBusy} value={song.startSeconds ?? 0} onChange={e => patchTrack(i,{startSeconds:Number(e.target.value)})} /></label>
+                  <label>Баллы<input type="number" inputMode="numeric" min="0" max="100000" disabled={readonly || anyHintBusy} value={song.points} onChange={e => patchTrack(i,{points:Number(e.target.value)})} /></label>
+                </div>
+                {!canPreview && <a className="search-link" target="_blank" rel="noreferrer" href={`https://www.youtube.com/results?search_query=${encodeURIComponent(song.artist + " " + song.title)}`}>Найти видео</a>}
+                {!readonly && <div className="mobile-song-card__actions">
+                  <button type="button" className="secondary" disabled={anyHintBusy || i===0} onClick={() => moveTrack(i,-1)}>↑ Выше</button>
+                  <button type="button" className="secondary" disabled={anyHintBusy || i===editing.songs.length-1} onClick={() => moveTrack(i,1)}>↓ Ниже</button>
+                  <button type="button" className="secondary" disabled={anyHintBusy} onClick={() => setEditing({...editing,songs:editing.songs.filter((_,n)=>n!==i)})}>Удалить</button>
+                </div>}
+              </div>
+            </details>
+            {canPreview && <button className="secondary mobile-song-card__preview" type="button"
+              aria-label={`Посмотреть видео: ${song.title || 'песня ' + (i + 1)}`}
+              onClick={() => setPreview(song)}><span aria-hidden="true">▶</span></button>}
+          </article>;
+        })}
       </div>
       {!readonly && editing.songs.length > 0 && <div className="hint-editor" aria-busy={Boolean(hintTasks[ALL_HINTS])}>
         <h3>Предыгровые подсказки для всей игры</h3>
