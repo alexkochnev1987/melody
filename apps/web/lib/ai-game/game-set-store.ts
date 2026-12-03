@@ -2,12 +2,12 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { DatabaseClient } from '../db';
 import { createGame } from '../game';
-import { songInput } from '../song-input';
+import { organizerSongInput, songInput } from '../song-input';
 import { gameMetadataSchema } from './game-metadata';
 
 const fields = gameMetadataSchema.extend({
   id: z.string().optional(), title: z.string().trim().min(1).max(100),
-  description: z.string().max(500), songs: z.array(songInput).max(100),
+  description: z.string().max(500), songs: z.array(organizerSongInput).max(100),
 });
 export const saveGameActionSchema = fields.extend({ action: z.literal('save') });
 export const saveAndStartActionSchema = fields.extend({
@@ -54,7 +54,7 @@ export async function saveGameSnapshotInTransaction(tx: Pick<DatabaseClient,'que
     if (body.action === 'save') return { status: body.id ? 200 : 201, value: { id } };
     const room = randomBytes(4).toString('hex').slice(0, 6).toUpperCase();
     const token = randomBytes(32).toString('base64url');
-    const game = createGame(room, body.songs.map(song => ({ ...song, id: randomUUID() })), owner, body.startingPoints);
+    const game = createGame(room, body.songs.map(song => ({ ...songInput.parse(song), id: randomUUID() })), owner, body.startingPoints);
     await tx.query('INSERT INTO rooms(id,host_token,state) VALUES ($1,$2,$3)', [room, token, JSON.stringify(game)]);
     await tx.query('INSERT INTO game_set_starts(user_id,request_id,fingerprint,room_id) VALUES ($1,$2,$3,$4)', [owner, body.requestId, fingerprint, room]);
     return { status: 201, value: { room, token } };

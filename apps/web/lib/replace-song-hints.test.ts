@@ -38,3 +38,13 @@ test('saving chosen pregame hint affects only the one song', () => {
   assert.equal(next[0].points, original[0].points);
   assert.deepEqual(next[1], original[1]);
 });
+
+test('a source follows the one generated hint, not edited pregame text', () => {
+  const hintSourceUrl = 'https://www.theguardian.com/music/2024/01/01/example';
+  const songs = [{ ...original[0], hintSourceUrl }];
+  const update = { index: 0, title: 'A', artist: 'First', youtubeId: 'abcdefghijk', hints: ['old'] };
+  assert.equal(replaceSongHints(songs,[{...update,introHint:'manual'}])[0].hintSourceUrl,hintSourceUrl);
+  assert.equal(replaceSongHints(songs,[{...update,hintSourceUrl:null}])[0].hintSourceUrl,undefined);
+  assert.equal(replaceSongHints(songs,[{...update,hints:['new']}])[0].hintSourceUrl,undefined);
+  assert.equal(replaceSongHints(songs,[{...update,hints:['new'],hintSourceUrl}])[0].hintSourceUrl,hintSourceUrl);
+});

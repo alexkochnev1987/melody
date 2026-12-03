@@ -2,7 +2,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ALL_HINTS, canStartHintTask, songHintKey, type HintOperation, type HintTasks } from '@/lib/hint-activity';
 import type { HumorStyle } from '@/lib/humor-style';
-import { requestHints } from '@/lib/hint-stream';
+import { discardGeneratedHint } from '@/lib/hint-source';
+import HintSourceLink from '../components/hint-source-link';
+import { requestHints, type HintResult } from '@/lib/hint-stream';
 import { mergeCategories, type EditableCategory } from '@/lib/ai-game/game-metadata';
 import { musicKey, type CategorySuggestion } from '@/lib/ai-game/categories';
 import { runManualGeneration, type CategoryJob, type EditorTrack } from '@/lib/ai-game/manual-generation';
@@ -154,7 +156,7 @@ export default function Admin() {
             return { ...current, songs: current.songs.map((song, index) => {
               const update = byIndex.get(index);
               if (!update || song.title !== update.track.title || song.artist !== update.track.artist || song.category !== update.track.category || song.youtubeId !== update.track.youtubeId) return song;
-              return { ...song, hints: update.hints, introHint: song.introHint?.trim() || update.hints[0] };
+              return { ...song, hints: update.hints, hintSourceUrl: update.sourceUrl, introHint: song.introHint?.trim() || update.hints[0] };
             }) };
           }),
           onProgress: setGenerationProgress,
@@ -223,11 +225,11 @@ export default function Admin() {
           category: snapshot.songs[index].category || 'Разное',
         }));
         await requestHints({ songs, ...preferences }, results => {
-        const updates = new Map<number, string[]>();
+        const updates = new Map<number, HintResult>();
         for (const result of results) {
           const index = batch[result.index];
           if (index === undefined) continue;
-          if (result.hints.length === 1) { updates.set(index, result.hints); succeeded++; }
+          if (result.hints.length === 1) { updates.set(index, result); succeeded++; }
         }
         failed = selected.length - succeeded;
         // Apply each batch immediately. Successful results survive a later batch failure.
@@ -235,10 +237,10 @@ export default function Admin() {
           if (!current || current.id !== snapshot.id) return current;
           return { ...current, songs: current.songs.map((song, index) => {
             const expected = snapshot.songs[index];
-            const hints = updates.get(index);
-            if (!hints || !expected || song.title !== expected.title ||
+            const result = updates.get(index);
+            if (!result || !expected || song.title !== expected.title ||
               song.artist !== expected.artist || song.youtubeId !== expected.youtubeId || song.category !== expected.category) return song;
-            return { ...song, hints, introHint: song.introHint?.trim() || hints[0] };
+            return { ...song, hints: result.hints, hintSourceUrl: result.sourceUrl, introHint: song.introHint?.trim() || result.hints[0] };
           }) };
         });
         setHintFeedback(old => ({ ...old, [key]: { text: `Готово: ${succeeded} из ${selected.length} песен`, error: false } }));
@@ -280,6 +282,7 @@ export default function Admin() {
           index, title: song.title, artist: song.artist, youtubeId: song.youtubeId,
           hints: (song.hints ?? []).map(hint => hint.trim()).filter(Boolean),
           introHint: song.introHint?.trim() ?? '',
+          hintSourceUrl: song.hintSourceUrl ?? null,
         };
       });
       await post({ action: 'saveHints', id: game.id, updates });
@@ -364,7 +367,12 @@ export default function Admin() {
       delete next[ALL_HINTS];
       return next;
     });
-    setEditing(g => g ? { ...g, songs: g.songs.map((s, i) => i === index ? { ...s, ...update } : s) } : g);
+    setEditing(g => g ? { ...g, songs: g.songs.map((s, i) => {
+      if (i !== index) return s;
+      const changed = (update.title !== undefined && update.title !== s.title) ||
+        (update.artist !== undefined && update.artist !== s.artist);
+      return { ...s, ...update, ...(changed ? discardGeneratedHint(s) : {}) };
+    }) } : g);
   };
   const moveTrack = (index: number, offset: number) => setEditing(g => {
     if (!g || index + offset < 0 || index + offset >= g.songs.length) return g;
@@ -482,6 +490,7 @@ export default function Admin() {
         <h3>{i+1}. {s.artist || 'Исполнитель'} — {s.title || 'Название'}</h3>
         {!readonly && s.hints?.length === 1 && s.introHint?.trim() && s.introHint !== s.hints[0] && <div className="hint-editor-suggestion">
           <p>Подсказка AI: {s.hints[0]}</p>
+          <HintSourceLink url={s.hintSourceUrl} />
           <button type="button" className="secondary" disabled={Boolean(hintTasks[ALL_HINTS] || hintTasks[songHintKey(i)])}
             onClick={() => patchTrack(i, { introHint: s.hints?.[0] })}>Использовать подсказку AI</button>
         </div>}
@@ -491,6 +500,7 @@ export default function Admin() {
             onChange={e => patchTrack(i, { introHint: e.target.value })}
             placeholder="Напиши подсказку или сгенерируй её" />
         </label>
+        {s.hints?.length === 1 && (s.introHint ?? s.hints[0]) === s.hints[0] && <HintSourceLink url={s.hintSourceUrl} />}
         {!readonly && <>
           <button className="secondary" disabled={busy || hintGenerationBusy || Boolean(hintTasks[ALL_HINTS] || hintTasks[songHintKey(i)])}
             onClick={() => generateHints([i])}>

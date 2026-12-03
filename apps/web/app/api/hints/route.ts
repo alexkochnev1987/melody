@@ -35,6 +35,7 @@ export async function POST(req: Request) {
     const stream = new ReadableStream<Uint8Array>({
       async start(controller) {
         let succeeded = 0;
+        let hadProviderError = false;
         const emit = (event: HintStreamEvent) => {
           if (!disconnect.signal.aborted) controller.enqueue(encoder.encode(JSON.stringify(event) + '\n'));
         };
@@ -42,9 +43,16 @@ export async function POST(req: Request) {
           await runHintBatches(songs, streamSignal, review, results => {
             succeeded += results.filter(result => result.hints.length === 1).length;
             emit({ type: 'batch', songs: results });
-          }, error => console.error('Hint batch failed:', error instanceof Error ? error.name : 'UnknownError'));
-          if (!succeeded) {
-            emit({ type: 'error', error: 'Не удалось создать подсказки. Попробуйте ещё раз.' });
+          }, error => {
+            hadProviderError = true;
+            console.error('Hint batch failed:', error instanceof Error ? error.name : 'UnknownError');
+          });
+          // A complete search may find no verified facts. Each song's warning
+          // is the result in that case, not a transport failure.
+          if (streamSignal.aborted && !disconnect.signal.aborted) {
+            emit({ type: 'error', error: 'Генерация прервана. Готовые подсказки сохранены.' });
+          } else if (hadProviderError && !succeeded) {
+            emit({ type: 'error', error: 'AI не завершил поиск подсказок. Можно повторить или ввести текст вручную.' });
           } else {
             emit({ type: 'done' });
           }

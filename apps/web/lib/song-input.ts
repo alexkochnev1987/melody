@@ -1,4 +1,7 @@
 import { z } from 'zod';
+import { safeHintSourceUrl } from './hint-source';
+
+export const hintSourceUrlSchema = z.string().max(2000).refine(value => Boolean(safeHintSourceUrl(value))).nullish();
 
 export const songInput = z.object({
   title: z.string().trim().min(1).max(120),
@@ -10,3 +13,6 @@ export const songInput = z.object({
   hints: z.array(z.string().trim().min(1).max(220)).max(3).default([]),
   introHint: z.string().trim().max(220).default(''),
 });
+
+// The source belongs to the single generated hints[0], not to the editable introHint.
+export const organizerSongInput = songInput.extend({ hintSourceUrl: hintSourceUrlSchema });

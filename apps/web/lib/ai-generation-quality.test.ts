@@ -2,11 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { pointsForDifficulty, generatedSongPoints } from './ai-game/difficulty.ts';
 import { createGroundedReviewer, evidenceFromSearch } from './ai-game/hint-evidence.ts';
+import { evidenceContext, fetchEvidenceContext, publisherSourceUrl } from './ai-game/hint-evidence-fetch.ts';
 import { generateHintBatch } from './hint-pipeline.ts';
 
 const tracks = [{ title: 'The Example', artist: 'Band', category: 'Рок' }, { title: 'Elsewhere', artist: 'Another Band', category: 'Поп' }];
-const url = 'https://music.example/interview';
+const url = 'https://www.theguardian.com/music/example';
 const excerpt = 'They recorded the drums in a stairwell to capture the echo.';
+const verifiedHtml = `<article><p>Band's The Example. ${excerpt}</p></article>`;
+const response = (html: string) => new Response(html, { headers: { 'Content-Type': 'text/html; charset=UTF-8' } });
 const hint = 'Барабаны записали на лестнице ради эха.';
 const signal = new AbortController().signal;
 
@@ -40,7 +43,9 @@ test('a provider error does not retry the same ungrounded search and never falls
   let writes = 0;
   const reviewer = createGroundedReviewer({
     search: async () => { searches++; throw new Error('Unavailable'); },
+    fetchContext: async () => { assert.fail('No evidence to fetch'); },
     write: async () => { writes++; return [{index:0,hint}]; },
+    verify: async () => { assert.fail('There is no draft to verify'); },
   });
   const result = await generateHintBatch(tracks,0,signal,reviewer);
   assert.equal(searches,1);
@@ -56,12 +61,86 @@ test('editor gets only actual evidence and cannot introduce another song’s hin
       searches++;
       return {candidates:[{index:0,sourceUrl:url,excerpt},{index:1,sourceUrl:'https://music.example/invented',excerpt}],sourceUrls:[url]};
     },
+    fetchContext: async (target, quoted, abort) => fetchEvidenceContext(target, quoted, abort, async () => response(verifiedHtml)),
     write: async songs => {
       assert.deepEqual(songs.map(song=>[song.index,song.evidence.excerpt]),[[0,excerpt]]);
       return [{index:0,hint},{index:1,hint}];
+    },
+    verify: async songs => {
+      assert.deepEqual(songs.map(song=>song.index),[0]);
+      return [{index:0,supported:true}];
     },
   });
   const result = await generateHintBatch(tracks,0,signal,reviewer);
   assert.equal(searches,1);
   assert.deepEqual(result.map(song=>song.hints),[[hint],[]]);
+  assert.equal(result[0].sourceUrl,url);
+  assert.equal(result[1].sourceUrl,undefined);
+  assert.equal(JSON.stringify(result).includes(excerpt),false);
+});
+
+test('publisher verification accepts visible quotes, not scripts, navigation or hidden elements', () => {
+  assert.match(evidenceContext(verifiedHtml, excerpt) ?? '', /The Example/);
+  assert.ok(evidenceContext('<p>They recorded the drums&nbsp;in a <em>stairwell</em> to capture the echo.</p>', excerpt));
+  assert.equal(evidenceContext(`<script>var mock="<p>${excerpt}</p>"</script><nav>${excerpt}</nav><div hidden><p>${excerpt}</p></div><p>not evidence</p>`, excerpt),undefined);
+  assert.equal(evidenceContext(`<p aria-hidden="true">${excerpt}</p><p style="display: none">${excerpt}</p>`, excerpt),undefined);
+  assert.equal(evidenceContext(verifiedHtml, 'A fact with a completely different quote that never appeared.'),undefined);
+});
+
+test('article fetch rejects credentials, spoofed hosts, redirects, oversized and non-HTML responses', async () => {
+  for (const bad of [
+    'https://www.theguardian.com.evil.example/story',
+    'https://www.theguardian.com@127.0.0.1/story',
+    'https://user@www.theguardian.com/story',
+    'https://www.theguardian.com:8443/story',
+    'https://www.theguardian.com/#story',
+    'http://www.theguardian.com/story',
+  ]) {
+    assert.equal(publisherSourceUrl(bad),undefined);
+    assert.equal(await fetchEvidenceContext(bad, excerpt, signal, async () => assert.fail('Blocked source was fetched')),undefined);
+  }
+
+  assert.equal(publisherSourceUrl(url+'?campaign=example#caption'), url);
+  const redirect = await fetchEvidenceContext(url, excerpt, signal, async (input, options) => {
+    assert.equal(input,url);
+    assert.equal(options?.redirect,'error');
+    assert.equal(options?.credentials,'omit');
+    assert.ok(options?.signal);
+    return new Response(null,{status:302,headers:{Location:'https://example.com/'}});
+  });
+  assert.equal(redirect,undefined);
+  assert.equal(await fetchEvidenceContext(url, excerpt, signal, async () => new Response(verifiedHtml,{headers:{'Content-Type':'text/plain'}})),undefined);
+  assert.equal(await fetchEvidenceContext(url, excerpt, signal, async () => response(verifiedHtml+' '.repeat(1_500_001))),undefined);
+  const abort = new AbortController();
+  abort.abort();
+  assert.equal(await fetchEvidenceContext(url, excerpt, abort.signal, async () => assert.fail('Aborted source was fetched')),undefined);
+});
+
+test('a real citation with a fabricated quote is excluded and unverified new details never leave the pipeline', async () => {
+  let verificationCalls=0;
+  let fetched=0;
+  const reviewer=createGroundedReviewer({
+    search:async () => ({candidates:[
+      {index:0,sourceUrl:url,excerpt},
+      {index:1,sourceUrl:url,excerpt:'They recorded the vocals over a telephone, during a tour.'},
+    ],sourceUrls:[url]}),
+    fetchContext: async (target, quoted, abort) => {
+      fetched++;
+      return fetchEvidenceContext(target, quoted, abort, async () => response(verifiedHtml));
+    },
+    write:async songs => {
+      assert.deepEqual(songs.map(song=>song.index),[0]);
+      return [{index:0,hint:'Барабаны записали на лестнице во время пожара.'}];
+    },
+    verify:async songs => {
+      verificationCalls++;
+      assert.match(songs[0].hint,/пожара/);
+      assert.match(songs[0].evidence.context,/stairwell/);
+      return [{index:0,supported:false}];
+    },
+  });
+  const result=await generateHintBatch(tracks,0,signal,reviewer);
+  assert.equal(fetched,2,'Wording retries should not fetch the same sources again');
+  assert.equal(verificationCalls,3);
+  assert.deepEqual(result.map(song=>[song.hints,song.sourceUrl]),[[[],undefined],[[],undefined]]);
 });

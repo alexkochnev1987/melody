@@ -5,6 +5,7 @@ import { useCallback,useEffect,useRef,useState } from 'react';
 import { canSuggestCategories, wizardConfigSchema, changedCategoryIds, nextWizardStep, generationProblems, MAX_WIZARD_CALLS, type WizardDraft, type WizardState, type WizardAction } from '@/lib/ai-game/wizard-model';
 import type { Publication } from '@/lib/ai-game/wizard-publication';
 import { authClient } from '@/lib/auth-client';
+import HintSourceLink from '../../components/hint-source-link';
 import WizardTrackEditor from './track-editor';
 import styles from './wizard.module.css';
 
@@ -73,7 +74,7 @@ export default function AIWizardPage(){
     const affected=changedCategoryIds(draft.state,parsed.data);
     const discard=draft.state.tracks.some(t=>affected.has(t.categoryId));
     if(discard&&!window.confirm('Изменение удалит песни только затронутых категорий. Продолжить?'))throw new Error('Изменения не сохранены.');
-    if(draft.state.tracks.some(t=>t.introHint)&&(draft.state.humorStyle!==parsed.data.humorStyle||draft.state.humorBrief!==parsed.data.humorBrief)&&!window.confirm('Изменение юмора сбросит существующие подсказки. Продолжить?'))throw new Error('Изменения не сохранены.');
+    if(draft.state.tracks.some(t=>t.hints.length)&&(draft.state.humorStyle!==parsed.data.humorStyle||draft.state.humorBrief!==parsed.data.humorBrief)&&!window.confirm('Изменение стиля сбросит подсказки AI. Твои ручные правки останутся. Продолжить?'))throw new Error('Изменения не сохранены.');
     const result=await request({action:'save',...identity(draft),state:parsed.data,discardChanged:discard});
     receive(result);if(!result.draft)throw new Error('Черновик не найден.');return result.draft;
   }
@@ -180,9 +181,10 @@ export default function AIWizardPage(){
                   <strong>{t.title} — {t.artist}</strong>
                   <span className={t.youtubeId?'hint':'field-error'}>{t.verification==='verified'?'YouTube проверен по метаданным':t.youtubeId?'Видео добавлено вручную — проверь':'Видео не найдено'} · {t.points} баллов · начало {t.startSeconds} сек.</span>
                   {t.introHint&&<p>{t.introHint}</p>}
+                  {t.hints.length === 1 && t.introHint === t.hints[0] && <HintSourceLink url={t.hintSourceUrl} />}
                   {t.youtubeId&&<a className="search-link" href={'https://www.youtube.com/watch?v='+t.youtubeId+'&t='+t.startSeconds+'s'} target="_blank" rel="noreferrer">▶ Проверить видео</a>}
                   <div className={styles.numbers}><button className="secondary" onClick={()=>setEditing({categoryId:c.id!,trackId:t.id})}>Изменить</button><button className="secondary" onClick={()=>{if(window.confirm('Удалить эту песню?'))void perform(async()=>receive(await request({action:'removeTrack',...identity(draft),trackId:t.id})));}}>Удалить</button></div>
-                  <button className="secondary" disabled={local.calls>=MAX_WIZARD_CALLS-1} onClick={()=>perform(async()=>receive(await request({action:'refreshHint',...identity(draft),trackId:t.id})))}>Перегенерировать подсказку</button>
+                  <button className="secondary" disabled={local.calls>=MAX_WIZARD_CALLS-1} onClick={()=>perform(async()=>receive(await request({action:'refreshHint',...identity(draft),trackId:t.id})))}>{t.introHint ? 'Перегенерировать подсказку' : 'Найти подсказку'}</button>
                   <button className="secondary" disabled={local.calls>=MAX_WIZARD_CALLS-1} onClick={()=>{if(window.confirm('Подобрать другую песню? Текущая останется, если замена не найдена.'))void perform(async()=>receive(await request({action:'replaceTrack',...identity(draft),trackId:t.id})));}}>Заменить песню с AI</button>
                 </>}
               </article>)}

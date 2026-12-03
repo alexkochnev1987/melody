@@ -13,8 +13,9 @@ import SongBoard from './song-board';
 import { AuctionSummary } from './auction-panel';
 import RoundResult from './round-result';
 import HostRanking from './host-ranking';
+import HintSourceLink from './components/hint-source-link';
 
-type DraftSong = { title: string; artist: string; youtubeId: string; points: number; category: string; hints: string[]; introHint?: string; candidateId?: string; videoTitle?: string; channel?: string; verification?: 'verified' | 'unavailable' | 'missing' };
+type DraftSong = { draftId: number; hintRevision: number; hintEdited?: boolean; hintSourceUrl?: string; title: string; artist: string; youtubeId: string; points: number; category: string; hints: string[]; introHint?: string; candidateId?: string; videoTitle?: string; channel?: string; verification?: 'verified' | 'unavailable' | 'missing' };
 type Session = { room: string; token: string; playerId?: string; role: 'host' | 'player' | 'display'; recoveryCode?: string };
 type PendingClip = { id: string; songId: string; room: string };
 const pendingClipKey = 'melody-pending-clip';
@@ -31,7 +32,7 @@ async function api(body: unknown, token?: string, bounded = false) {
     return data;
   } finally { clearTimeout(timer); }
 }
-const emptySong = (): DraftSong => ({ title: '', artist: '', youtubeId: '', points: 10, category: 'Разное', hints: [], introHint: '' });
+const emptySong = (draftId: number): DraftSong => ({ draftId, hintRevision: 0, title: '', artist: '', youtubeId: '', points: 10, category: 'Разное', hints: [], introHint: '' });
 function commandId() {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   bytes[6] = (bytes[6] & 15) | 64; bytes[8] = (bytes[8] & 63) | 128;
@@ -67,7 +68,8 @@ export default function Home() {
   const [invitedRoom, setInvitedRoom] = useState('');
   const [useDifferentCode, setUseDifferentCode] = useState(false);
   const [name, setName] = useState('');
-  const [songs, setSongs] = useState<DraftSong[]>([emptySong()]);
+  const [songs, setSongs] = useState<DraftSong[]>(() => [emptySong(0)]);
+  const nextDraftId = useRef(1);
   const [aiPrompt, setAiPrompt] = useState('');
   const [aiCount, setAiCount] = useState(10);
   const [startingPoints, setStartingPoints] = useState(300);
@@ -80,7 +82,8 @@ export default function Home() {
   const [redeemingRecovery, setRedeemingRecovery] = useState(false);
   const [recoveryBusy, setRecoveryBusy] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [hintProgress, setHintProgress] = useState<{ ready: number; total: number } | null>(null);
+  const hintInFlight = useRef(false);
+  const [hintRun, setHintRun] = useState<{ targets: Map<number, number>; finished: boolean; error?: string } | null>(null);
   const [awardTo, setAwardTo] = useState('');
   const [adjustment, setAdjustment] = useState(0);
   const [inviteOrigin, setInviteOrigin] = useState('');
@@ -291,7 +294,13 @@ export default function Home() {
 
   async function create() {
     setBusy(true); setError('');
-    try { const result = await api({ action: 'create', songs, startingPoints }); enter({ ...result, role: 'host' }); }
+    const payloadSongs = songs.map(({ draftId, hintRevision, hintEdited, hintSourceUrl, ...song }) => {
+      void draftId; void hintRevision; void hintSourceUrl;
+      // The room normalizer falls back to hints[0] when introHint is empty.
+      // An organizer who deliberately cleared the field must get no hint.
+      return hintEdited && !song.introHint?.trim() ? { ...song, hints: [] } : song;
+    });
+    try { const result = await api({ action: 'create', songs: payloadSongs, startingPoints }); enter({ ...result, role: 'host' }); }
     catch (err) { setError(err instanceof Error ? err.message : 'Ошибка'); }
     finally { setBusy(false); }
   }
@@ -356,34 +365,83 @@ export default function Home() {
         setGenerationError({ message: 'AI не вернул песни. Измените описание и попробуйте ещё раз.' });
         return;
       }
-      setSongs((data.songs as { title: string; artist: string; youtubeId: string; category?: string; points?: number | null; hints?: string[]; videoTitle: string; channel: string; verification: 'verified' | 'unavailable' | 'missing' }[]).map(song => ({ ...song, candidateId: song.youtubeId, youtubeId: '', points: generatedSongPoints(song.points), category: song.category || 'Разное', hints: song.hints ?? [] })));
+      const generated = (data.songs as { title: string; artist: string; youtubeId: string; category?: string; points?: number | null; hints?: string[]; videoTitle: string; channel: string; verification: 'verified' | 'unavailable' | 'missing' }[]).map(song => ({
+        ...song, draftId: nextDraftId.current++, hintRevision: 0, candidateId: song.youtubeId,
+        youtubeId: '', points: generatedSongPoints(song.points), category: song.category || 'Разное', hints: [],
+      }));
+      setSongs(generated);
+      setPreviewId('');
+      void generateHints(generated);
     } catch { setGenerationError({ message: 'Не удалось получить подборку. Проверьте подключение и попробуйте ещё раз.' }); }
     finally { setBusy(false); }
   }
-  async function generateHints() {
-    const candidates = songs.map(({ title, artist, category }) => ({ title, artist, category }));
-    if (!candidates.length || candidates.length > 30 || candidates.some(s => !s.title.trim() || !s.artist.trim() || !s.category.trim())) {
-      setError('Для AI-подсказок заполни названия, артистов и категории (до 30 песен за раз).');
-      return;
-    }
-    setBusy(true); setError(''); setHintProgress({ ready: 0, total: candidates.length });
+
+  function canGenerateHint(song: DraftSong) {
+    return !!(song.title.trim() && song.artist.trim() && song.category.trim());
+  }
+
+  async function generateHints(drafts: DraftSong[]) {
+    if (hintInFlight.current) return;
+    const requested = drafts.filter(song => canGenerateHint(song) && !song.introHint?.trim());
+    if (!requested.length || requested.length > 30) return;
+
+    hintInFlight.current = true;
+    const targets = new Map(requested.map(song => [song.draftId, song.hintRevision]));
+    setHintRun({ targets, finished: false });
+    let error: string | undefined;
     try {
-      let succeeded = 0;
-      await requestHints({ songs: candidates }, batch => {
-        const hints = new Map(batch.filter(result => result.hints.length === 1).map(result => [result.index, result.hints]));
-        succeeded += hints.size;
-        setHintProgress({ ready: succeeded, total: candidates.length });
-        setSongs(current => current.map((song, i) => {
-          const generated = hints.get(i);
-          const expected = candidates[i];
-          if (!generated || !expected || song.title !== expected.title || song.artist !== expected.artist || song.category !== expected.category) return song;
-          return { ...song, hints: generated, introHint: song.introHint || generated[0] };
+      await requestHints({ songs: requested.map(({ title, artist, category }) => ({ title, artist, category })) }, batch => {
+        const byDraftId = new Map(batch.flatMap(result => {
+          const draft = requested[result.index];
+          const text = result.hints.length === 1 ? result.hints[0].trim() : '';
+          return draft && text ? [[draft.draftId, { text, sourceUrl: result.sourceUrl }] as const] : [];
+        }));
+        setSongs(current => current.map(song => {
+          const result = byDraftId.get(song.draftId);
+          if (!result || targets.get(song.draftId) !== song.hintRevision) return song;
+          return {
+            ...song, hints: [result.text], hintSourceUrl: result.sourceUrl,
+            // Typing or deliberately clearing the field is a manual choice.
+            introHint: song.hintEdited || song.introHint?.trim() ? song.introHint : result.text,
+          };
         }));
       });
-      if (succeeded < candidates.length) setError('Некоторые подсказки не прошли проверку. Их можно перегенерировать или ввести вручную.');
-    } catch (err) { setError(err instanceof Error ? err.message : 'Ошибка подсказок'); }
-    finally { setBusy(false); setHintProgress(null); }
+    } catch (cause) {
+      // A transport or authorization error is not an unverified fact. Keep
+      // any drafts already streamed and explain the error near the picker.
+      error = cause instanceof Error ? cause.message : 'Не удалось получить подсказки.';
+    } finally {
+      hintInFlight.current = false;
+      setHintRun({ targets, finished: true, error });
+    }
   }
+
+  function editSong(draftId: number, patch: Partial<Pick<DraftSong, 'title' | 'artist' | 'category' | 'youtubeId' | 'points' | 'introHint' | 'hintEdited'>>) {
+    setSongs(current => current.map(song => {
+      if (song.draftId !== draftId) return song;
+      const changedIdentity = (patch.title !== undefined && patch.title !== song.title) ||
+        (patch.artist !== undefined && patch.artist !== song.artist) ||
+        (patch.category !== undefined && patch.category !== song.category);
+      const next = { ...song, ...patch };
+      if (!changedIdentity) return next;
+      return {
+        ...next, hintRevision: song.hintRevision + 1, hints: [], hintSourceUrl: undefined,
+        introHint: !song.hintEdited && song.introHint === song.hints[0] ? '' : next.introHint,
+      };
+    }));
+  }
+
+  function addDraftSong() {
+    const draft = emptySong(nextDraftId.current++);
+    setSongs(current => [...current, draft]);
+  }
+
+  const hintCandidates = songs.filter(song => canGenerateHint(song) && !song.introHint?.trim() && song.hints.length === 0);
+  const hintBusy = hintRun !== null && !hintRun.finished;
+  const trackedSongs = hintRun ? songs.filter(song => hintRun.targets.get(song.draftId) === song.hintRevision) : [];
+  const hintReady = trackedSongs.filter(song => song.hints.length === 1 || song.introHint?.trim()).length;
+  const hintsStillPending = hintBusy && hintReady < trackedSongs.length;
+
   const clearInvite = () => {
     setInvitedRoom('');
     setUseDifferentCode(false);
@@ -511,29 +569,44 @@ export default function Home() {
       </div> : <div className="home-grid"><section className="intro"><div className="eyebrow">МУЗЫКА · ДРУЗЬЯ · АЗАРТ</div><h1>Узнал мелодию?<br/><em>Жми первым.</em></h1><p>Соберите свою компанию, включите любимые песни и проверьте, кто узнает хит с первых нот.</p><div className="vinyl" aria-hidden="true"><div>♫</div></div></section>
       <div className="stack">{joinPanel}
       <section className="panel"><span className="eyebrow">ДЛЯ ВЕДУЩЕГО</span><h2>Создать игру</h2><p className="muted">Добавь песни и назначь баллы за правильный ответ.</p>
-      <div className="ai-box"><div className="ai-heading">✦ Подборка с AI</div><p className="muted">Опиши вечеринку — AI найдёт песни и ссылки, а YouTube проверит видео одним запросом.</p><label>Какую музыку подбираем?<textarea value={aiPrompt} onChange={e => setAiPrompt(e.target.value)} maxLength={500} placeholder="Например: танцевальные хиты 2000-х для вечеринки" /></label><label>Количество песен<input type="number" min="1" max="30" value={aiCount || ''} aria-invalid={invalidAiCount} aria-describedby={invalidAiCount ? 'ai-count-error' : undefined} onChange={e => setAiCount(Number(e.target.value))} /></label>{invalidAiCount && <p id="ai-count-error" className="field-error" role="alert">Можно выбрать от 1 до 30 песен.</p>}<button className="secondary" disabled={busy || aiPrompt.trim().length < 5 || invalidAiCount} onClick={generate}>{busy ? 'Ищем и проверяем…' : '✦ Сгенерировать подборку'}</button>{generationError && <div className="notice" role="alert"><strong>Не удалось создать подборку</strong><p>{generationError.message}</p></div>}<p className="hint">Генерация заменит текущий список. Проверь каждую песню и выбери видео перед игрой.</p></div>
-      {songs.map((song, index) => <div className="song-form" key={index}><div className="song-head"><strong>Песня {index + 1}</strong>{songs.length > 1 && <button className="text-button" onClick={() => setSongs(songs.filter((_, i) => i !== index))}>Убрать</button>}</div>{(['title', 'artist', 'youtubeId'] as const).map(field => <input aria-label={`${field === 'title' ? 'Название песни' : field === 'artist' ? 'Исполнитель' : 'YouTube ID'} ${index+1}`} key={field} placeholder={{ title: 'Название песни', artist: 'Исполнитель', youtubeId: 'YouTube ID (11 символов)' }[field]} value={song[field]} onChange={e => setSongs(songs.map((s, i) => i === index ? { ...s, [field]: e.target.value } : s))} />)}
-      {song.verification === 'verified' && song.candidateId && <div className="video-result"><span className="verified">✓ YouTube: доступно для встраивания</span><strong>{song.videoTitle}</strong><span className="muted">{song.channel}</span><button className="secondary" onClick={() => setPreviewId(previewId === song.candidateId ? '' : song.candidateId || '')}>{previewId === song.candidateId ? 'Закрыть предпросмотр' : 'Посмотреть видео'}</button>{previewId === song.candidateId && <div className="video"><iframe title={`Предпросмотр ${song.videoTitle}`} src={`https://www.youtube.com/embed/${song.candidateId}`} allow="encrypted-media; picture-in-picture" allowFullScreen /></div>}<a className="search-link" target="_blank" rel="noreferrer" href={`https://www.youtube.com/watch?v=${song.candidateId}`}>Открыть на YouTube</a><button className="secondary" onClick={() => setSongs(songs.map((s, i) => i === index ? { ...s, youtubeId: s.candidateId || '' } : s))}>{song.youtubeId === song.candidateId ? '✓ Видео выбрано' : 'Выбрать это видео'}</button><span className="hint">Проверь, что это нужная версия и она воспроизводится в твоём регионе.</span></div>}
+      <div className="ai-box"><div className="ai-heading">✦ Подборка с AI</div><p className="muted">Опиши вечеринку — AI найдёт песни и ссылки, а YouTube проверит видео одним запросом.</p><label>Какую музыку подбираем?<textarea value={aiPrompt} onChange={e => setAiPrompt(e.target.value)} maxLength={500} placeholder="Например: танцевальные хиты 2000-х для вечеринки" /></label><label>Количество песен<input type="number" min="1" max="30" value={aiCount || ''} aria-invalid={invalidAiCount} aria-describedby={invalidAiCount ? 'ai-count-error' : undefined} onChange={e => setAiCount(Number(e.target.value))} /></label>{invalidAiCount && <p id="ai-count-error" className="field-error" role="alert">Можно выбрать от 1 до 30 песен.</p>}<button className="secondary" disabled={busy || hintBusy || aiPrompt.trim().length < 5 || invalidAiCount} onClick={generate}>{busy ? 'Ищем и проверяем…' : '✦ Сгенерировать подборку'}</button>{generationError && <div className="notice" role="alert"><strong>Не удалось создать подборку</strong><p>{generationError.message}</p></div>}<p className="hint">Генерация заменит текущий список. Проверь каждую песню и выбери видео перед игрой.</p>
+        {hintRun?.error && <p className="field-error" role="alert">{hintRun.error}{hintReady > 0 ? ' Готовые подсказки сохранены.' : ''}</p>}
+        {hintRun && !hintRun.error && trackedSongs.length > 0 && <p role="status">{hintBusy
+          ? `Подбираем подсказки: ${hintReady} из ${trackedSongs.length}`
+          : hintReady === trackedSongs.length
+            ? `Подсказки готовы: ${hintReady} из ${trackedSongs.length}`
+            : `Готово подсказок: ${hintReady} из ${trackedSongs.length}. Недостающие можно повторить в карточках песен.`}</p>}
+      </div>
+      {songs.map((song, index) => <div className="song-form" key={song.draftId}><div className="song-head"><strong>Песня {index + 1}</strong>{songs.length > 1 && <button className="text-button" onClick={() => setSongs(current => current.filter(item => item.draftId !== song.draftId))}>Убрать</button>}</div>{(['title', 'artist', 'youtubeId'] as const).map(field => <input aria-label={`${field === 'title' ? 'Название песни' : field === 'artist' ? 'Исполнитель' : 'YouTube ID'} ${index+1}`} key={field} placeholder={{ title: 'Название песни', artist: 'Исполнитель', youtubeId: 'YouTube ID (11 символов)' }[field]} value={song[field]} onChange={e => editSong(song.draftId, { [field]: e.target.value })} />)}
+      {song.verification === 'verified' && song.candidateId && <div className="video-result"><span className="verified">✓ YouTube: доступно для встраивания</span><strong>{song.videoTitle}</strong><span className="muted">{song.channel}</span><button className="secondary" onClick={() => setPreviewId(previewId === song.candidateId ? '' : song.candidateId || '')}>{previewId === song.candidateId ? 'Закрыть предпросмотр' : 'Посмотреть видео'}</button>{previewId === song.candidateId && <div className="video"><iframe title={`Предпросмотр ${song.videoTitle}`} src={`https://www.youtube.com/embed/${song.candidateId}`} allow="encrypted-media; picture-in-picture" allowFullScreen /></div>}<a className="search-link" target="_blank" rel="noreferrer" href={`https://www.youtube.com/watch?v=${song.candidateId}`}>Открыть на YouTube</a><button className="secondary" onClick={() => editSong(song.draftId, { youtubeId: song.candidateId })}>{song.youtubeId === song.candidateId ? '✓ Видео выбрано' : 'Выбрать это видео'}</button><span className="hint">Проверь, что это нужная версия и она воспроизводится в твоём регионе.</span></div>}
       {song.verification === 'missing' && <p className="hint">GPT не нашёл подтверждённое подходящее видео. Найди его вручную.</p>}
       {song.verification === 'unavailable' && <p className="hint">Не удалось проверить видео в YouTube. Попробуй позже или добавь его вручную.</p>}
       {song.title && <a className="search-link" target="_blank" rel="noreferrer" href={`https://www.youtube.com/results?search_query=${encodeURIComponent(song.artist + ' ' + song.title)}`}>Найти видео на YouTube</a>}
-      <label>Категория<input maxLength={60} value={song.category} onChange={e => setSongs(songs.map((s,i) => i === index ? { ...s, category: e.target.value } : s))} placeholder="Например, Поп, Рок, 2000-е" /></label>
+      <label>Категория<input maxLength={60} value={song.category} onChange={e => editSong(song.draftId, { category: e.target.value })} placeholder="Например, Поп, Рок, 2000-е" /></label>
       <div className="hint-editor"><h3>Предыгровая подсказка</h3>
-        {song.hints.length === 1 && song.introHint?.trim() && song.introHint !== song.hints[0] && <div className="hint-editor-suggestion">
+        {song.hints.length === 1 && song.introHint !== song.hints[0] && <div className="hint-editor-suggestion">
           <p>Подсказка AI: {song.hints[0]}</p>
+          <HintSourceLink url={song.hintSourceUrl} />
           <button type="button" className="secondary" disabled={busy}
-            onClick={() => setSongs(current => current.map((s,i) => i === index ? { ...s, introHint: s.hints[0] } : s))}>Использовать подсказку AI</button>
+            onClick={() => editSong(song.draftId, { introHint: song.hints[0], hintEdited: true })}>Использовать подсказку AI</button>
         </div>}
         <textarea maxLength={220} aria-label={`Предыгровая подсказка к песне ${index+1}`}
           value={song.introHint ?? ''} placeholder="Напиши подсказку или сгенерируй её"
-          onChange={e => setSongs(current => current.map((s,i) => i === index ? { ...s, introHint: e.target.value } : s))} />
+          onChange={e => editSong(song.draftId, { introHint: e.target.value, hintEdited: true })} />
+        {song.hints.length === 1 && song.introHint === song.hints[0] && <HintSourceLink url={song.hintSourceUrl} />}
+        {!song.introHint?.trim() && song.hints.length === 0 && canGenerateHint(song) &&
+          <button type="button" className="secondary" disabled={busy || hintBusy} onClick={() => void generateHints([song])}>
+            {hintBusy && hintRun.targets.get(song.draftId) === song.hintRevision
+              ? 'Подбираем подсказку…' : hintRun?.targets.get(song.draftId) === song.hintRevision
+                ? 'Повторить поиск подсказки' : 'Найти подсказку'}</button>}
       </div>
-      <label>Баллы<input type="number" min="0" max="100000" value={song.points} onChange={e => setSongs(songs.map((s, i) => i === index ? { ...s, points: Number(e.target.value) } : s))} /></label></div>)}<button className="secondary" onClick={() => setSongs([...songs, emptySong()])}>+ Добавить песню</button><button className="secondary" disabled={busy || songs.length > 30} onClick={generateHints}>{hintProgress ? `Подсказки: ${hintProgress.ready} из ${hintProgress.total}` : '✦ Сгенерировать смешные подсказки'}</button>{hintProgress && <p role="status">Готово: {hintProgress.ready} из {hintProgress.total} песен</p>}<label>Начальные очки каждому игроку
+      <label>Баллы<input type="number" min="0" max="100000" value={song.points} onChange={e => editSong(song.draftId, { points: Number(e.target.value) })} /></label></div>)}<button className="secondary" onClick={addDraftSong}>+ Добавить песню</button><button className="secondary" disabled={busy || hintBusy || hintCandidates.length === 0 || hintCandidates.length > 30} onClick={() => void generateHints(hintCandidates)}>✦ Найти недостающие подсказки</button><label>Начальные очки каждому игроку
           <input type="number" min="1" max="100000" step="1" inputMode="numeric"
             value={startingPoints} onChange={e => setStartingPoints(Number(e.target.value))} />
         </label>
+        {hintsStillPending && <p className="hint">Если создать комнату сейчас, подсказки, которые ещё ищутся, в неё не попадут.</p>}
         <button disabled={busy || !Number.isSafeInteger(startingPoints) || startingPoints < 1 || startingPoints > 100000}
-          onClick={create}>Создать комнату</button></section></div></div>
+          onClick={create}>{hintsStillPending ? 'Создать комнату без оставшихся подсказок' : 'Создать комнату'}</button></section></div></div>
       : roomMissing ? <div className="panel room-connecting">
           <h2>Комната больше недоступна</h2>
           <p className="muted">Возможно, ведущий удалил комнату. Подключение остановлено.</p>

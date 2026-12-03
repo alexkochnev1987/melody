@@ -1,6 +1,6 @@
 import type { HumorStyle } from './humor-style';
 
-export type HintResult = { index: number; hints: string[]; needsReview: boolean; warning?: string };
+export type HintResult = { index: number; hints: string[]; needsReview: boolean; warning?: string; sourceUrl?: string };
 export type HintStreamEvent = { type: 'batch'; songs: HintResult[] } | { type: 'done' } | { type: 'error'; error: string };
 type HintRequest = {
   workflowId?: string;

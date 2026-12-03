@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { wizardTrackInputSchema, type WizardTrack } from '@/lib/ai-game/wizard-model';
 import type { z } from 'zod';
+import HintSourceLink from '../../components/hint-source-link';
 import styles from './wizard.module.css';
 
 type TrackInput=z.input<typeof wizardTrackInputSchema>;
@@ -18,6 +19,7 @@ export default function WizardTrackEditor({track,points,busy,onSave,onCancel}:{t
     {value.youtubeId && /^[A-Za-z0-9_-]{11}$/.test(value.youtubeId) && <a className="search-link" href={'https://www.youtube.com/watch?v='+value.youtubeId+'&t='+(value.startSeconds??0)+'s'} target="_blank" rel="noreferrer">▶ Проверить видео и начало</a>}
     <a className="search-link" href={'https://www.youtube.com/results?search_query='+encodeURIComponent(value.artist+' '+value.title)} target="_blank" rel="noreferrer">Найти видео на YouTube</a>
     <label>Подсказка перед мелодией<textarea maxLength={220} value={value.introHint??''} onChange={e=>edit({introHint:e.target.value})}/></label>
+    {track?.hints.length === 1 && value.introHint === track.hints[0] && value.title === track.title && value.artist === track.artist && <HintSourceLink url={track.hintSourceUrl} />}
     {!valid&&<p className="field-error">Проверь поля песни. YouTube ID — 11 символов или пустой.</p>}
     <div className={styles.numbers}><button type="button" disabled={busy||!valid} onClick={()=>onSave(value)}>Сохранить песню</button><button type="button" className="secondary" onClick={onCancel}>Отмена</button></div>
   </div>;
