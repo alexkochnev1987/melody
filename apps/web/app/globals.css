@@ -641,3 +641,77 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .room-management-actions button { min-width: 0; margin: 0; min-height: 44px; }
 .room-management-actions .room-delete { color: #ffb4b4; border: 1px solid #865051; }
 @media (max-width: 420px) { .room-management-actions { grid-template-columns: 1fr; } }
+
+/* Player auction: one reading surface, one bottom action panel. */
+.player-shell__view-toggle,
+.player-screen__auction-balance,
+.auction-bid-form__stepper > button,
+.auction-bid-form__amount { display: none; }
+.auction-bid-form__feedback { display: grid; gap: 4px; }
+
+@media (max-width: 750px) {
+  .player-shell > header { gap: 4px 6px; }
+  .player-shell > header .brand { font-size: clamp(18px, 5.2vw, 24px); }
+  .player-shell > header .profile-link { margin: 0; }
+  .player-shell > header > .text-button { min-height: 44px; margin-left: 0; padding-inline: 0; font-size: 13px; }
+  .player-shell__view-toggle {
+    display: block; width: auto; min-height: 44px; padding: 4px 0;
+    margin-left: auto; background: transparent; color: #c7f763; font-size: 13px;
+  }
+  .player-screen__navigation { display: none; }
+
+  .player-shell--auction { height: auto; min-height: 100dvh; overflow: visible; }
+  .player-screen--auction { flex: 1 0 auto; padding-top: 6px; gap: 6px; }
+  .player-screen--auction .player-screen__meta { display: flex; }
+  .player-screen--auction .player-screen__identity,
+  .player-screen--auction .player-screen__stats,
+  .player-screen--auction .player-screen__gaps,
+  .player-screen--auction .auction-bid-form__balance { display: none; }
+  .player-screen__auction-balance { display: block; color: #b9bacb; font-size: .75rem; }
+  .player-screen__auction-balance strong { color: #c7f763; }
+  .player-screen--auction .player-screen__center {
+    flex: 0 0 auto; text-align: left; align-items: flex-start;
+    overflow: visible; gap: 4px;
+  }
+  .player-screen--auction .player-screen__center > h1 { font-size: clamp(1.25rem, 5vw, 1.65rem); letter-spacing: -.025em; }
+  .player-screen--auction:has(.player-screen__bid-action) .player-screen__center > p { display: none; }
+  .player-screen--auction:not(:has(.player-screen__bid-action)) .player-screen__center > p { display: block; }
+  .player-screen--auction .player-screen__auction { padding: 0; }
+  .player-screen--auction .player-screen__hints { max-height: none; overflow: visible; }
+  .player-screen--auction .auction-summary--player { padding: 5px 8px; gap: 5px; overflow-wrap: anywhere; }
+  .player-screen--auction .auction-summary__hint {
+    padding: 6px 8px; gap: 3px; font-size: 1rem; line-height: 1.25;
+    font-weight: 400; white-space: pre-wrap;
+  }
+  .player-screen--auction .auction-summary__leader {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 6px;
+    align-items: center; padding: 2px 0;
+  }
+  .player-screen--auction .auction-summary__label { grid-column: 1 / -1; }
+  .player-screen--auction .auction-summary__leader > strong { min-width: 0; font-size: .875rem; }
+  .player-screen--auction .auction-summary__values { gap: 4px; flex-wrap: nowrap; }
+  .player-screen--auction .auction-summary__values div { display: flex; align-items: baseline; gap: 3px; }
+  .player-screen--auction .auction-summary__values b,
+  .player-screen--auction .auction-summary__divider { font-size: .875rem; }
+  .player-screen--auction .auction-summary__empty { padding: 4px; }
+  .player-screen--auction .player-screen__bid-action {
+    flex: 0 0 auto; overflow: visible; max-height: none; margin-top: auto;
+    border-top: 1px solid #393b4e; padding-top: 6px;
+  }
+  .player-screen--auction .player-screen__bid-previous {
+    padding: 3px 6px; margin: 0 0 4px; font-size: .75rem;
+  }
+  .player-screen--auction .auction-bid-form__fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .auction-bid-form__fields > div { min-width: 0; }
+  .auction-bid-form__stepper { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; gap: 2px; margin-top: 3px; }
+  .player-screen__bid-action .auction-bid-form__stepper > input,
+  .player-screen__bid-action .auction-bid-form__stepper > button { margin: 0; min-height: 44px; padding: 0; }
+  .player-screen__bid-action .auction-bid-form__stepper > input { min-width: 0; text-align: center; appearance: textfield; font-size: 16px; letter-spacing: -.025em; }
+  .auction-bid-form__stepper > input::-webkit-inner-spin-button,
+  .auction-bid-form__stepper > input::-webkit-outer-spin-button { appearance: none; }
+  .auction-bid-form__stepper > button { display: block; font-size: 1.25rem; }
+  .auction-bid-form__quick { display: none; }
+  .auction-bid-form__rules, .auction-bid-form__error { font-size: .75rem; }
+  .player-screen__bid-action .auction-bid-form__submit { min-height: 44px; }
+  .auction-bid-form__amount { display: inline; }
+}

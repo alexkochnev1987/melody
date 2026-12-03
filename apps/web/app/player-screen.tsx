@@ -4,11 +4,12 @@ import { getPlayerView, type PlayerSnapshot } from '@/lib/player-view';
 import SongBoard from './song-board';
 import { AuctionBidForm, AuctionSummary } from './auction-panel';
 import RoundResult from './round-result';
-import { useState } from 'react';
 
 type Props = {
   state: PlayerSnapshot;
   playerId: string;
+  showTable: boolean;
+  onShowTable: (show: boolean) => void;
   room: string;
   connected: boolean;
   busy: boolean;
@@ -20,9 +21,8 @@ type Props = {
   onRefreshRecovery: () => void;
 };
 
-export default function PlayerScreen({ state, playerId, room, connected, busy, onBuzz, onChoose, onBid,
+export default function PlayerScreen({ state, playerId, room, connected, busy, onBuzz, onChoose, onBid, showTable, onShowTable,
 }: Props) {
-  const [showTable, setShowTable] = useState(false);
   const view = getPlayerView(state, playerId, connected, busy);
   const choosing = state.status === 'revealed' && state.chooserId === playerId &&
     state.choiceOpen !== false;
@@ -34,6 +34,7 @@ export default function PlayerScreen({ state, playerId, room, connected, busy, o
     ['openAnswer', 'secondBuzzed'].includes(state.status);
   const bidding = state.auctionEnabled === true && state.status === 'bidding';
   const preparing = state.auctionEnabled === true && state.status === 'selected';
+  const compact = (bidding || preparing) && !showTable;
   const onStop = () => {
     if (!view.canBuzz) return;
     if (typeof navigator.vibrate === 'function') navigator.vibrate(25);
@@ -41,7 +42,7 @@ export default function PlayerScreen({ state, playerId, room, connected, busy, o
   };
 
   return (
-    <section className={`player-screen${choosing && !showTable ? ' player-screen--choosing' : bidding || preparing ? ' player-screen--auction' : ''}`} aria-label="Экран игрока">
+    <section className={`player-screen${choosing && !showTable ? ' player-screen--choosing' : compact ? ' player-screen--auction' : ''}`} aria-label="Экран игрока">
       <div className="player-screen__meta">
         <span className="eyebrow">КОМНАТА {room}</span>
         <span className={connected ? 'connection' : 'connection offline'}>
@@ -49,6 +50,7 @@ export default function PlayerScreen({ state, playerId, room, connected, busy, o
         </span>
       </div>
 
+      {compact && <div className="player-screen__auction-balance">Баланс: <strong>{view.score} очков</strong></div>}
       <div className="player-screen__identity">
         <span className="player-screen__eyebrow">ИГРОК</span>
         <strong title={view.name}>{view.name}</strong>
@@ -78,8 +80,8 @@ export default function PlayerScreen({ state, playerId, room, connected, busy, o
         })()}
       </div>
       <nav aria-label="Навигация игрока" className="player-screen__navigation">
-        <button type="button" aria-pressed={!showTable} className={!showTable ? '' : 'secondary'} onClick={() => setShowTable(false)}>🎮 Игра</button>
-        <button type="button" aria-pressed={showTable} className={showTable ? '' : 'secondary'} onClick={() => setShowTable(true)}>🏆 Таблица</button>
+        <button type="button" aria-pressed={!showTable} className={!showTable ? '' : 'secondary'} onClick={() => onShowTable(false)}>🎮 Игра</button>
+        <button type="button" aria-pressed={showTable} className={showTable ? '' : 'secondary'} onClick={() => onShowTable(true)}>🏆 Таблица</button>
       </nav>
       {showTable && <section aria-label="Таблица результатов" className="player-screen__leaderboard">
         {[...state.players].sort((a,b) => b.score-a.score || a.name.localeCompare(b.name,'ru')).map((participant,index) =>
@@ -87,8 +89,7 @@ export default function PlayerScreen({ state, playerId, room, connected, busy, o
             <span>{index+1}. {participant.name}{participant.id===playerId?' (ты)':''}</span><strong>{participant.score}</strong>
           </div>)}
       </section>}
-      {!showTable && <>
-      <div className="player-screen__center" aria-live="polite" aria-atomic="true">
+      {!showTable && <div className="player-screen__center" aria-live="polite" aria-atomic="true">
         <span className="player-screen__round">РАУНД {state.round} ИЗ {state.totalRounds} · {state.song.availablePoints ?? state.song.points} ОЧКОВ</span>
         <h1>{choosing ? 'Твой выбор!' : view.title}</h1>
         <p>{choosing ? 'Выбери категорию и мелодию' : view.description}</p>
@@ -101,7 +102,7 @@ export default function PlayerScreen({ state, playerId, room, connected, busy, o
         {view.answer && !choosing && <RoundResult song={state.song} result={state.roundResult} players={state.players} />}
         {(bidding || preparing) && <div className="player-screen__auction">
           <AuctionSummary bid={state.currentBid} players={state.players}
-            category={state.song.category ?? 'Разное'} nominal={state.song.points} introHint={state.introHint} />
+            category={state.song.category ?? 'Разное'} nominal={state.song.points} introHint={state.introHint} compact />
         </div>}
         {state.revealedHints && state.revealedHints.length > 0 && !choosing &&
           <div className="player-screen__hints">
@@ -111,9 +112,9 @@ export default function PlayerScreen({ state, playerId, room, connected, busy, o
         {choosing && <div className="player-screen__picker">
           <SongBoard compact songs={state.board ?? []} disabled={busy || !connected} onChoose={onChoose} />
         </div>}
-      </div>
+      </div>}
 
-      {bidding && <div className="player-screen__bid-action">
+      {bidding && <div className="player-screen__bid-action" hidden={showTable}>
         {ownLeadingBid ? <div className="player-screen__bid-confirmation" role="status">
           <strong>✓ Твоя ставка принята</strong>
           <span>{state.currentBid?.points} очков · {state.currentBid?.seconds} секунд</span>
@@ -122,14 +123,14 @@ export default function PlayerScreen({ state, playerId, room, connected, busy, o
           {previousBid && <div className="player-screen__bid-previous" role="status">
             Твою ставку {previousBid.points} очков / {previousBid.seconds} секунд перебили.
           </div>}
-          <AuctionBidForm key={state.currentBid?.commandId ?? 'first'}
-            bid={state.currentBid} players={state.players} category={state.song.category ?? 'Разное'}
+          <AuctionBidForm key={state.song.id}
+            bid={state.currentBid}
             nominal={state.song.points} balance={state.players.find(p => p.id === playerId)?.score ?? 0}
             disabled={!connected || busy} onBid={onBid} />
         </>}
       </div>}
 
-      {!choosing && !bidding && !preparing && canShowStop && state.status !== 'revealed' && state.status !== 'finished' && <div className="player-screen__action">
+      {!showTable && !choosing && !bidding && !preparing && canShowStop && state.status !== 'revealed' && state.status !== 'finished' && <div className="player-screen__action">
         <button
           type="button"
           className={`player-screen__stop${view.canBuzz ? ' player-screen__stop--active' : ''}`}
@@ -141,7 +142,6 @@ export default function PlayerScreen({ state, playerId, room, connected, busy, o
           <span>{view.buttonHint}</span>
         </button>
       </div>}
-      </>}
     </section>
   );
 }

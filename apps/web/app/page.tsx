@@ -29,6 +29,7 @@ function commandId() {
 }
 
 export default function Home() {
+  const [playerTableOpen, setPlayerTableOpen] = useState(false);
   const [session, setSession] = useState<Session | null>(null);
   const { state, connected, latestRoom, refresh, reset: resetRoom, roomMissing } = useRoomTransport(session);
   const [room, setRoom] = useState('');
@@ -296,6 +297,7 @@ export default function Home() {
     finally { setBusy(false); setHintProgress(null); }
   }
   const stop = () => {
+    setPlayerTableOpen(false);
     localStorage.removeItem('melody-session');
     setSession(null);
     resetRoom();
@@ -307,8 +309,13 @@ export default function Home() {
   const bidLeader = state?.players.find(p => p.id === state.currentBid?.playerId);
   const share = inviteOrigin && session ? `${inviteOrigin}/?room=${encodeURIComponent(session.room)}` : '';
   const invalidAiCount = !Number.isInteger(aiCount) || aiCount < 1 || aiCount > 30;
-  return <main className={`shell${session?.role === 'player' ? ' player-shell' : ''}`}>
-    <header><div className="brand"><span className="brand-icon">♫</span> melody<span className="brand-dot">.</span></div><span className="tag">ИГРА ДЛЯ СВОИХ</span><a className="display-link admin-link" href="/admin">Мои игры</a><a className="display-link profile-link" href="/profile">Моя статистика</a>{session && <button className="text-button" onClick={stop}>Выйти</button>}</header>
+  const playerReadyToView = session?.role === 'player' && !!state && !roomMissing;
+  const playerAuction = playerReadyToView && state.auctionEnabled &&
+    (state.status === 'bidding' || state.status === 'selected') && !playerTableOpen;
+  return <main className={`shell${session?.role === 'player' ? ' player-shell' : ''}${playerAuction ? ' player-shell--auction' : ''}`}>
+    <header><div className="brand"><span className="brand-icon">♫</span> melody<span className="brand-dot">.</span></div><span className="tag">ИГРА ДЛЯ СВОИХ</span><a className="display-link admin-link" href="/admin">Мои игры</a><a className="display-link profile-link" href="/profile">Моя статистика</a>{playerReadyToView && <button type="button" className="player-shell__view-toggle" onClick={() => setPlayerTableOpen(open => !open)}>
+      {playerTableOpen ? '← К игре' : 'Таблица →'}
+    </button>}{session && <button className="text-button" onClick={stop}>Выйти</button>}</header>
     {error && <div className="notice" role="alert">{error}</div>}
     {session && !connected && <div className="reconnection-notice" role="status">
       <div>
@@ -390,7 +397,7 @@ export default function Home() {
           </button>
         </div>
       : session.role === 'player'
-        ? <PlayerScreen state={state} playerId={session.playerId ?? ''} room={session.room} connected={connected} busy={busy}
+        ? <PlayerScreen showTable={playerTableOpen} onShowTable={setPlayerTableOpen} state={state} playerId={session.playerId ?? ''} room={session.room} connected={connected} busy={busy}
             onBuzz={() => command({ type: 'buzz', songId: state.song.id })}
             onChoose={songId => command({ type: 'choose', songId })}
             onBid={(points,seconds) => command({ type: 'bid', songId: state.song.id, points, seconds })}
