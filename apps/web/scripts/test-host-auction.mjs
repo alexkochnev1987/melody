@@ -91,6 +91,9 @@ export async function testHostAuction(browser, origin) {
           return route.fulfill({ status: 400, json: { error: error.message } });
         }
       });
+      await page.route('**/api/auth/get-session', route => route.fulfill({ json: { user: { name: 'Александр Кочнев' } } }));
+      await page.route('**/api/sets', route => route.fulfill({ json: { games: [], user: null, googleConfigured: false } }));
+      await page.route('**/api/history', route => route.fulfill({ json: { games: [] } }));
       await page.route('**/api/local-address', route => route.fulfill({ json: { origin } }));
       await page.route('https://www.youtube.com/iframe_api', route => {
         scriptRequests++;
@@ -110,6 +113,23 @@ export async function testHostAuction(browser, origin) {
     try {
       const launch = host.getByRole('button', { name: 'Закрыть торги и включить фрагмент' });
       await launch.waitFor();
+      const avatar = host.getByRole('button', { name: 'Меню ведущего' });
+      await avatar.getByText('АК', { exact: true }).waitFor();
+      await full(avatar, width, height);
+      assert.equal(await host.getByRole('heading', { name: 'Пульт ведущего' }).count(), 1);
+      await avatar.click();
+      const menu = host.getByRole('dialog', { name: 'Меню ведущего' });
+      await menu.getByRole('link', { name: 'Мои игры' }).waitFor();
+      assert.equal(await menu.getByRole('link', { name: 'Моя статистика' }).getAttribute('href'), '/profile');
+      await menu.getByRole('button', { name: 'Покинуть комнату' }).click();
+      const exit = host.getByRole('dialog', { name: 'Покинуть комнату?' });
+      await exit.getByRole('button', { name: 'Остаться' }).click();
+      await menu.waitFor();
+      if (width === 393) await take(host, '00-host-avatar-menu.png');
+      await host.keyboard.press('Escape');
+      await menu.waitFor({ state: 'hidden' });
+      assert.equal(await avatar.evaluate(el => document.activeElement === el), true);
+      assert.equal(fixture.commands.length, 0, 'Cancelling exit leaves the room untouched');
       if (width <= 750) {
         const table = host.getByRole('button', { name: 'Таблица', exact: true });
         await full(table, width, height);
@@ -163,6 +183,12 @@ export async function testHostAuction(browser, origin) {
     assert.equal(await answer.count(), 0, 'Do not arm the buzzer until real playback');
     await play.click();
     await waitEnabled(answer);
+    await host.getByRole('button', { name: 'Меню ведущего' }).click();
+    await host.getByRole('link', { name: 'Мои игры' }).click();
+    const warning = host.getByRole('dialog', { name: 'Остановить музыку и перейти?' });
+    await warning.getByRole('button', { name: 'Остаться' }).click();
+    await host.keyboard.press('Escape');
+    assert.equal(fixture.getGame().playbackActive, true, 'Staying does not interrupt the song');
     await full(answer, 320, 568);
     await answer.click();
     assert.equal(fixture.getGame().winnerId, 'player-0');
@@ -206,6 +232,27 @@ export async function testHostAuction(browser, origin) {
     assert.equal(await ackHost.getByRole('button', {name:'Перейти к оценке'}).count(), 0);
     assert.equal(acknowledgementLost.commands.filter(command => command.type === 'expire').length, 1);
   } finally { await ackHost.close(); }
+
+  const departureGame = auction();
+  const departure = await setup(departureGame);
+  const departingHost = await departure.add('host', 393, 852);
+  try {
+    await Promise.all([
+      departingHost.waitForResponse(response => response.url().endsWith('/api/game') &&
+        response.request().postDataJSON()?.command?.type === 'playback', { timeout: 8000 }),
+      departingHost.getByRole('button', { name: 'Начать раунд без торгов' }).click(),
+    ]);
+    const avatar = departingHost.getByRole('button', { name: 'Меню ведущего' });
+    await avatar.click();
+    await departingHost.getByRole('link', { name: 'Мои игры' }).click();
+    await departingHost.getByRole('button', { name: 'Остановить и перейти' }).click();
+    await departingHost.waitForURL('**/admin');
+    assert.equal(departure.getGame().status, 'openAnswer');
+    assert.equal(departure.getGame().playbackActive, false);
+    assert.deepEqual(departure.getGame().scoreEvents, departureGame.scoreEvents);
+    const playbackSignals = departure.commands.filter(command => command.type === 'playback').map(command => command.active);
+    assert.ok(playbackSignals[0] && playbackSignals.at(-1) === false, 'A pause reaches the server before navigation');
+  } finally { await departingHost.close(); }
 
   const selected = auction(true);
   const old = await setup(applyCommand(selected, {type:'closeBidding', id:randomUUID()}));

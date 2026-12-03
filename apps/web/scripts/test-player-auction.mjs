@@ -80,10 +80,45 @@ export async function testPlayerAuction(browser, origin) {
         assert.equal(await page.locator('.auction-bid-form__quick').isVisible(), true);
       }
 
+      assert.equal(await points.getAttribute('min'), '30');
+      assert.equal(await seconds.getAttribute('max'), '10');
+      assert.equal(await page.getByRole('button', { name: 'Уменьшить ставку на 10 очков' }).isEnabled(), false);
+      assert.equal(await page.getByRole('button', { name: 'Увеличить время на 1 секунду' }).isEnabled(), false);
+      publish({ currentBid: { ...snapshot.currentBid, commandId: 'legacy', seconds: 25 } });
+      await page.locator('.auction-summary__values').getByText('25', { exact: true }).waitFor();
+      assert.equal(await seconds.inputValue(), '10', 'Old lead remains 25 seconds while a new bid defaults to 10');
+      assert.equal(await submit.isEnabled(), true, 'Same points with faster time improves the old lead');
+      publish({ currentBid: { ...snapshot.currentBid, commandId: 'shorter-lead', seconds: 9 } });
+      await page.locator('.auction-summary__values').getByText('9', { exact: true }).waitFor();
+      assert.equal(await seconds.getAttribute('max'), '9');
+      assert.equal(await submit.isEnabled(), false, 'Equal points and seconds is not an improvement');
+
+      await points.fill('31');
+      for (const invalid of ['11', '10', '1', '2.5']) {
+        await seconds.fill(invalid);
+        assert.equal(await submit.isEnabled(), false, `Invalid time: ${invalid}`);
+        await seconds.blur();
+        assert.equal(await seconds.inputValue(), '', 'Out-of-range time is cleared, not automatically changed to a valid bid');
+        assert.equal(await submit.isEnabled(), false);
+      }
+      await seconds.fill('9');
+      assert.equal(await submit.isEnabled(), true, 'More points with same seconds is allowed');
+      await seconds.fill('8');
+      await points.fill('29');
+      assert.equal(await points.inputValue(), '29', 'Invalid drafts are not silently raised');
+      assert.equal(await submit.isEnabled(), false, 'Lower points do not improve the lead even with faster time');
+      await points.blur();
+      assert.equal(await points.inputValue(), '', 'Points below the leader are cleared on blur');
+      assert.equal(await submit.isEnabled(), false);
+      await points.fill('30');
+      assert.equal(await submit.isEnabled(), true, 'Same points with fewer seconds is allowed');
+      assert.equal(commands.length, 0, 'Editing never sends a bid');
+      await seconds.fill('9');
+
       await page.getByRole('button', { name: 'Увеличить ставку на 10 очков' }).click();
       await page.getByRole('button', { name: 'Уменьшить время на 1 секунду' }).click();
       assert.equal(await points.inputValue(), '40');
-      assert.equal(await seconds.inputValue(), '9');
+      assert.equal(await seconds.inputValue(), '8');
       assert.equal(await submit.isEnabled(), true);
       assert.equal(commands.length, 0, 'Steppers must not submit');
       if (mobile) {
@@ -93,7 +128,7 @@ export async function testPlayerAuction(browser, origin) {
         publish({ currentBid: { ...snapshot.currentBid, commandId: 'new-lead', points: 50 } });
         await page.getByRole('button', { name: '← К игре' }).click();
         assert.equal(await points.inputValue(), '40');
-        assert.equal(await seconds.inputValue(), '9');
+        assert.equal(await seconds.inputValue(), '8');
         await page.locator('.auction-summary__values').getByText('50', { exact: true }).waitFor();
         assert.equal(await submit.isEnabled(), false, 'A draft cannot beat the updated leader');
       }
@@ -101,7 +136,7 @@ export async function testPlayerAuction(browser, origin) {
       await submit.click();
       await page.getByText('✓ Твоя ставка принята').waitFor();
       assert.deepEqual(commands.map(({ type, songId, points, seconds }) => ({ type, songId, points, seconds })),
-        [{ type: 'bid', songId: 'song-1', points: 65, seconds: 9 }]);
+        [{ type: 'bid', songId: 'song-1', points: 65, seconds: 8 }]);
 
       publish({ status: 'openAnswer', clock: { active: true, elapsedMs: 0, startedAt: Date.now(), confirmedAt: Date.now() }, serverNow: Date.now(), currentBid: { ...snapshot.currentBid, playerId: leader.id } });
       const stop = page.getByRole('button', { name: 'Я знаю ответ. Нажать STOP' });

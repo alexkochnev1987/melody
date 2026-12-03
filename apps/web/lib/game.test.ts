@@ -23,7 +23,7 @@ function auction() {
 }
 function prepared() {
   let g = auction();
-  g = exec(g, { type: 'bid', id: 'first', songId: 'a', playerId: 'one', points: 50, seconds: 20 });
+  g = exec(g, { type: 'bid', id: 'first', songId: 'a', playerId: 'one', points: 50, seconds: 9 });
   g = exec(g, { type: 'closeBidding', id: 'close' });
   assert.equal(g.status, 'selected');
   g = exec(g, { type: 'start', id: 'start' });
@@ -41,9 +41,10 @@ test('new rooms require a selected song and closed auction to start', () => {
   assert.throws(() => exec(g, { type: 'closeBidding', id: 'empty' }), /ставка/);
 });
 
-test('first bid accepts arbitrary integer seconds >=2 and points >=nominal', () => {
+test('first bid accepts only integer seconds 2–10 and points >=nominal', () => {
   validateBid(50, 2, 50);
-  validateBid(50, 123456, 50);
+  validateBid(50, 10, 50);
+  assert.throws(() => validateBid(50, 11, 50), /до 10/);
   assert.throws(() => validateBid(50, 1, 50), /от 2/);
   assert.throws(() => validateBid(49, 3, 50), /от 50/);
   assert.throws(() => validateBid(50, 2.5, 50), /целое/);
@@ -52,16 +53,29 @@ test('first bid accepts arbitrary integer seconds >=2 and points >=nominal', () 
 
 test('outbidding improves one or both dimensions and never worsens another', () => {
   let g = auction();
-  g = exec(g, { type: 'bid', id: 'b1', songId: 'a', playerId: 'one', points: 50, seconds: 20 });
-  g = exec(g, { type: 'bid', id: 'b2', songId: 'a', playerId: 'two', points: 60, seconds: 20 });
-  assert.throws(() => exec(g, { type: 'bid', id: 'bad1', songId: 'a', playerId: 'one', points: 70, seconds: 21 }));
-  assert.throws(() => exec(g, { type: 'bid', id: 'bad2', songId: 'a', playerId: 'one', points: 60, seconds: 20 }));
-  assert.throws(() => exec(g, { type: 'bid', id: 'bad3', songId: 'a', playerId: 'one', points: 59, seconds: 19 }));
-  g = exec(g, { type: 'bid', id: 'b3', songId: 'a', playerId: 'one', points: 60, seconds: 18 });
+  g = exec(g, { type: 'bid', id: 'b1', songId: 'a', playerId: 'one', points: 50, seconds: 9 });
+  g = exec(g, { type: 'bid', id: 'b2', songId: 'a', playerId: 'two', points: 60, seconds: 9 });
+  assert.throws(() => exec(g, { type: 'bid', id: 'bad1', songId: 'a', playerId: 'one', points: 70, seconds: 10 }), /до 9/);
+  assert.throws(() => exec(g, { type: 'bid', id: 'bad2', songId: 'a', playerId: 'one', points: 60, seconds: 9 }), /хотя бы одно/);
+  assert.throws(() => exec(g, { type: 'bid', id: 'bad3', songId: 'a', playerId: 'one', points: 59, seconds: 8 }), /от 60/);
+  g = exec(g, { type: 'bid', id: 'b3', songId: 'a', playerId: 'one', points: 60, seconds: 7 });
   assert.equal(g.currentBid?.playerId, 'one');
-  assert.equal(g.currentBid?.seconds, 18);
+  assert.equal(g.currentBid?.seconds, 7);
   assert.equal(g.bidHistory?.length, 3);
-  assert.equal(exec(g, { type: 'bid', id: 'b3', songId: 'a', playerId: 'one', points: 60, seconds: 18 }), g);
+  assert.equal(exec(g, { type: 'bid', id: 'b3', songId: 'a', playerId: 'one', points: 60, seconds: 7 }), g);
+});
+
+test('new limits do not rewrite or invalidate already accepted bids', () => {
+  const g = auction();
+  const oldBid = { playerId: 'one', points: 60, seconds: 25, songId: 'a', commandId: 'old' };
+  const existing = { ...g, currentBid: oldBid, bidHistory: [oldBid] };
+  assert.equal(publicGame(existing).currentBid?.seconds, 25);
+  const closed = exec(existing, { type: 'closeBidding', id: 'keep-old' });
+  assert.equal(closed.currentBid?.seconds, 25);
+  assert.throws(() => exec(existing, { type: 'bid', id: 'too-long', songId: 'a', playerId: 'two', points: 60, seconds: 11 }), /до 10/);
+  const improved = exec(existing, { type: 'bid', id: 'within-limit', songId: 'a', playerId: 'two', points: 60, seconds: 10 });
+  assert.equal(improved.currentBid?.seconds, 10);
+  assert.equal(improved.bidHistory?.[0].seconds, 25);
 });
 
 test('only the host judges the winner after the full clip ends', () => {
