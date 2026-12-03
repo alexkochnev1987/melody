@@ -10,6 +10,10 @@ const server = spawn(process.execPath, ['node_modules/next/dist/bin/next','start
 let browser;
 const user = { id:'tester', name:'Tester', email:'tester@example.test' };
 const legacy = { id:'legacy', owner_id:user.id, title:'Старая игра', description:'', songs:[{title:'Old', artist:'Band', youtubeId:'12345678901', points:10, category:'Рок'}] };
+const sharedGame = { ...legacy, id:'shared', owner_id:null, title:'Общая подборка', songs:[
+  { ...legacy.songs[0], title:'Shared song', startSeconds:12 },
+  { ...legacy.songs[0], title:'No video', youtubeId:'' },
+] };
 try {
   let ready = false;
   for (let i=0;i<100;i++) {
@@ -22,13 +26,16 @@ try {
   for (const width of [320,375,393,430,1280]) {
     const page = await browser.newPage({ viewport:{width,height:844}, isMobile:width<500, hasTouch:width<500 });
     let calls=0, hintCalls=0, closed=0, saved;
+    const mobile = width < 500;
+    const savedTitle = mobile ? 'Edited on mobile' : 'Song 1';
     const brief='Знакомые хиты 2000-х для друзей';
     await page.route('**/api/sets', async route => {
-      if (route.request().method()==='GET') return route.fulfill({ json:{games:[legacy],user,googleConfigured:true} });
+      if (route.request().method()==='GET') return route.fulfill({ json:{games:[sharedGame,legacy],user,googleConfigured:true} });
       const data=route.request().postDataJSON();
       assert.equal(data.action,'saveAndStart');
       assert.equal(data.music_brief,brief);
       assert.equal(data.songs.length,3);
+      assert.equal(data.songs[0].title,savedTitle);
       assert.deepEqual(data.songs.map(song=>[song.category,song.points,song.introHint]),[
         ['Дискотека',20,'Шутка 1'],['Дискотека',20,'Шутка 2'],['Рок-вечер',30,'Шутка 3'],
       ]);
@@ -65,7 +72,40 @@ try {
     });
     await page.route('**/api/generation-session',route=>{closed++;return route.fulfill({json:{ok:true}})});
     await page.route('**/api/game**',route=>route.fulfill({json:{error:'Mock room'},status:404}));
+    await page.route('https://www.youtube.com/embed/**', route=>route.fulfill({ contentType:'text/html', body:'<!doctype html><title>Mock video</title>' }));
     await page.goto(origin+'/admin');
+    await page.getByRole('button',{name:'Посмотреть песни',exact:true}).click();
+    const mobileSongs = page.locator('.mobile-song-list');
+    const desktopSongs = page.locator('.table-scroll');
+    assert.equal(await mobileSongs.isVisible(), mobile);
+    assert.equal(await desktopSongs.isVisible(), !mobile);
+    const sharedCard = mobileSongs.locator('.mobile-song-card').first();
+    const sharedDetails = sharedCard.locator('details');
+    const openSharedPreview = mobile
+      ? sharedCard.getByRole('button',{name:'Посмотреть видео: Shared song',exact:true})
+      : desktopSongs.getByRole('button',{name:'▶ Посмотреть',exact:true}).first();
+    if (mobile) {
+      assert.equal(await sharedDetails.getAttribute('open'), null);
+      const rect = await openSharedPreview.boundingBox();
+      assert.ok(rect && rect.width >= 44 && rect.height >= 44 && rect.x >= 0 && rect.x + rect.width <= width,
+        'Preview must be reachable at '+width+'px');
+    }
+    await openSharedPreview.click();
+    const modal = page.getByRole('dialog',{name:'Предпросмотр видео'});
+    await modal.waitFor();
+    assert.equal(await modal.locator('iframe').getAttribute('src'),
+      'https://www.youtube.com/embed/12345678901?start=12&playsinline=1');
+    await modal.getByRole('button',{name:'Закрыть'}).click();
+    await modal.waitFor({state:'hidden'});
+    if (mobile) {
+      assert.equal(await sharedDetails.getAttribute('open'), null);
+      const noVideo = mobileSongs.locator('.mobile-song-card').nth(1);
+      assert.equal(await noVideo.getByRole('button',{name:/Посмотреть видео/}).count(), 0);
+      await noVideo.locator('summary').click();
+      assert.equal(await noVideo.getByRole('link',{name:'Найти видео'}).isVisible(), true);
+      assert.equal(await noVideo.getByRole('textbox',{name:'Название',exact:true}).isDisabled(), true);
+    }
+    await page.getByRole('button',{name:'← Все игры'}).click();
     await page.getByRole('button',{name:'Редактировать',exact:true}).click();
     await page.getByRole('heading',{name:'Старая игра',exact:true}).waitFor();
     assert.equal(await page.getByRole('textbox',{name:'Общий музыкальный запрос'}).inputValue(),'');
@@ -100,6 +140,17 @@ try {
     assert.equal(calls,2);
     assert.equal(hintCalls,1);
     assert.equal(closed,1);
+    if (mobile) {
+      const editable = mobileSongs.locator('.mobile-song-card').first();
+      await editable.getByRole('button',{name:'Посмотреть видео: Song 1',exact:true}).click();
+      await modal.getByRole('button',{name:'Закрыть'}).click();
+      assert.equal(await editable.locator('details').getAttribute('open'), null);
+      await editable.locator('summary').click();
+      const titleField = editable.getByRole('textbox',{name:'Название',exact:true});
+      await titleField.press('ControlOrMeta+a');
+      await titleField.pressSequentially(savedTitle);
+      await editable.getByRole('button',{name:'Посмотреть видео: '+savedTitle,exact:true}).waitFor();
+    }
     await page.getByRole('button',{name:'Сохранить и создать комнату'}).click();
     for(let i=0;i<20&&!saved;i++) await sleep(100);
     assert.ok(saved,'Save-and-start request was not sent');

@@ -483,6 +483,10 @@ button, a, input, select, textarea { touch-action: manipulation; }
   .mobile-song-card { min-width: 0; border: 1px solid #414358; border-radius: 14px; background: #222435; overflow: hidden; }
   .mobile-song-card summary { display: flex; align-items: center; gap: 10px; padding: 14px 12px; min-height: 64px; cursor: pointer; list-style: none; }
   .mobile-song-card summary::-webkit-details-marker { display: none; }
+  .mobile-song-card--preview { position: relative; }
+  .mobile-song-card--preview summary { padding-right: 64px; }
+  .mobile-song-card__preview { position: absolute; top: 10px; right: 10px; width: 44px; min-height: 44px; padding: 0; }
+  .mobile-song-card__preview:focus-visible { outline: 2px solid #c7f763; outline-offset: 2px; }
   .mobile-song-card__index { display: grid; place-items: center; flex: 0 0 32px; height: 32px; border-radius: 9px; background: #363a4c; }
   .mobile-song-card__title { display: grid; gap: 4px; min-width: 0; flex: 1; overflow-wrap: anywhere; }
   .mobile-song-card__title small { color: #b7b9c9; line-height: 1.4; }
