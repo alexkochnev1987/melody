@@ -30,7 +30,7 @@ function commandId() {
 
 export default function Home() {
   const [session, setSession] = useState<Session | null>(null);
-  const { state, connected, latestRoom, refresh, reset: resetRoom } = useRoomTransport(session);
+  const { state, connected, latestRoom, refresh, reset: resetRoom, roomMissing } = useRoomTransport(session);
   const [room, setRoom] = useState('');
   const [name, setName] = useState('');
   const [songs, setSongs] = useState<DraftSong[]>([emptySong()]);
@@ -376,6 +376,12 @@ export default function Home() {
         </label>
         <button disabled={busy || !Number.isSafeInteger(startingPoints) || startingPoints < 1 || startingPoints > 100000}
           onClick={create}>Создать комнату</button></section></div></div>
+      : roomMissing ? <div className="panel room-connecting">
+          <h2>Комната больше недоступна</h2>
+          <p className="muted">Возможно, ведущий удалил комнату. Подключение остановлено.</p>
+          <button onClick={stop}>Выйти из комнаты</button>
+          {session.role === 'host' && <a className="display-link" href="/admin">Мои комнаты</a>}
+        </div>
       : !state ? <div className="panel room-connecting">
           <h2>Подключаемся к комнате {session.room}…</h2>
           <p className="muted">Твой игровой прогресс хранится на сервере. Если соединение прервалось, можно повторить подключение.</p>

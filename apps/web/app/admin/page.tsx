@@ -47,6 +47,8 @@ export default function Admin() {
   const [startingPoints, setStartingPoints] = useState(300);
   const [history, setHistory] = useState<HistoricGame[]>([]);
   const [historyError, setHistoryError] = useState('');
+  const [historyOwner, setHistoryOwner] = useState<string | null>(null);
+  const [historyNext, setHistoryNext] = useState<number | null>(null);
   const [humorStyle, setHumorStyle] = useState<HumorStyle>('conversational');
   const [humorBrief, setHumorBrief] = useState('');
   const [hintTasks, setHintTasks] = useState<HintTasks>({});
@@ -61,12 +63,13 @@ export default function Admin() {
   }, []);
   useEffect(() => { fetch('/api/sets', { cache: 'no-store' }).then(res => { if (!res.ok) throw new Error('Не удалось загрузить игры'); return res.json(); }).then(setCatalog).catch(e => setError(e.message)); }, []);
   useEffect(() => {
-    if (!catalog?.user?.id) return;
+    const owner = catalog?.user?.id;
+    if (!owner) return;
     let active = true;
     fetch('/api/history', { cache: 'no-store' })
       .then(async res => { const data = await res.json(); if (!res.ok) throw new Error(data.error || 'Не удалось загрузить историю'); return data; })
-      .then(data => { if (active) { setHistory(data.games); setHistoryError(''); } })
-      .catch(err => { if (active) setHistoryError(err instanceof Error ? err.message : 'Ошибка истории'); });
+      .then(data => { if (active) { setHistory(data.games); setHistoryNext(data.nextOffset); setHistoryOwner(owner); setHistoryError(''); } })
+      .catch(err => { if (active) { setHistory([]); setHistoryNext(null); setHistoryOwner(owner); setHistoryError(err instanceof Error ? err.message : 'Ошибка истории'); } });
     return () => { active = false; };
   }, [catalog?.user?.id]);
 
@@ -287,6 +290,45 @@ export default function Admin() {
     });
   }
 
+  async function roomAction(action: 'resume' | 'delete', room: string) {
+    if (action === 'delete' && !window.confirm(
+      'Удалить комнату ' + room + '? Участники, очки и история этой комнаты будут удалены безвозвратно. Подборка песен останется.',
+    )) return;
+    await perform(async () => {
+      const result = await postAI<{ room: string; token: string }>('/api/history', { action, room });
+      if (action === 'resume') {
+        localStorage.setItem('melody-session', JSON.stringify({ room: result.room, token: result.token, role: 'host' }));
+        router.push('/?room=' + encodeURIComponent(result.room));
+        return;
+      }
+      try {
+        const saved = JSON.parse(localStorage.getItem('melody-session') ?? 'null');
+        if (saved?.room === room) localStorage.removeItem('melody-session');
+      } catch { /* Invalid legacy local storage must not block removal. */ }
+      setHistory(old => old.filter(game => game.id !== room));
+      // Reload the first page so offset pagination remains consistent.
+      const res = await fetch('/api/history', { cache: 'no-store' });
+      if (!res.ok) {
+        setHistoryNext(null);
+        setHistoryError('Комната удалена, но список не удалось обновить. Обновите страницу.');
+        return;
+      }
+      const data = await res.json();
+      setHistory(data.games); setHistoryNext(data.nextOffset); setHistoryError('');
+    });
+  }
+
+  async function loadMoreRooms() {
+    if (historyNext === null) return;
+    await perform(async () => {
+      const res = await fetch('/api/history?offset=' + historyNext, { cache: 'no-store' });
+      if (!res.ok) throw new Error('Не удалось загрузить остальные комнаты');
+      const data: { games: HistoricGame[]; nextOffset: number | null } = await res.json();
+      setHistory(old => [...old, ...data.games.filter(game => !old.some(item => item.id === game.id))]);
+      setHistoryNext(data.nextOffset);
+    });
+  }
+
   async function downloadHistory() {
     await perform(async () => {
       const games: HistoricGame[] = [];
@@ -343,9 +385,29 @@ export default function Admin() {
     {!catalog ? <div className="panel">Загружаем игры…</div> : !editing ? <>
       <div className="catalog-head"><div><span className="eyebrow">ТВОЯ МУЗЫКАЛЬНАЯ КОЛЛЕКЦИЯ</span><h1>Игры для любой компании</h1><p className="muted">Выбери готовый набор или создай свой. Комнату для игроков можно открыть в любой момент.</p></div><div className="editor-actions"><button className="new-game" disabled={!catalog.user} onClick={() => openEditing({ ...emptyGame(), starting_points: startingPoints })}>+ Создать игру</button>{catalog.aiWizardEnabled && catalog.user && <Link className="ai-wizard-entry" href="/admin/ai-game">✦ Создать игру с AI</Link>}</div></div>
       {!catalog.user && <div className="login-hint">{catalog.googleConfigured ? 'Войди через Google, чтобы копировать и создавать игры.' : 'Для создания своих игр нужно подключить вход через Google.'}</div>}
+      {catalog.user && <section className="panel history-results">
+        <h2>Мои комнаты</h2>
+        <p className="muted">Продолжай сохранённую игру с любого устройства или создай новую из музыкальной подборки.</p>
+        <a className="display-link" href="#my-game-sets">+ Создать новую комнату из подборки</a>
+        {historyOwner === catalog.user.id ? <>
+          {historyError && <p role="alert">{historyError}</p>}
+          {history.length === 0 && !historyError && <p className="muted">Пока нет сохранённых комнат этого аккаунта.</p>}
+          {history.map(game => <article key={game.id}>
+            <strong>Комната {game.id} · {game.status === 'finished' ? 'Завершена' : game.status === 'lobby' ? 'Ожидает игроков' : 'В процессе'}</strong>
+            <div><time>{game.startedAt ? new Date(game.startedAt).toLocaleString('ru-RU') : 'Игра ещё не началась'}</time><span className="muted"> · {game.roundsPlayed} из {game.totalRounds} песен · {game.players.length} участников</span></div>
+            <div className="room-management-actions">
+              <button disabled={busy} onClick={() => roomAction('resume', game.id)}>{game.status === 'finished' ? 'Открыть результаты' : 'Вернуться в комнату'}</button>
+              <button className="secondary room-delete" disabled={busy} onClick={() => roomAction('delete', game.id)}>Удалить</button>
+            </div>
+            {game.players.length > 0 && <details><summary>Результаты игроков</summary><ol>{game.players.map(p => <li key={p.id}>{p.name} — <strong>{p.score}</strong> очков</li>)}</ol></details>}
+          </article>)}
+          {historyNext !== null && <button className="secondary" disabled={busy} onClick={loadMoreRooms}>Показать ещё комнаты</button>}
+          {history.length > 0 && <button className="secondary" disabled={busy} onClick={downloadHistory}>Скачать историю (JSON)</button>}
+        </> : <p className="muted" role="status">Загружаем комнаты…</p>}
+      </section>}
       <h2>Общие игры</h2><div className="catalog-grid">{catalog.games.filter(g => !g.owner_id).map(g => <article className="panel game-card" key={g.id}><span className="game-mark">♫</span><span className="eyebrow">ОБЩИЙ НАБОР</span><h2>{g.title}</h2><p className="muted">{g.description}</p><p>{g.songs.length} песен</p><button className="secondary" onClick={() => openEditing(g)}>Посмотреть песни</button><button disabled={!catalog.user || busy} onClick={() => copy(g.id)}>Скопировать к себе</button></article>)}</div>
-      <h2 className="section-title">Мои игры</h2>{catalog.user ? <div className="catalog-grid">{catalog.games.filter(g => g.owner_id === catalog.user?.id).map(g => <article className="panel game-card" key={g.id}><span className="game-mark">♪</span><span className="eyebrow">МОЯ ИГРА</span><h2>{g.title}</h2><p className="muted">{g.description || 'Своя музыкальная подборка'}</p><p>{g.songs.length} песен</p><button className="secondary" onClick={() => openEditing(g)}>Редактировать</button><button disabled={busy || !g.songs.length || !Number.isSafeInteger(startingPoints) || startingPoints < 1 || startingPoints > 100000} onClick={() => start(g.id)}>Создать комнату</button></article>)}{catalog.games.every(g => g.owner_id !== catalog.user?.id) && <p className="muted">Пока нет своих игр. Создай игру или скопируй общий набор.</p>}</div> : <p className="muted">Здесь будут игры, которые ты создашь или скопируешь.</p>}
-      {catalog.user && <section className="panel history-results"><h2>История игр и результаты</h2>{history.length > 0 && <button className="secondary" onClick={downloadHistory}>Скачать историю (JSON)</button>}<p className="muted">Очки хранятся в PostgreSQL и остаются после завершения игры.</p>{historyError && <p role="alert">{historyError}</p>}{history.length === 0 && <p className="muted">Пока нет сохранённых игр этого аккаунта.</p>}{history.map(game => <article key={game.id}><strong>Комната {game.id} · {game.status === 'finished' ? 'Завершена' : 'В процессе'}</strong><div><time>{game.startedAt ? new Date(game.startedAt).toLocaleString('ru-RU') : 'Начало ещё не записано'}</time><span className="muted"> · {game.roundsPlayed} из {game.totalRounds} песен · Старт: {game.startingPoints ?? 0} · Ставок: {game.bids?.length ?? 0}</span></div><ol>{game.players.map(p => <li key={p.id}>{p.name} — <strong>{p.score}</strong> очков</li>)}</ol></article>)}</section>}
+      <h2 id="my-game-sets" className="section-title">Мои игры</h2>{catalog.user ? <div className="catalog-grid">{catalog.games.filter(g => g.owner_id === catalog.user?.id).map(g => <article className="panel game-card" key={g.id}><span className="game-mark">♪</span><span className="eyebrow">МОЯ ИГРА</span><h2>{g.title}</h2><p className="muted">{g.description || 'Своя музыкальная подборка'}</p><p>{g.songs.length} песен</p><button className="secondary" onClick={() => openEditing(g)}>Редактировать</button><button disabled={busy || !g.songs.length || !Number.isSafeInteger(startingPoints) || startingPoints < 1 || startingPoints > 100000} onClick={() => start(g.id)}>Создать комнату</button></article>)}{catalog.games.every(g => g.owner_id !== catalog.user?.id) && <p className="muted">Пока нет своих игр. Создай игру или скопируй общий набор.</p>}</div> : <p className="muted">Здесь будут игры, которые ты создашь или скопируешь.</p>}
+
     </> : <>
       <button className="text-button back" disabled={busy || anyHintBusy} onClick={() => { setEditing(null); setHintFeedback({}); }}>← Все игры</button><div className="catalog-head"><div><span className="eyebrow">{readonly ? 'ОБЩАЯ ИГРА · ТОЛЬКО ПРОСМОТР' : 'РЕДАКТОР ИГРЫ'}</span><h1>{editing.title || 'Новая игра'}</h1><p className="muted">Подготовь список песен и баллы до начала игры.</p></div><div className="editor-actions">{readonly ? <><button disabled={!catalog.user || busy} onClick={() => copy(editing.id)}>Скопировать к себе</button><button className="secondary" disabled={!catalog.user || busy || !Number.isSafeInteger(startingPoints) || startingPoints < 1 || startingPoints > 100000} onClick={() => start(editing.id)}>Создать комнату</button></> : <><button disabled={busy || anyHintBusy} onClick={save}>Сохранить игру</button><button className="secondary" disabled={busy || anyHintBusy || !editing.songs.length || !Number.isSafeInteger(startingPoints) || startingPoints < 1 || startingPoints > 100000} onClick={startEdited}>Сохранить и создать комнату</button></>}</div></div>
       <section className="panel"><fieldset className="editor-fields" disabled={busy}><div className="editor-meta"><label>Название игры<input disabled={readonly} value={editing.title} onChange={e => setEditing({ ...editing, title: e.target.value })} placeholder="Например, Вечеринка 2000-х" /></label><label>Описание<input disabled={readonly} value={editing.description} onChange={e => setEditing({ ...editing, description: e.target.value })} placeholder="Для кого и какое настроение" /></label></div>

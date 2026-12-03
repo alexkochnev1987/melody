@@ -32,6 +32,14 @@ export async function publishRoomChange(tx: Query, before: Game, after: Game) {
   await tx.query('SELECT pg_notify($1, $2)', [CHANNEL, encodeRoomNotification(createRoomPatch(before, after))]);
 }
 
+/** Wake existing clients immediately; their authoritative REST read returns 404. */
+export async function publishRoomDeletion(tx: Query, state: Game) {
+  if (!realtimeAvailable()) return;
+  await tx.query('SELECT pg_notify($1, $2)', [CHANNEL, JSON.stringify({
+    type: 'resync', room: state.id, revision: (state.revision ?? 0) + 1,
+  } satisfies RoomMessage)]);
+}
+
 function dispose(value: Hub, failed: boolean) {
   if (value.closed) return;
   value.closed = true;
@@ -85,7 +93,9 @@ function getHub(): Hub {
         const revisions = new Map(result.rows.map(row => [String(row.id), Number(row.revision)]));
         for (const subscriber of value.subscribers) {
           const revision = revisions.get(subscriber.room);
-          if (revision !== undefined && Number.isSafeInteger(revision)) {
+          if (revision === undefined) {
+            subscriber.failed(); // Deleted room or a missed deletion notification.
+          } else if (Number.isSafeInteger(revision)) {
             subscriber.message({ type: 'resync', room: subscriber.room, revision });
           }
         }
