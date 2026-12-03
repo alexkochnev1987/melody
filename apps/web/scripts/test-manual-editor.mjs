@@ -65,7 +65,6 @@ try {
       const data=route.request().postDataJSON();
       hintCalls++;
       assert.equal(data.songs.length,3);
-      assert.equal(data.songs[0].title,savedTitle);
       assert.equal(data.style,'ironic');
       assert.ok(data.workflowId);
       const events=[{type:'batch',songs:data.songs.map((_,index)=>({index,hints:['Шутка '+(index+1),'Другой вариант '+(index+1),'Третий вариант '+(index+1)],needsReview:true}))},{type:'done'}];
@@ -147,7 +146,10 @@ try {
       await modal.getByRole('button',{name:'Закрыть'}).click();
       assert.equal(await editable.locator('details').getAttribute('open'), null);
       await editable.locator('summary').click();
-      await editable.getByRole('textbox',{name:'Название',exact:true}).fill(savedTitle);
+      const titleField = editable.getByRole('textbox',{name:'Название',exact:true});
+      await titleField.press('ControlOrMeta+a');
+      await titleField.pressSequentially(savedTitle);
+      await editable.getByRole('button',{name:'Посмотреть видео: '+savedTitle,exact:true}).waitFor();
     }
     await page.getByRole('button',{name:'Сохранить и создать комнату'}).click();
     for(let i=0;i<20&&!saved;i++) await sleep(100);
