@@ -120,7 +120,7 @@ export async function POST(req: Request) {
       next={...next,review:await reviewGame(next,key,req.signal)};
     }else if(action.action==='categories'){
       const result=await suggestCategories({musicBrief:next.musicBrief,count:next.categoryCount,existingCategories:[]},key,req.signal);
-      if(!result.categories.length)return json({draft,warning:'Подходящих категорий не найдено. Уточни запрос.'});
+      if(!result.categories.length)return json({draft:await requireDraft(db,userId,draft.id,draft.revision),warning:'Подходящих категорий не найдено. Уточни запрос.'});
       next=normalizeSuggestions(next,result.categories);
       warning=result.missing?'Получено не все запрошенные категории: можно дополнить вручную.':'';
     }

@@ -56,7 +56,7 @@ export default function AIWizardPage(){
       setError(error instanceof Error?error.message:'Не удалось выполнить действие.');
       // A provider attempt may have advanced the revision before failing.
       // Refresh only on conflicts/provider failures, not on local validation.
-      if(error instanceof TypeError||(error instanceof RequestError&&(error.status===409||error.status>=500))){
+      if(error instanceof TypeError||(error instanceof RequestError&&(error.status===404||error.status===409||error.status>=500))){
         try{await load();}catch{/* Keep the existing editor visible. */}
       }
     }finally{pending.current=false;setBusy(false);setProgress('');}
@@ -171,7 +171,7 @@ export default function AIWizardPage(){
         </div>
         {local.categories.filter(c=>c.id).map(c=>{
           const tracks=local.tracks.filter(t=>t.categoryId===c.id);
-          return <details className={styles.trackGroup} key={c.id} open={editing?.categoryId===c.id?true:undefined}>
+          return <details className={styles.trackGroup} key={c.id}>
             <summary>{c.title} · {tracks.length}/{c.targetCount} песен</summary>
             <fieldset className={styles.fields} disabled={busy||dirty}>
               {tracks.map(t=><article className={styles.category} key={t.id}>

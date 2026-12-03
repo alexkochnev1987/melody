@@ -67,6 +67,7 @@ try{
     await page.getByRole('button',{name:'Сохранить песню',exact:true}).waitFor({state:'hidden'});
     await page.locator('article p').filter({hasText:/^Шутка 2$/}).waitFor();
     assert.equal(draft.state.tracks[0].introHint,'Шутка 2');
+    assert.equal(await page.locator('details').filter({has:page.getByText('Рок · 1/1 песен',{exact:true})}).getAttribute('open'),'');
     const clipped=await page.locator('main').evaluate(el=>[...el.querySelectorAll('button,input,textarea,select')].filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&(r.left<-1||r.right>document.documentElement.clientWidth+1);}).map(e=>e.textContent||e.tagName));
     assert.deepEqual(clipped,[],'Horizontal overflow at '+width+'px');
     await page.getByRole('button',{name:'Проверить качество игры с AI'}).click();

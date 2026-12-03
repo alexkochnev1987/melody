@@ -4,7 +4,7 @@ import type { createHintReviewer } from './hint-generator';
 import { generateHintBatch, runHintBatches } from '../hint-pipeline';
 import { songKey, songSelectionSchema } from './song-selection';
 import { nextWizardStep, videoIdSchema, wizardTrackSchema, type WizardDraft, type WizardState } from './wizard-model';
-import { writeDraft, WizardConflict } from './wizard-store';
+import { writeDraft, requireDraft, WizardConflict } from './wizard-store';
 
 export type WizardProviders = { generateSongs:typeof generateSongs; createHintReviewer:typeof createHintReviewer };
 export async function runWizardStepCore(db:DatabaseClient,owner:string,draft:WizardDraft,key:string,youtubeKey:string|undefined,signal:AbortSignal,providers:WizardProviders) {
@@ -36,9 +36,11 @@ export async function runWizardStepCore(db:DatabaseClient,owner:string,draft:Wiz
         seen.add(songKey(s));if(id)ids.add(id);additions.push(parsed.data);
       }
       if(additions.length)await save({...current.state,tracks:[...current.state.tracks,...additions]});
+      else current=await requireDraft(db,owner,current.id,current.revision);
       return {draft:current,warning:additions.length===step.count?'':c.title+': найдено '+additions.length+' из '+step.count+' песен. Можно продолжить или заполнить вручную.'};
     } catch(error) {
       if(error instanceof WizardConflict)throw error;
+      current=await requireDraft(db,owner,current.id,current.revision);
       return {draft:current,warning:c.title+': подбор не завершился. Попытка учтена, готовые песни сохранены.'};
     }
   }
@@ -63,6 +65,7 @@ export async function runWizardStepCore(db:DatabaseClient,owner:string,draft:Wiz
       },error=>console.error('Wizard hint batch failed:',error instanceof Error?error.name:'UnknownError'));
     await queue;
     if(checkpointError)throw checkpointError;
+    current=await requireDraft(db,owner,current.id,current.revision);
     const missing=current.state.tracks.filter(t=>step.trackIds.includes(t.id)&&!t.introHint).length;
     return {draft:current,warning:missing?'Подсказки не готовы для '+missing+' песен. Готовые варианты сохранены.':''};
   } finally {abort.abort();await queue;}
@@ -83,17 +86,17 @@ export async function refreshWizardTrackCore(db:DatabaseClient,owner:string,draf
         existingSongs:charged.state.tracks.map(t=>({title:t.title,artist:t.artist,...(t.youtubeId?{youtubeId:t.youtubeId}:{})}))});
       const result=await providers.generateSongs(input,key,youtubeKey!,signal);
       const candidate=result.songs.find(s=>videoIdSchema.safeParse(s.youtubeId).success&&!charged.state.tracks.some(t=>songKey(t)===songKey(s)||t.youtubeId===s.youtubeId));
-      if(!candidate)return {draft:charged,warning:'Не найдено подходящей замены. Исходная песня сохранена.'};
+      if(!candidate)return {draft:await requireDraft(db,owner,charged.id,charged.revision),warning:'Не найдено подходящей замены. Исходная песня сохранена.'};
       replacement=wizardTrackSchema.parse({...old,title:candidate.title,artist:candidate.artist,youtubeId:candidate.youtubeId,verification:'verified',startSeconds:0,hints:[],introHint:'',hintAttempts:0});
     }else{
       const results=await generateHintBatch([{title:old.title,artist:old.artist,category:category.title}],0,AbortSignal.any([signal,AbortSignal.timeout(240000)]),providers.createHintReviewer(key,charged.state.humorStyle,charged.state.humorBrief));
       const hints=results[0]?.hints;
-      if(hints?.length!==3)return {draft:charged,warning:'Не удалось получить три новых подсказки. Исходная подсказка сохранена.'};
+      if(hints?.length!==3)return {draft:await requireDraft(db,owner,charged.id,charged.revision),warning:'Не удалось получить три новых подсказки. Исходная подсказка сохранена.'};
       replacement={...old,hints,introHint:hints[0],hintAttempts:0};
     }
   }catch(error){
     if(error instanceof WizardConflict)throw error;
-    return {draft:charged,warning:'AI не завершил замену. Исходные данные сохранены.'};
+    return {draft:await requireDraft(db,owner,charged.id,charged.revision),warning:'AI не завершил замену. Исходные данные сохранены.'};
   }
   return {draft:await writeDraft(db,owner,draft.id,charged.revision,{...charged.state,tracks:charged.state.tracks.map(t=>t.id===old.id?replacement:t),review:null}),warning:''};
 }

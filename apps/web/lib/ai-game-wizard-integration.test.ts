@@ -7,6 +7,7 @@ import { normalizeSuggestions, type WizardTrack } from './ai-game/wizard-model.t
 import { createDraft, writeDraft, readDraft, deleteDraft, WizardConflict } from './ai-game/wizard-store.ts';
 import { runWizardStepCore, refreshWizardTrackCore, type WizardProviders } from './ai-game/wizard-step-core.ts';
 import { publishWizard, latestWizardPublication } from './ai-game/wizard-publication.ts';
+import { reserveLeaseSql, releaseWizardStepSql } from './ai-game/admission-queries.ts';
 
 function adapter(pg:PGlite):DatabaseClient{
   return {query:async <T>(sql:string,params?:unknown[])=>({rows:(await pg.query(sql,params)).rows as T[]}),
@@ -81,5 +82,38 @@ test('a failed hint replacement keeps the existing selected hint',async()=>{
     const draft=await writeDraft(db,'a',created.id,0,{...state,confirmed:true,tracks:[track]});
     const result=await refreshWizardTrackCore(db,'a',draft,track.id,'refreshHint','mock','mock',new AbortController().signal,{...providers,createHintReviewer:()=>async()=>[]});
     assert.ok(result.warning);assert.deepEqual(result.draft.state.tracks[0],track);
+  }finally{await pg.close();}
+});
+
+test('wizard releases only its own request token, without keeping an idle account lease',async()=>{
+  const pg=await PGlite.create();const db=adapter(pg);
+  try{
+    await pg.exec(schemaSql);
+    await pg.exec("INSERT INTO \"user\"(id,name,email) VALUES ('a','A','a@example.test')");
+    const draft=await createDraft(db,'a');
+    assert.equal((await db.query(reserveLeaseSql,['a','first',draft.id])).rows.length,1);
+    await db.query(releaseWizardStepSql,['a','wrong',draft.id]);
+    assert.equal((await db.query('SELECT token FROM ai_work_leases WHERE user_id=$1',['a'])).rows.length,1);
+    await db.query(releaseWizardStepSql,['a','first',draft.id]);
+    assert.equal((await db.query('SELECT token FROM ai_work_leases WHERE user_id=$1',['a'])).rows.length,0);
+    assert.deepEqual(await readDraft(db,'a'),draft);
+    assert.equal((await db.query(reserveLeaseSql,['a','second',draft.id])).rows.length,1);
+    await db.query(releaseWizardStepSql,['a','first',draft.id]);
+    assert.equal((await db.query<{token:string}>('SELECT token FROM ai_work_leases WHERE user_id=$1',['a'])).rows[0].token,'second');
+  }finally{await pg.close();}
+});
+test('a provider returning no candidates after draft deletion must not return a stale draft',async()=>{
+  const pg=await PGlite.create();const db=adapter(pg);
+  try{
+    await pg.exec(schemaSql);await pg.exec("INSERT INTO \"user\"(id,name,email) VALUES ('a','A','a@example.test')");
+    const created=await createDraft(db,'a');
+    const draft=await writeDraft(db,'a',created.id,0,{...normalizeSuggestions({...created.state,title:'Game',musicBrief:'Хиты 2000-х'},[{title:'Рок',musicBrief:'Рок-хиты'}]),confirmed:true});
+    const deleting:WizardProviders={...providers,generateSongs:async()=>{
+      const active=await readDraft(db,'a');assert.ok(active);
+      await deleteDraft(db,'a',active.id,active.revision);
+      return {songs:[],sourcesFound:0,missing:5};
+    }};
+    await assert.rejects(runWizardStepCore(db,'a',draft,'mock','mock',new AbortController().signal,deleting),WizardConflict);
+    assert.equal(await readDraft(db,'a'),null);
   }finally{await pg.close();}
 });

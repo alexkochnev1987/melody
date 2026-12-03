@@ -52,3 +52,5 @@ Unit and PGlite integration, manual editor regression, mocked wizard
 browser scenario (320/375/393/430/1280 widths), build and lint; review,
 then separately verify production migration and live authenticated
 OpenAI/YouTube generation. Mocked tests do not establish provider quality.
+
+Wizard request leases are released immediately by their own token; the persisted draft itself reserves the account while the flag is enabled. Empty or failed provider responses are revision-checked before returning a draft. Song category disclosures preserve their expanded state after editing.

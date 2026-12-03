@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { database } from '@/lib/db';
 import { wizardEnabled } from './wizard-feature';
 import { lockWizardOwner, readDraft } from './wizard-store';
-import { reserveLeaseSql, reserveQuotaSql, releaseWorkflowStepSql, finishWorkflowSql, deleteClosedWorkflowSql, releaseStandaloneSql } from './admission-queries';
+import { reserveLeaseSql, reserveQuotaSql, releaseWorkflowStepSql, finishWorkflowSql, deleteClosedWorkflowSql, releaseStandaloneSql, releaseWizardStepSql } from './admission-queries';
 
 export class AIAdmissionError extends Error {
   constructor(message: string, public readonly status: number) { super(message); }
@@ -33,7 +33,8 @@ export async function acquireAI(userId: string, workflowId?: string, options: { 
   });
   return async () => {
     try {
-      if (!workflowId) await db.query(releaseStandaloneSql, [userId, token]);
+      if (options.wizard && workflowId) await db.query(releaseWizardStepSql, [userId, token, workflowId]);
+      else if (!workflowId) await db.query(releaseStandaloneSql, [userId, token]);
       else await db.transaction(async tx => {
         await tx.query(releaseWorkflowStepSql, [userId, token, workflowId]);
         await tx.query(deleteClosedWorkflowSql, [userId, workflowId]);
