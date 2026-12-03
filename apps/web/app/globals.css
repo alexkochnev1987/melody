@@ -751,16 +751,13 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .host-ranking__title h2 { font-size: 19px; margin: 0 0 8px; }
 .host-ranking__title span { font-size: 12px; }
 @media (max-width: 750px) {
-  .shell:has(.host-auction-grid) > header { height: 56px; min-height: 56px; padding-block: 4px; margin-bottom: 8px; }
   .host-auction-console {
     display: flex; flex-direction: column; min-height: 0;
-    height: calc(100dvh - 64px - env(safe-area-inset-bottom));
+    height: calc(100dvh - var(--host-header-extent, 124px) - env(safe-area-inset-bottom));
     min-height: 390px;
     padding: 10px;
   }
   .host-auction-console .host-round-header { flex: 0 0 auto; }
-  .host-auction-console .game-top h1 { margin: 3px 0 0; }
-  .host-auction-console .host-round-header > .muted { font-size: 13px; margin: 3px 0 8px; }
   .host-auction-console .status { padding: 8px; margin: 5px 0 8px; font-size: 14px; }
   .host-view-toggle { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 3px; border: 1px solid #393b4e; border-radius: 12px; margin-bottom: 6px; }
   .host-view-toggle button { padding: 6px; min-height: 44px; }
@@ -778,9 +775,48 @@ button, a, input, select, textarea { touch-action: manipulation; }
 }
 .host-auction-error { margin: 0; color: #ffabae; font-size: 13px; overflow-wrap: anywhere; }
 @media (max-width: 750px) {
-  .shell:has(.host-auction-grid) > header > .profile-link { display: none; }
-  .shell:has(.host-auction-grid) > header > .admin-link { margin: 0 0 0 auto; }
-  .shell:has(.host-auction-grid) > header > .text-button { margin-left: 4px; min-height: 44px; }
   .host-auction-console .status, .host-auction-console .auction-summary__leader { display: none; }
   .host-auction-console .auction-summary__hint { overflow-wrap: anywhere; }
+}
+
+/* The host's identity, room metadata and account actions have distinct levels. */
+.shell.host-shell > .host-session-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  align-content: center;
+  align-items: start;
+  gap: 5px 12px;
+  height: auto;
+  min-height: 0;
+  padding: 14px 0 12px;
+  margin-bottom: 14px;
+}
+.host-header__brand { color: #c7f763; font-weight: 750; line-height: 18px; font-size: 14px; }
+.host-header__title h1 { font-size: clamp(22px, 6vw, 30px); line-height: 1.15; margin: 0; }
+.host-header__meta {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  color: #bbbcd0;
+  font-size: 14px;
+  line-height: 18px;
+}
+.host-header__meta .connection { font-size: 13px; }
+.host-header__round { grid-column: 1 / -1; color: #aaaabd; font-size: 13px; line-height: 17px; margin: 0; }
+.host-header__avatar { display: grid; place-items: center; position: relative; }
+.host-header__avatar > svg { grid-area: 1 / 1; }
+.host-header__chevron {
+  position: absolute; inset: auto -1px -1px auto;
+  border-radius: 50%; width: 15px; height: 15px; line-height: 12px;
+  background: #c7f763; border: 1px solid #0d0e17; color: #171c0c; font-size: 12px;
+}
+@media (max-width: 750px) {
+  .host-shell:has(.host-auction-grid) { --host-header-extent: 124px; }
+  .shell.host-shell:has(.host-auction-grid) > .host-session-header {
+    height: calc(var(--host-header-extent) - 7px);
+    padding-block: 8px 6px;
+    margin-bottom: 7px;
+  }
 }

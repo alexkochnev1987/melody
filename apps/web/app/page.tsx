@@ -12,6 +12,7 @@ import SongBoard from './song-board';
 import { AuctionSummary } from './auction-panel';
 import RoundResult from './round-result';
 import HostRanking from './host-ranking';
+import HostHeader from './host-header';
 
 type DraftSong = { title: string; artist: string; youtubeId: string; points: number; category: string; hints: string[]; introHint?: string; candidateId?: string; videoTitle?: string; channel?: string; verification?: 'verified' | 'unavailable' | 'missing' };
 type Session = { room: string; token: string; playerId?: string; role: 'host' | 'player' | 'display'; recoveryCode?: string };
@@ -153,7 +154,7 @@ export default function Home() {
   // always use the latest player state, avoiding late requests after Play/Pause.
   const syncPlayback = useCallback((force = false) => {
     if (session?.role !== 'host') return;
-    playbackSync.current = playbackSync.current.catch(() => {}).then(async () => {
+    return playbackSync.current = playbackSync.current.catch(() => {}).then(async () => {
       const latest = latestRoom.current;
       if (!latest || latest.id !== session.room || !['playing', 'openAnswer'].includes(latest.status)) return;
       const active = currentPlayback.current;
@@ -232,6 +233,15 @@ export default function Home() {
   function skipWithoutScoring() {
     if (!state || !window.confirm('Пропустить эту песню и показать ответ? Счёт игроков не изменится.')) return;
     void command({ type: 'skip', songId: state.song.id, expectedStatus: state.status });
+  }
+
+  async function beforeHostLeave() {
+    const playing = currentPlayback.current || latestRoom.current?.playbackActive;
+    if (!playing) return;
+    player.current?.pause();
+    handlePlaybackChange(false);
+    // Don't leave other phones with an active buzzer for the playback lease.
+    await syncPlayback(true);
   }
 
   function playMusic() {
@@ -475,7 +485,11 @@ export default function Home() {
       {!shortEntry && recoveryByCode}
     </section>
   );
-  return <main className={`shell${session?.role === 'player' ? ' player-shell' : ''}${playerAuction ? ' player-shell--auction' : ''}${shortEntry ? ' invite-shell' : ''}`}>
+  const hostRound = state && `Раунд ${state.round} из ${state.totalRounds} · ${hostAuction ? `номинал ${state.song.points}` : `${state.song.availablePoints ?? state.song.points} баллов`}`;
+  return <main className={`shell${session?.role === 'player' ? ' player-shell' : ''}${session?.role === 'host' ? ' host-shell' : ''}${playerAuction ? ' player-shell--auction' : ''}${shortEntry ? ' invite-shell' : ''}`}>
+    {session?.role === 'host' ?
+      <HostHeader room={session.room} connected={connected && !!state && !roomMissing}
+        roundLabel={hostRound ?? undefined} musicPlaying={playerIsPlaying || !!state?.playbackActive} beforeLeave={beforeHostLeave} onExit={stop} /> :
     <header>
       {shortEntry
         ? <Link href="/" className="brand" onNavigate={clearInvite}><span className="brand-icon">♫</span> melody<span className="brand-dot">.</span></Link>
@@ -492,7 +506,7 @@ export default function Home() {
         ? <PlayerMenu name={playerName ?? 'Игрок'} room={session.room}
             confirmExit={!roomMissing && (!state || (state.status !== 'lobby' && state.status !== 'finished'))} onExit={stop} />
         : session && <button className="text-button" onClick={stop}>Выйти</button>}
-    </header>
+    </header>}
     {error && !hostAuction && <div className="notice" role="alert">{error}</div>}
     {session && !connected && <div className="reconnection-notice" role="status">
       <div>
@@ -555,7 +569,12 @@ export default function Home() {
             recoveryCode={session.recoveryCode}
             recoveryBusy={recoveryBusy}
             onRefreshRecovery={() => void renewRecoveryCode()} />
-        : <div className={`game-grid${hostAuction ? ' host-auction-grid' : ''}`}><section className={`panel main-panel${hostAuction ? ' host-auction-console' : ''}`}><div className="host-round-header"><div className="game-top"><div><span className="eyebrow">КОМНАТА {session.room}</span><h1>{session.role === 'host' ? 'Пульт ведущего' : session.role === 'display' ? 'Играем!' : `Привет, ${state.players.find(p => p.id === session.playerId)?.name ?? 'игрок'}!`}</h1></div><span className={connected ? 'connection' : 'connection offline'}>{connected ? '● На связи' : '● Нет связи'}</span></div><p className="muted">Раунд {state.round} из {state.totalRounds} · {hostAuction ? `номинал ${state.song.points}` : `${state.song.availablePoints ?? state.song.points} баллов`}</p>
+        : <div className={`game-grid${hostAuction ? ' host-auction-grid' : ''}`}><section className={`panel main-panel${hostAuction ? ' host-auction-console' : ''}`}><div className="host-round-header">
+        {session.role !== 'host' && <>
+          <div className="game-top"><div><span className="eyebrow">КОМНАТА {session.room}</span><h1>Играем!</h1></div>
+            <span className={connected ? 'connection' : 'connection offline'}>{connected ? '● На связи' : '● Нет связи'}</span>
+          </div><p className="muted">{hostRound}</p>
+        </>}
         {hostAuction && <nav className="host-view-toggle" aria-label="Вид аукциона">
           <button type="button" className={hostTableOpen ? 'secondary' : ''} aria-pressed={!hostTableOpen} onClick={() => setHostTableKey(null)}>Аукцион</button>
           <button type="button" className={hostTableOpen ? '' : 'secondary'} aria-pressed={hostTableOpen} onClick={() => setHostTableKey(tableKey)}>Таблица</button>

@@ -62,6 +62,7 @@ export type Command =
 
 export const PLAYBACK_LEASE_MS = 12000;
 export const MIN_BID_SECONDS = 2;
+export const MAX_BID_SECONDS = 10;
 export const MAX_BID_POINTS = 100000;
 export const DEFAULT_STARTING_POINTS = 300;
 
@@ -98,14 +99,15 @@ export function roundPoints(game: Game): number {
 }
 
 export function validateBid(points: number, seconds: number, nominal: number, previous?: Bid | null): void {
-  if (!Number.isSafeInteger(points) || points < nominal || points > MAX_BID_POINTS) {
-    throw new Error(`Ставка — от ${nominal} до ${MAX_BID_POINTS} очков`);
+  const minPoints = Math.max(nominal, previous?.points ?? nominal);
+  const maxSeconds = Math.min(MAX_BID_SECONDS, previous?.seconds ?? MAX_BID_SECONDS);
+  if (!Number.isSafeInteger(points) || points < minPoints || points > MAX_BID_POINTS) {
+    throw new Error(`Ставка — от ${minPoints} до ${MAX_BID_POINTS} очков`);
   }
-  if (!Number.isSafeInteger(seconds) || seconds < MIN_BID_SECONDS) {
-    throw new Error('Время прослушивания — целое число от 2 секунд');
+  if (!Number.isSafeInteger(seconds) || seconds < MIN_BID_SECONDS || seconds > maxSeconds) {
+    throw new Error(`Время прослушивания — целое число от ${MIN_BID_SECONDS} до ${maxSeconds} секунд`);
   }
-  if (previous && (points < previous.points || seconds > previous.seconds ||
-    (points === previous.points && seconds === previous.seconds))) {
+  if (previous && points === previous.points && seconds === previous.seconds) {
     throw new Error('Чтобы перебить: очки не меньше, время не больше; хотя бы одно значение лучше');
   }
 }

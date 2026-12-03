@@ -142,8 +142,10 @@ export async function testPlayerEntry(browser, origin) {
     await page.addInitScript(saved => {
       localStorage.setItem('melody-session', JSON.stringify(saved));
     }, { room, token: 'test-host-token', role: 'host' });
+    await page.route('**/api/auth/get-session', route => route.fulfill({ json: null }));
     await page.goto(invite);
     await page.getByRole('heading', { name: 'Пульт ведущего' }).waitFor();
+    await page.getByRole('button', { name: 'Меню ведущего' }).locator('svg').waitFor();
     assert.equal(await page.getByRole('button', { name: 'Меню игрока' }).isVisible(), false);
     assert.deepEqual(commands, []);
   });

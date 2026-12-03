@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { database } from '@/lib/db';
-import { applyCommand, createGame, publicGame, type Game, type Command } from '@/lib/game';
+import { applyCommand, createGame, publicGame, MIN_BID_SECONDS, MAX_BID_SECONDS, MAX_BID_POINTS, type Game, type Command } from '@/lib/game';
 import { getAuth } from '@/lib/auth';
 import { roomSnapshot } from '@/lib/game-realtime';
 import { publishRoomChange } from '@/lib/room-pubsub';
@@ -26,7 +26,7 @@ const requestSchema = z.discriminatedUnion('action', [
     z.object({ type: z.literal('choose'), id: z.string().uuid(), songId: z.string().uuid() }),
     z.object({ type: z.literal('playback'), id: z.string().uuid(), songId: z.string().uuid(), active: z.boolean() }),
     z.object({ type: z.literal('bid'), id: z.string().uuid(), songId: z.string().uuid(),
-      points: z.number().int().min(0).max(100000), seconds: z.number().int().min(2) }),
+      points: z.number().int().min(0).max(MAX_BID_POINTS), seconds: z.number().int().min(MIN_BID_SECONDS).max(MAX_BID_SECONDS) }),
     z.object({ type: z.literal('closeBidding'), id: z.string().uuid() }),
     z.object({ type: z.literal('beginAuctionRound'), id: z.string().uuid(), songId: z.string().uuid(), bidCommandId: z.string().uuid().nullable() }),
     z.object({ type: z.literal('cancelBidding'), id: z.string().uuid(), songId: z.string().uuid() }),
