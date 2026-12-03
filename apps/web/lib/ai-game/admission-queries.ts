@@ -13,3 +13,6 @@ export const releaseWorkflowStepSql = `UPDATE ai_work_leases SET token=NULL,expi
 export const finishWorkflowSql = 'UPDATE ai_work_leases SET closing=true WHERE user_id=$1 AND workflow_id=$2';
 export const deleteClosedWorkflowSql = 'DELETE FROM ai_work_leases WHERE user_id=$1 AND workflow_id=$2 AND token IS NULL AND closing';
 export const releaseStandaloneSql = 'DELETE FROM ai_work_leases WHERE user_id=$1 AND token=$2 AND workflow_id IS NULL';
+
+// Wizard drafts already persist the account reservation. Release only this request's token.
+export const releaseWizardStepSql = 'DELETE FROM ai_work_leases WHERE user_id=$1 AND token=$2 AND workflow_id=$3';

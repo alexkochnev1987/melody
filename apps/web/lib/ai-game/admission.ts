@@ -1,7 +1,9 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
 import { database } from '@/lib/db';
-import { reserveLeaseSql, reserveQuotaSql, releaseWorkflowStepSql, finishWorkflowSql, deleteClosedWorkflowSql, releaseStandaloneSql } from './admission-queries';
+import { wizardEnabled } from './wizard-feature';
+import { lockWizardOwner, readDraft } from './wizard-store';
+import { reserveLeaseSql, reserveQuotaSql, releaseWorkflowStepSql, finishWorkflowSql, deleteClosedWorkflowSql, releaseStandaloneSql, releaseWizardStepSql } from './admission-queries';
 
 export class AIAdmissionError extends Error {
   constructor(message: string, public readonly status: number) { super(message); }
@@ -9,10 +11,21 @@ export class AIAdmissionError extends Error {
 
 // A workflow holds the account across successive short requests. At most one
 // request can run within it; a stale token cannot release a replacement lease.
-export async function acquireAI(userId: string, workflowId?: string): Promise<() => Promise<void>> {
+export async function acquireAI(userId: string, workflowId?: string, options: { wizard?: boolean } = {}): Promise<() => Promise<void>> {
   const db = await database();
   const token = randomUUID();
   await db.transaction(async tx => {
+    if (wizardEnabled() || options.wizard) {
+      await lockWizardOwner(tx, userId);
+      const draft = await readDraft(tx, userId);
+      if (options.wizard ? (!draft || draft.id !== workflowId) : Boolean(draft)) {
+        throw new AIAdmissionError(options.wizard ? 'Черновик не найден.' : 'Сначала заверши или удали AI-черновик игры.', 409);
+      }
+      // A tiny admission-only lock; never hold it while calling an AI provider.
+      await tx.query('SELECT id FROM ai_generation_gate WHERE id=1 FOR UPDATE');
+      const active=await tx.query<{count:string}>('SELECT count(*)::text AS count FROM ai_work_leases WHERE token IS NOT NULL AND expires_at>now()');
+      if(Number(active.rows[0]?.count??0)>=5)throw new AIAdmissionError('Сейчас выполняется много AI-запросов. Попробуй немного позже.',429);
+    }
     const lease = await tx.query<{ token: string }>(reserveLeaseSql, [userId, token, workflowId ?? null]);
     if (!lease.rows.length) throw new AIAdmissionError('Уже выполняется AI-генерация. Дождитесь завершения.', 409);
     const quota = await tx.query<{ requests: number }>(reserveQuotaSql, [userId]);
@@ -20,7 +33,8 @@ export async function acquireAI(userId: string, workflowId?: string): Promise<()
   });
   return async () => {
     try {
-      if (!workflowId) await db.query(releaseStandaloneSql, [userId, token]);
+      if (options.wizard && workflowId) await db.query(releaseWizardStepSql, [userId, token, workflowId]);
+      else if (!workflowId) await db.query(releaseStandaloneSql, [userId, token]);
       else await db.transaction(async tx => {
         await tx.query(releaseWorkflowStepSql, [userId, token, workflowId]);
         await tx.query(deleteClosedWorkflowSql, [userId, workflowId]);

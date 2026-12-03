@@ -1,0 +1,209 @@
+'use client';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useCallback,useEffect,useRef,useState } from 'react';
+import { canSuggestCategories, wizardConfigSchema, changedCategoryIds, nextWizardStep, generationProblems, MAX_WIZARD_CALLS, type WizardDraft, type WizardState, type WizardAction } from '@/lib/ai-game/wizard-model';
+import type { Publication } from '@/lib/ai-game/wizard-publication';
+import { authClient } from '@/lib/auth-client';
+import WizardTrackEditor from './track-editor';
+import styles from './wizard.module.css';
+
+type Result={draft:WizardDraft|null;warning?:string;publication?:Publication};
+class RequestError extends Error{constructor(message:string,public status:number){super(message);}}
+async function request(action?:WizardAction):Promise<Result>{
+  const response=await fetch('/api/ai-game',action?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(action)}:{cache:'no-store'});
+  const result=await response.json().catch(()=>null);
+  if(!response.ok)throw new RequestError(result?.error??'Не удалось загрузить AI-конструктор.',response.status);
+  return result as Result;
+}
+const identity=(draft:WizardDraft)=>({id:draft.id,revision:draft.revision});
+export default function AIWizardPage(){
+  const router=useRouter();
+  const [draft,setDraft]=useState<WizardDraft|null>(null);
+  const [local,setLocal]=useState<WizardState|null>(null);
+  const [busy,setBusy]=useState(false);
+  const [loading,setLoading]=useState(true);
+  const [available,setAvailable]=useState(false);
+  const [loginNeeded,setLoginNeeded]=useState(false);
+  const [error,setError]=useState('');
+  const [note,setNote]=useState('');
+  const [progress,setProgress]=useState('');
+  const [answers,setAnswers]=useState<string[]>([]);
+  const [editing,setEditing]=useState<{categoryId:string;trackId?:string}|null>(null);
+  const [ack,setAck]=useState(false);
+  const [publication,setPublication]=useState<Publication|null>(null);
+  const pending=useRef(false);
+  const pause=useRef(false);
+  const receive=useCallback((result:Result)=>{
+    setDraft(result.draft);setLocal(result.draft?.state??null);setNote(result.warning??'');
+    setAnswers(result.draft?.state.dialogue?.answers??[]);setAck(false);
+    setPublication(result.publication??null);
+  },[]);
+  const load=useCallback(async()=>{
+    const result=await request();receive(result);setAvailable(true);setLoginNeeded(false);
+  },[receive]);
+  useEffect(()=>{
+    let cancelled=false;
+    request().then(result=>{if(!cancelled){receive(result);setAvailable(true);}})
+      .catch(error=>{if(!cancelled){setError(error.message);setLoginNeeded(error instanceof RequestError&&error.status===401);}})
+      .finally(()=>{if(!cancelled)setLoading(false);});
+    return()=>{cancelled=true;pause.current=true;};
+  },[receive]);
+  async function perform(task:()=>Promise<void>){
+    if(pending.current)return;
+    pending.current=true;setBusy(true);setError('');setNote('');setProgress('');
+    try{await task();}catch(error){
+      setError(error instanceof Error?error.message:'Не удалось выполнить действие.');
+      // A provider attempt may have advanced the revision before failing.
+      // Refresh only on conflicts/provider failures, not on local validation.
+      if(error instanceof TypeError||(error instanceof RequestError&&(error.status===404||error.status===409||error.status>=500))){
+        try{await load();}catch{/* Keep the existing editor visible. */}
+      }
+    }finally{pending.current=false;setBusy(false);setProgress('');}
+  }
+  const dirty=Boolean(draft&&local&&JSON.stringify(draft.state)!==JSON.stringify(local));
+  const valid=Boolean(local&&wizardConfigSchema.safeParse(local).success);
+  const total=local?.categories.reduce((n,c)=>n+c.targetCount,0)??0;
+  const problems=local?generationProblems(local):[];
+  const hintsReady=local?.tracks.filter(t=>t.introHint).length??0;
+  async function save():Promise<WizardDraft>{
+    if(!draft||!local)throw new Error('Сначала создай черновик.');
+    const parsed=wizardConfigSchema.safeParse(local);
+    if(!parsed.success)throw new Error(parsed.error.issues[0]?.message??'Проверь настройки.');
+    const affected=changedCategoryIds(draft.state,parsed.data);
+    const discard=draft.state.tracks.some(t=>affected.has(t.categoryId));
+    if(discard&&!window.confirm('Изменение удалит песни только затронутых категорий. Продолжить?'))throw new Error('Изменения не сохранены.');
+    if(draft.state.tracks.some(t=>t.introHint)&&(draft.state.humorStyle!==parsed.data.humorStyle||draft.state.humorBrief!==parsed.data.humorBrief)&&!window.confirm('Изменение юмора сбросит существующие подсказки. Продолжить?'))throw new Error('Изменения не сохранены.');
+    const result=await request({action:'save',...identity(draft),state:parsed.data,discardChanged:discard});
+    receive(result);if(!result.draft)throw new Error('Черновик не найден.');return result.draft;
+  }
+  async function withSaved(action:'dialogue'|'categories'|'confirm'){
+    if(!draft)return;
+    const current=dirty?await save():draft;
+    receive(await request({action,...identity(current)}));
+  }
+  async function generate(){
+    if(!draft||dirty)return;
+    pause.current=false;let current=draft;
+    while(!pause.current){
+      const step=nextWizardStep(current.state);
+      if(!step)break;
+      setProgress(step.kind==='songs'?'Подбор песен: '+current.state.categories.find(c=>c.id===step.categoryId)?.title:'Подсказки: '+step.trackIds.length+' песен');
+      const result=await request({action:'next',...identity(current)});
+      receive(result);
+      if(!result.draft||result.warning)break;
+      current=result.draft;
+    }
+    if(pause.current)setNote('Генерация остановлена после текущего шага. Можно продолжить.');
+  }
+  function edit(update:Partial<WizardState>){setLocal(current=>current?{...current,...update}:current);setAck(false);}
+  function editCategory(index:number,update:Partial<WizardState['categories'][number]>){
+    setLocal(current=>current?{...current,categories:current.categories.map((c,i)=>i===index?{...c,...update}:c)}:current);setAck(false);
+  }
+  async function publish(launch:boolean){
+    if(!draft||dirty||!ack)return;
+    const result=await request({action:'publish',...identity(draft),launch,acknowledged:true});
+    receive(result);
+    if(result.publication?.room&&result.publication.token){
+      localStorage.setItem('melody-session',JSON.stringify({room:result.publication.room,token:result.publication.token,role:'host'}));
+      router.push('/?room='+encodeURIComponent(result.publication.room));
+    }
+  }
+  return <main className="shell admin-shell">
+    <header><Link className="brand" href="/">♫ melody<span className="brand-dot">.</span></Link><Link className="admin-link" href="/admin">Все игры</Link></header>
+    <div className={styles.head}><span className="eyebrow">AI-КОНСТРУКТОР</span><h1>Создай музыкальную игру</h1><p className="muted">От общей идеи к готовому набору. Черновик хранится отдельно от ручного редактора.</p></div>
+    {loading&&<p role="status">Загружаем черновик…</p>}
+    {error&&<div className={styles.status} role="alert"><p className="field-error">{error}</p>{draft&&<button className="secondary" disabled={busy} onClick={()=>perform(load)}>Обновить черновик</button>}</div>}
+    {note&&<p className={styles.status} role="status">{note}</p>}
+    {loginNeeded&&<button onClick={()=>perform(async()=>{await authClient.signIn.social({provider:'google',callbackURL:'/admin/ai-game'});})}>Войти через Google</button>}
+    {!loading&&!available&&!loginNeeded&&<Link href="/admin">Вернуться к ручному редактору</Link>}
+    {publication&&<section className="panel"><h2>Игра сохранена</h2><p>Набор доступен в твоей коллекции.</p><Link className="search-link" href="/admin">Открыть мои игры</Link>{publication.room&&publication.token&&<button className="secondary" onClick={()=>{localStorage.setItem('melody-session',JSON.stringify({room:publication.room,token:publication.token,role:'host'}));router.push('/?room='+encodeURIComponent(publication.room!));}}>Открыть созданную комнату</button>}</section>}
+    {available&&!draft&&<section className="panel"><h2>Новая игра с AI</h2><p className="muted">На аккаунт можно создать один активный AI-черновик.</p><button disabled={busy} onClick={()=>perform(async()=>receive(await request({action:'create'})))}>Создать AI-черновик</button></section>}
+    {draft&&local&&<>
+      <section className="panel" aria-busy={busy}>
+        <fieldset className={styles.fields} disabled={busy}>
+          <h2>1. Идея игры</h2>
+          <label>Название<input value={local.title} maxLength={100} onChange={e=>edit({title:e.target.value})}/></label>
+          <label>Музыкальный запрос<textarea value={local.musicBrief} maxLength={500} placeholder="Для кого игра, какие эпохи, языки и жанры?" onChange={e=>edit({musicBrief:e.target.value})}/></label>
+          <button className="secondary" disabled={!valid||!canSuggestCategories(local)||local.tracks.length>0} onClick={()=>perform(()=>withSaved('dialogue'))}>Уточнить запрос с AI</button>
+          {local.dialogue&&local.dialogue.questions.length>0&&!local.tracks.length&&<div className={styles.dialogue}>
+            <strong>AI уточняет детали</strong>
+            {local.dialogue.questions.map((q,i)=><label key={i}>{q}<textarea maxLength={300} value={answers[i]??''} onChange={e=>setAnswers(old=>old.map((a,j)=>j===i?e.target.value:a))}/></label>)}
+            <button disabled={dirty||!answers.some(a=>a.trim())} onClick={()=>perform(async()=>receive(await request({action:'refine',...identity(draft),answers})))}>Сформировать итоговый запрос</button>
+            <p className="hint">Можно пропустить вопросы и перейти к категориям.</p>
+          </div>}
+          <div className={styles.numbers}>
+            <label>Количество категорий<input type="number" min={1} max={10} value={local.categoryCount||''} onChange={e=>edit({categoryCount:Number(e.target.value)})}/></label>
+            <label>Стартовые баллы<input type="number" min={1} max={100000} value={local.startingPoints||''} onChange={e=>edit({startingPoints:Number(e.target.value)})}/></label>
+          </div>
+          <button disabled={!valid||!canSuggestCategories(local)||local.tracks.length>0} onClick={()=>perform(()=>withSaved('categories'))}>{local.categories.length?'Предложить категории заново':'Предложить категории'}</button>
+          <h2>2. Структура игры</h2>
+          <p className="hint">Категорий: {local.categories.length} · песен: {total} из 100</p>
+          <div className={styles.grid}>{local.categories.map((category,index)=><article className={styles.category} key={category.id??index}>
+            <label>Название категории<input value={category.title} maxLength={60} onChange={e=>editCategory(index,{title:e.target.value})}/></label>
+            <label>Музыкальное описание<textarea value={category.musicBrief} maxLength={500} onChange={e=>editCategory(index,{musicBrief:e.target.value})}/></label>
+            <div className={styles.numbers}>
+              <label>Песен<input type="number" min={1} max={30} value={category.targetCount||''} onChange={e=>editCategory(index,{targetCount:Number(e.target.value)})}/></label>
+              <label>Баллы новых песен<input type="number" min={0} max={100000} value={category.points} onChange={e=>editCategory(index,{points:Number(e.target.value)})}/></label>
+            </div>
+            <button className="secondary" onClick={()=>edit({categories:local.categories.filter((_,i)=>i!==index)})}>Удалить категорию</button>
+          </article>)}</div>
+          <button className="secondary" disabled={local.categories.length>=10||total>=100} onClick={()=>edit({categories:[...local.categories,{id:crypto.randomUUID(),title:'',musicBrief:'',targetCount:Math.min(5,100-total),points:10}]})}>+ Добавить категорию</button>
+          <details className={styles.category}><summary>Настройки подсказок</summary>
+            <label>Стиль<select value={local.humorStyle} onChange={e=>edit({humorStyle:e.target.value as WizardState['humorStyle']})}><option value="conversational">Разговорный</option><option value="ironic">С иронией</option><option value="absurd">Абсурдный</option><option value="warm">Добрый</option></select></label>
+            <label>Пожелания<textarea maxLength={300} value={local.humorBrief} onChange={e=>edit({humorBrief:e.target.value})}/></label>
+          </details>
+          <button className="secondary" disabled={!dirty||!valid} onClick={()=>perform(async()=>{await save();setNote('Черновик сохранён.');})}>Сохранить черновик</button>
+          <button disabled={!valid||!local.title.trim()||!canSuggestCategories(local)||!local.categories.length||(!dirty&&local.confirmed)} onClick={()=>perform(()=>withSaved('confirm'))}>{!dirty&&local.confirmed?'Структура подтверждена':'Подтвердить структуру'}</button>
+          {!valid&&<p className="field-error">Проверь названия, количество и баллы.</p>}
+        </fieldset>
+        <p className="hint">{dirty?'Есть несохранённые изменения.':'Черновик сохранён в базе данных.'}</p>
+      </section>
+      <section className="panel" aria-busy={busy}>
+        <h2>3. Наполнение игры</h2>
+        <div className={styles.metrics}><span><strong>{local.tracks.length}/{total}</strong> песен</span><span><strong>{hintsReady}/{total}</strong> подсказок</span><span><strong>{local.calls}/{MAX_WIZARD_CALLS}</strong> AI-шагов</span></div>
+        <progress className={styles.progress} max={Math.max(total*2,1)} value={Math.min(total*2,local.tracks.length+hintsReady)}/>
+        {progress&&<p role="status" aria-live="polite">{progress}</p>}
+        <div className={styles.fields}>
+          <button disabled={busy||dirty||!nextWizardStep(local)} onClick={()=>perform(generate)}>{local.tracks.length?'Продолжить генерацию':'Начать генерацию'}</button>
+          {busy&&progress&&<button className="secondary" onClick={()=>{pause.current=true;setNote('Останавливаемся после текущего шага…');}}>Остановить после шага</button>}
+          <p className="hint">Каждый готовый пакет сохраняется. Можно закрыть страницу и продолжить позже. Общий лимит аккаунта — 10 AI-запросов в час.</p>
+        </div>
+        {local.categories.filter(c=>c.id).map(c=>{
+          const tracks=local.tracks.filter(t=>t.categoryId===c.id);
+          return <details className={styles.trackGroup} key={c.id}>
+            <summary>{c.title} · {tracks.length}/{c.targetCount} песен</summary>
+            <fieldset className={styles.fields} disabled={busy||dirty}>
+              {tracks.map(t=><article className={styles.category} key={t.id}>
+                {editing?.trackId===t.id?<WizardTrackEditor track={t} points={c.points} busy={busy} onCancel={()=>setEditing(null)} onSave={track=>perform(async()=>{receive(await request({action:'editTrack',...identity(draft),trackId:t.id,track}));setEditing(null);})}/>:<>
+                  <strong>{t.title} — {t.artist}</strong>
+                  <span className={t.youtubeId?'hint':'field-error'}>{t.verification==='verified'?'YouTube проверен по метаданным':t.youtubeId?'Видео добавлено вручную — проверь':'Видео не найдено'} · {t.points} баллов · начало {t.startSeconds} сек.</span>
+                  {t.introHint&&<p>{t.introHint}</p>}
+                  {t.youtubeId&&<a className="search-link" href={'https://www.youtube.com/watch?v='+t.youtubeId+'&t='+t.startSeconds+'s'} target="_blank" rel="noreferrer">▶ Проверить видео</a>}
+                  <div className={styles.numbers}><button className="secondary" onClick={()=>setEditing({categoryId:c.id!,trackId:t.id})}>Изменить</button><button className="secondary" onClick={()=>{if(window.confirm('Удалить эту песню?'))void perform(async()=>receive(await request({action:'removeTrack',...identity(draft),trackId:t.id})));}}>Удалить</button></div>
+                  <button className="secondary" disabled={local.calls>=MAX_WIZARD_CALLS-1} onClick={()=>perform(async()=>receive(await request({action:'refreshHint',...identity(draft),trackId:t.id})))}>Перегенерировать подсказку</button>
+                  <button className="secondary" disabled={local.calls>=MAX_WIZARD_CALLS-1} onClick={()=>{if(window.confirm('Подобрать другую песню? Текущая останется, если замена не найдена.'))void perform(async()=>receive(await request({action:'replaceTrack',...identity(draft),trackId:t.id})));}}>Заменить песню с AI</button>
+                </>}
+              </article>)}
+              {editing && editing.categoryId===c.id&&!editing.trackId?<WizardTrackEditor points={c.points} busy={busy} onCancel={()=>setEditing(null)} onSave={track=>perform(async()=>{receive(await request({action:'addTrack',...identity(draft),categoryId:c.id!,track}));setEditing(null);})}/>:<button className="secondary" disabled={tracks.length>=c.targetCount} onClick={()=>setEditing({categoryId:c.id!})}>+ Добавить песню</button>}
+              {tracks.length<c.targetCount&&(local.searchAttempts[c.id!]??0)>=3&&<button className="secondary" onClick={()=>perform(async()=>receive(await request({action:'retry',...identity(draft),categoryId:c.id!})))}>Повторить поиск в категории</button>}
+            </fieldset>
+          </details>;
+        })}
+      </section>
+      <section className="panel"><h2>4. Проверка и публикация</h2>
+        {problems.length>0&&<div className={styles.status}>{problems.map(p=><p className="field-error" key={p}>{p}</p>)}</div>}
+        <fieldset className={styles.fields} disabled={busy||dirty}>
+          <button className="secondary" disabled={problems.length>0||local.calls>=MAX_WIZARD_CALLS} onClick={()=>perform(async()=>receive(await request({action:'review',...identity(draft)})))}>{local.review?'Повторить AI-проверку':'Проверить качество игры с AI'}</button>
+          {local.review&&<div className={styles.status}><strong>AI-ревью</strong><p>{local.review.summary}</p>{local.review.issues.map((issue,i)=><p key={i}>{issue.severity==='warning'?'Замечание: ':'Совет: '}{issue.trackId?local.tracks.find(t=>t.id===issue.trackId)?.title+' — ':''}{issue.message}</p>)}</div>}
+          {!local.review&&local.calls>=MAX_WIZARD_CALLS&&<p className="field-error">AI-бюджет исчерпан. Доступна публикация после самостоятельной проверки.</p>}
+          <label className={styles.check}><input type="checkbox" checked={ack} onChange={e=>setAck(e.target.checked)}/>Я проверил песни, видео, начало воспроизведения и подсказки{local.review?' и ознакомился с AI-ревью':''}.</label>
+          <button disabled={problems.length>0||!ack||(!local.review&&local.calls<MAX_WIZARD_CALLS)} onClick={()=>perform(()=>publish(false))}>Сохранить готовую игру</button>
+          <button className="secondary" disabled={problems.length>0||!ack||(!local.review&&local.calls<MAX_WIZARD_CALLS)} onClick={()=>perform(()=>publish(true))}>Сохранить и создать комнату</button>
+        </fieldset>
+      </section>
+      <button className="secondary" disabled={busy} onClick={()=>{if(window.confirm('Удалить AI-черновик и все его результаты?'))void perform(async()=>receive(await request({action:'delete',...identity(draft)})));}}>Удалить черновик</button>
+    </>}
+    {busy&&!progress&&<p role="status">Выполняется запрос…</p>}
+  </main>;
+}

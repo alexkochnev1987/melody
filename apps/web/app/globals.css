@@ -630,3 +630,5 @@ button, a, input, select, textarea { touch-action: manipulation; }
 
 .manual-generation-fields { display:grid; gap:12px; border:0; margin:0; padding:0; min-width:0; }
 .manual-generation .hint-tone-panel { margin:12px 0 0; min-width:0; }
+
+.ai-wizard-entry { display:flex; align-items:center; justify-content:center; min-height:48px; padding:12px; border:1px solid #7670a2; border-radius:12px; color:#d0c3ff; text-decoration:none; text-align:center; font-weight:700; }
