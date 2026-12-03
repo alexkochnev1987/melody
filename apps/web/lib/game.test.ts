@@ -293,3 +293,78 @@ test('late playback and STOP events cannot spoil revealed answer or award twice'
   assert.throws(()=>exec(g,{type:'buzz',id:'late-stop',songId:'a',playerId:'two'}));
   assert.deepEqual(g.scoreEvents.map(e=>e.delta),[50]);
 });
+
+test('zero-bid round opens all buzzers only during playback, with nominal scoring', () => {
+  const cmd = { type: 'beginAuctionRound', id: 'open', songId: 'a', bidCommandId: null } as const;
+  let g = exec(auction(), cmd);
+  assert.equal(g.status, 'openAnswer');
+  assert.equal(g.currentBid, null);
+  assert.equal(g.startedAt !== undefined, true);
+  assert.equal(publicGame(g).song.title, undefined);
+  assert.equal(g.scoreEvents.length, 0);
+  assert.equal(exec(g, cmd), g);
+  assert.throws(() => exec(g, { type: 'bid', id: 'late', songId: 'a', playerId: 'one', points: 50, seconds: 8 }), /недоступны/);
+  const buzz = { type: 'buzz', id: 'first-buzz', songId: 'a', playerId: 'one' } as const;
+  assert.throws(() => exec(g, buzz), /пока играет музыка/);
+  g = exec(g, { type: 'playback', id: 'play', songId: 'a', active: true });
+  assert.equal(publicGame(g).playbackActive, true);
+  g = exec(g, buzz);
+  assert.throws(() => exec(g, { ...buzz, id: 'late-buzz', playerId: 'two' }), /пока играет музыка/);
+  g = exec(g, { type: 'judge', id: 'wrong', correct: false });
+  assert.equal(g.status, 'openAnswer');
+  assert.equal(g.players[0].score, 250);
+  g = exec(g, { type: 'playback', id: 'replay', songId: 'a', active: true });
+  assert.throws(() => exec(g, { ...buzz, id: 'blocked' }), /недоступен/);
+  g = exec(g, { ...buzz, id: 'other-buzz', playerId: 'two' });
+  assert.equal(publicGame(g).song.title, undefined);
+  g = exec(g, { type: 'judge', id: 'right', correct: true });
+  assert.equal(g.status, 'revealed');
+  assert.deepEqual(g.players.map(p => p.score), [250, 350]);
+  assert.equal(g.chooserId, 'two');
+});
+
+test('host cannot accidentally bypass a new bid, a replacement song, or start with no players', () => {
+  const start = { type: 'beginAuctionRound', id: 'open', songId: 'a', bidCommandId: null } as const;
+  const before = auction();
+  const after = exec(before, { type: 'bid', id: 'accepted', songId: 'a', playerId: 'one', points: 80, seconds: 9 });
+  assert.throws(() => exec(after, start), /ставка изменилась/);
+  const newer = exec(after, { type: 'bid', id: 'newer', songId: 'a', playerId: 'two', points: 90, seconds: 9 });
+  assert.throws(() => exec(newer, { ...start, bidCommandId: 'accepted' }), /ставка изменилась/);
+  const playing = exec(after, { ...start, bidCommandId: 'accepted' });
+  assert.equal(playing.status, 'playing');
+  assert.equal(playing.currentBid?.points, 80);
+  assert.equal(playing.currentBid?.seconds, 9);
+  assert.throws(() => exec(exec(before, { type: 'choose', id: 'swap', songId: 'b' }), start), /Песня/);
+  assert.throws(() => exec({ ...before, players: [] }, start), /хотя бы один игрок/);
+});
+
+test('empty auction cancellation preserves song and balances; selected recovery consumes only that song', () => {
+  const before = auction();
+  const cancel = { type: 'cancelBidding', id: 'cancel', songId: 'a' } as const;
+  const cancelled = exec(before, cancel);
+  assert.equal(cancelled.status, 'lobby');
+  assert.equal(cancelled.playedSongIds?.length, 0);
+  assert.equal(publicGame(cancelled).song.title, undefined);
+  assert.deepEqual(cancelled.players, before.players);
+  assert.equal(exec(cancelled, cancel), cancelled);
+  const bid = exec(before, { type: 'bid', id: 'accepted', songId: 'a', playerId: 'one', points: 80, seconds: 9 });
+  assert.throws(() => exec(bid, cancel), /без ставок/);
+  const selected = exec(bid, { type: 'closeBidding', id: 'close' });
+  const skip = { type: 'skip', id: 'skip', songId: 'a', expectedStatus: 'selected' } as const;
+  assert.throws(() => exec(selected, { ...skip, songId: 'b' }), /Нельзя пропустить/);
+  assert.throws(() => exec(exec(selected, { type: 'start', id: 'old-start' }), skip), /Нельзя пропустить/);
+  const skipped = exec(selected, skip);
+  assert.deepEqual(skipped.players, before.players);
+  assert.equal(skipped.scoreEvents.length, 0);
+  assert.deepEqual(skipped.playedSongIds, ['a']);
+  assert.equal(skipped.status, 'revealed');
+});
+
+test('retrying clip completion is idempotent and preserves the wager until judgment', () => {
+  const cmd = { type: 'expire', id: 'pending-clip', songId: 'a' } as const;
+  assert.throws(() => exec(prepared(), { ...cmd, songId: 'b' }), /нельзя завершить/);
+  const waiting = exec(prepared(), cmd);
+  assert.equal(exec(waiting, cmd), waiting);
+  assert.deepEqual(waiting.players.map(p => p.score), [300, 300]);
+  assert.throws(() => exec(waiting, { type: 'adjust', id: 'correction', playerId: 'one', delta: -280, reason: 'Коррекция' }), /принятой ставки/);
+});

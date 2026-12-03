@@ -84,3 +84,13 @@ test('correct answer is displayed to all players before the host opens selection
   assert.notEqual(result.title,'Теперь твой выбор!');
   assert.equal(view({...state,choiceOpen:true}).title,'Теперь твой выбор!');
 });
+
+test('zero-bid round shows «Ответить» to every eligible player only when music plays', () => {
+  const snapshot = { ...base, status: 'openAnswer', auctionEnabled: true, currentBid: null };
+  for (const id of ['one', 'two']) {
+    assert.equal(getPlayerView(snapshot, id, true, false).buttonLabel, 'ОТВЕТИТЬ');
+    assert.equal(getPlayerView(snapshot, id, true, false).canBuzz, true);
+    assert.equal(getPlayerView({ ...snapshot, playbackActive: false }, id, true, false).canBuzz, false);
+  }
+  assert.equal(getPlayerView({ ...snapshot, blockedPlayerIds: ['one'] }, 'one', true, false).canBuzz, false);
+});

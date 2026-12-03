@@ -32,6 +32,7 @@ export default function PlayerScreen({ state, playerId, room, connected, busy, o
     : null;
   const canShowStop = !state.auctionEnabled ||
     ['openAnswer', 'secondBuzzed'].includes(state.status);
+  const openWithoutBid = state.auctionEnabled && state.status === 'openAnswer' && !state.currentBid;
   const bidding = state.auctionEnabled === true && state.status === 'bidding';
   const preparing = state.auctionEnabled === true && state.status === 'selected';
   const compact = (bidding || preparing) && !showTable;
@@ -130,12 +131,12 @@ export default function PlayerScreen({ state, playerId, room, connected, busy, o
         </>}
       </div>}
 
-      {!showTable && !choosing && !bidding && !preparing && canShowStop && state.status !== 'revealed' && state.status !== 'finished' && <div className="player-screen__action">
+      {(!showTable || openWithoutBid) && !choosing && !bidding && !preparing && canShowStop && state.status !== 'revealed' && state.status !== 'finished' && <div className="player-screen__action">
         <button
           type="button"
           className={`player-screen__stop${view.canBuzz ? ' player-screen__stop--active' : ''}`}
           disabled={!view.canBuzz}
-          aria-label={view.canBuzz ? 'Я знаю ответ. Нажать STOP' : view.buttonLabel}
+          aria-label={view.canBuzz && view.buttonLabel === 'STOP' ? 'Я знаю ответ. Нажать STOP' : view.buttonLabel}
           onClick={onStop}
         >
           <strong>{view.buttonLabel}</strong>
