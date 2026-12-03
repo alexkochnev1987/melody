@@ -11,6 +11,7 @@ const POLL = { host: 300, display: 300, player: 500 };
 export function useRoomTransport(session: Session | null) {
   const [state, setState] = useState<RoomState | null>(null);
   const [connected, setConnected] = useState(true);
+  const [roomMissing, setRoomMissing] = useState(false);
   const latestRoom = useRef<RoomState | null>(null);
   const controller = useRef<Controller | null>(null);
   const room = session?.room, token = session?.token, role = session?.role;
@@ -21,6 +22,7 @@ export function useRoomTransport(session: Session | null) {
     latestRoom.current = null;
     setState(null);
     setConnected(true);
+    setRoomMissing(false);
   }, []);
 
   useEffect(() => {
@@ -65,6 +67,14 @@ export function useRoomTransport(session: Session | null) {
           cache: 'no-store', signal: request.signal,
           headers: token ? { Authorization: 'Bearer ' + token } : {},
         });
+        if (res.status === 404 && active) {
+          close();
+          latestRoom.current = null;
+          setState(null);
+          setConnected(false);
+          setRoomMissing(true);
+          return;
+        }
         if (!res.ok) throw new Error('Не удалось получить состояние');
         const next = await res.json() as RoomState;
         if (!active) return;
@@ -208,6 +218,7 @@ export function useRoomTransport(session: Session | null) {
       if (!active) return;
       latestRoom.current = null;
       setState(null);
+      setRoomMissing(false);
       setConnected(false);
       void poll();
     });
@@ -217,5 +228,5 @@ export function useRoomTransport(session: Session | null) {
     };
   }, [room, role, token]);
 
-  return { state, connected, latestRoom, refresh, reset };
+  return { state, connected, latestRoom, refresh, reset, roomMissing };
 }

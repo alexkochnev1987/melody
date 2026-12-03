@@ -1,6 +1,9 @@
 import { getAuth } from '@/lib/auth';
 import { database } from '@/lib/db';
 import type { Game } from '@/lib/game';
+import { z } from 'zod';
+import { manageRoom } from '@/lib/room-management';
+import { publishRoomDeletion } from '@/lib/room-pubsub';
 
 import { connection } from 'next/server';
 
@@ -35,4 +38,28 @@ export async function GET(req: Request) {
     bids: state.bidHistory ?? [],
   }));
   return Response.json({ games, nextOffset: rows.length > 50 ? offset + 50 : null }, { headers: { 'Cache-Control': 'no-store' } });
+}
+
+const actionSchema = z.object({
+  action: z.enum(['resume', 'delete']),
+  room: z.string().regex(/^[A-Z0-9]{6}$/),
+});
+const privateJson = (value: unknown, status: number) => Response.json(value, {
+  status, headers: { 'Cache-Control': 'private, no-store' },
+});
+
+export async function POST(req: Request) {
+  const session = await (await getAuth()).api.getSession({ headers: req.headers });
+  if (!session) return privateJson({ error: 'Сначала войдите в аккаунт' }, 401);
+  if (!req.headers.get('content-type')?.toLowerCase().startsWith('application/json')) {
+    return privateJson({ error: 'Неверный формат запроса' }, 415);
+  }
+  const parsed = actionSchema.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) return privateJson({ error: 'Проверьте данные комнаты' }, 400);
+  try {
+    const result = await manageRoom(await database(), session.user.id, parsed.data.room, parsed.data.action, publishRoomDeletion);
+    return privateJson(result.value, result.status);
+  } catch {
+    return privateJson({ error: 'Не удалось выполнить действие с комнатой' }, 500);
+  }
 }
