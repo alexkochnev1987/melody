@@ -40,7 +40,7 @@ export async function POST(req: Request) {
         };
         try {
           await runHintBatches(songs, streamSignal, review, results => {
-            succeeded += results.filter(result => result.hints.length === 3).length;
+            succeeded += results.filter(result => result.hints.length === 1).length;
             emit({ type: 'batch', songs: results });
           }, error => console.error('Hint batch failed:', error instanceof Error ? error.name : 'UnknownError'));
           if (!succeeded) {

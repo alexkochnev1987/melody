@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { consumeHintStream, type HintResult } from './hint-stream.ts';
 
-const result: HintResult = { index: 4, hints: ['Первая шутка', 'Вторая шутка', 'Третья шутка'], needsReview: true };
+const result: HintResult = { index: 4, hints: ['Одна подсказка'], needsReview: true };
 function stream(text: string) {
   const bytes = new TextEncoder().encode(text);
   return new ReadableStream<Uint8Array>({

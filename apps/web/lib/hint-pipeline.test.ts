@@ -3,29 +3,28 @@ import assert from 'node:assert/strict';
 import { generateHintBatch, runHintBatches } from './hint-pipeline.ts';
 
 const song = { title: 'Hung Up', artist: 'Madonna', category: 'Поп' };
-const valid = { first: 'Часы опять подвели.', second: 'На танцполе забыли про время.', third: 'Все гости опоздали к началу.' };
+const valid = 'Часы опять подвели.';
 
-test('only incomplete songs are retried, with accepted variants preserved', async () => {
+test('only missing or invalid hints are retried', async () => {
   let calls = 0;
   const results = await generateHintBatch([song, song], 5, new AbortController().signal, async pending => {
     calls++;
     if (calls === 1) return [
-      { index: 5, hints: valid },
-      { index: 6, hints: { ...valid, second: 'Madonna' } },
+      { index: 5, hint: valid },
+      { index: 6, hint: 'Madonna' },
     ];
     assert.deepEqual(pending.map(p => p.index), [6]);
-    assert.deepEqual(pending[0].accepted, [valid.first, null, valid.third]);
-    return [{ index: 6, hints: { ...valid, first: 'Не заменяем этот вариант.' } }];
+    return [{ index: 6, hint: valid }];
   });
   assert.equal(calls, 2);
-  assert.deepEqual(results.map(r => r.hints), [Object.values(valid), Object.values(valid)]);
+  assert.deepEqual(results.map(r => r.hints), [[valid], [valid]]);
 });
 
 test('rejects duplicate indices and limits retries to three', async () => {
   let calls = 0;
   const results = await generateHintBatch([song], 0, new AbortController().signal, async () => {
     calls++;
-    return [{ index: 0, hints: valid }, { index: 0, hints: valid }];
+    return [{ index: 0, hint: valid }, { index: 0, hint: valid }];
   });
   assert.equal(calls, 3);
   assert.deepEqual(results[0].hints, []);
@@ -42,7 +41,7 @@ test('runs at most two batches concurrently and publishes each index once', asyn
     peak = Math.max(peak, active);
     await Promise.resolve();
     active--;
-    return pending.map(p => ({ index: p.index, hints: valid }));
+    return pending.map(p => ({ index: p.index, hint: valid }));
   }, batch => indices.push(...batch.map(r => r.index)), error => { throw error; });
   assert.equal(peak, 2);
   assert.deepEqual(indices.sort((a, b) => a - b), Array.from({ length: 13 }, (_, i) => i));

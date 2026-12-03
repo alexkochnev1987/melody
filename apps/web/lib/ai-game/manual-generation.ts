@@ -87,7 +87,7 @@ export async function runManualGeneration(
           const updates: { index: number; track: EditorTrack; hints: string[] }[] = [];
           for (const result of results) {
             const item = batch[result.index];
-            if (!item || result.hints.length !== 3 || completed.has(item.index)) continue;
+            if (!item || result.hints.length !== 1 || completed.has(item.index)) continue;
             completed.add(item.index);
             updates.push({ ...item, hints: result.hints });
           }

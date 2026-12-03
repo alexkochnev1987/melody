@@ -7,11 +7,7 @@ import { generateHintBatch } from './hint-pipeline.ts';
 const tracks = [{ title: 'The Example', artist: 'Band', category: 'Рок' }, { title: 'Elsewhere', artist: 'Another Band', category: 'Поп' }];
 const url = 'https://music.example/interview';
 const excerpt = 'They recorded the drums in a stairwell to capture the echo.';
-const hints = {
-  first: 'Барабаны записали на лестнице ради эха.',
-  second: 'За нужным отзвуком барабанщика отправили в лестничный пролёт.',
-  third: 'Эхо для барабанов нашли на лестнице.',
-};
+const hint = 'Барабаны записали на лестнице ради эха.';
 const signal = new AbortController().signal;
 
 test('model uncertainty and malformed scores use deliberate defaults', () => {
@@ -39,12 +35,12 @@ test('accepts exact source evidence but rejects other paths, placeholder sources
   assert.equal(evidenceFromSearch(songs,[{...candidate,sourceUrl:'https://music.example/'}],['https://music.example/']).size,0);
 });
 
-test('a provider error is not retried per alternative and never falls back to invented facts', async () => {
+test('a provider error does not retry the same ungrounded search and never falls back to invented facts', async () => {
   let searches = 0;
   let writes = 0;
   const reviewer = createGroundedReviewer({
     search: async () => { searches++; throw new Error('Unavailable'); },
-    write: async () => { writes++; return [{index:0,hints}]; },
+    write: async () => { writes++; return [{index:0,hint}]; },
   });
   const result = await generateHintBatch(tracks,0,signal,reviewer);
   assert.equal(searches,1);
@@ -62,10 +58,10 @@ test('editor gets only actual evidence and cannot introduce another song’s hin
     },
     write: async songs => {
       assert.deepEqual(songs.map(song=>[song.index,song.evidence.excerpt]),[[0,excerpt]]);
-      return [{index:0,hints},{index:1,hints}];
+      return [{index:0,hint},{index:1,hint}];
     },
   });
   const result = await generateHintBatch(tracks,0,signal,reviewer);
   assert.equal(searches,1);
-  assert.deepEqual(result.map(song=>song.hints),[Object.values(hints),[]]);
+  assert.deepEqual(result.map(song=>song.hints),[[hint],[]]);
 });

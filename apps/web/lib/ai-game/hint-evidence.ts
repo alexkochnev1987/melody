@@ -35,8 +35,8 @@ export function onlyGroundedSongs<T extends { index: number }>(items: T[], evide
   return items.filter(item => evidence.has(item.index));
 }
 
-type Pending = Song & { category: string; accepted: (string | null)[] };
-type Draft = { index: number; hints: { first: string; second: string; third: string } };
+type Pending = Song & { category: string };
+type Draft = { index: number; hint: string };
 type Services = {
   search: (songs: Song[], signal: AbortSignal) => Promise<{ candidates: EvidenceCandidate[]; sourceUrls: string[] }>;
   write: (songs: (Pending & { evidence: Evidence })[], signal: AbortSignal) => Promise<Draft[]>;

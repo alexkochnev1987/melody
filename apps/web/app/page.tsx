@@ -370,7 +370,7 @@ export default function Home() {
     try {
       let succeeded = 0;
       await requestHints({ songs: candidates }, batch => {
-        const hints = new Map(batch.filter(result => result.hints.length === 3).map(result => [result.index, result.hints]));
+        const hints = new Map(batch.filter(result => result.hints.length === 1).map(result => [result.index, result.hints]));
         succeeded += hints.size;
         setHintProgress({ ready: succeeded, total: candidates.length });
         setSongs(current => current.map((song, i) => {
@@ -519,14 +519,13 @@ export default function Home() {
       {song.title && <a className="search-link" target="_blank" rel="noreferrer" href={`https://www.youtube.com/results?search_query=${encodeURIComponent(song.artist + ' ' + song.title)}`}>Найти видео на YouTube</a>}
       <label>Категория<input maxLength={60} value={song.category} onChange={e => setSongs(songs.map((s,i) => i === index ? { ...s, category: e.target.value } : s))} placeholder="Например, Поп, Рок, 2000-е" /></label>
       <div className="hint-editor"><h3>Предыгровая подсказка</h3>
-        <div className="hint-variants">{song.hints.map((variant,n) => <button key={n} type="button"
-          className={song.introHint === variant ? 'hint-variant hint-variant--selected' : 'hint-variant'}
-          aria-pressed={song.introHint === variant}
-          onClick={() => setSongs(current => current.map((s,i) => i === index ? { ...s, introHint: variant } : s))}>
-          <span>Вариант {n+1}</span>{variant}
-        </button>)}</div>
+        {song.hints.length === 1 && song.introHint?.trim() && song.introHint !== song.hints[0] && <div className="hint-editor-suggestion">
+          <p>Подсказка AI: {song.hints[0]}</p>
+          <button type="button" className="secondary" disabled={busy}
+            onClick={() => setSongs(current => current.map((s,i) => i === index ? { ...s, introHint: s.hints[0] } : s))}>Использовать подсказку AI</button>
+        </div>}
         <textarea maxLength={220} aria-label={`Предыгровая подсказка к песне ${index+1}`}
-          value={song.introHint ?? ''} placeholder="Выбери вариант или напиши свою шутку"
+          value={song.introHint ?? ''} placeholder="Напиши подсказку или сгенерируй её"
           onChange={e => setSongs(current => current.map((s,i) => i === index ? { ...s, introHint: e.target.value } : s))} />
       </div>
       <label>Баллы<input type="number" min="0" max="100000" value={song.points} onChange={e => setSongs(songs.map((s, i) => i === index ? { ...s, points: Number(e.target.value) } : s))} /></label></div>)}<button className="secondary" onClick={() => setSongs([...songs, emptySong()])}>+ Добавить песню</button><button className="secondary" disabled={busy || songs.length > 30} onClick={generateHints}>{hintProgress ? `Подсказки: ${hintProgress.ready} из ${hintProgress.total}` : '✦ Сгенерировать смешные подсказки'}</button>{hintProgress && <p role="status">Готово: {hintProgress.ready} из {hintProgress.total} песен</p>}<label>Начальные очки каждому игроку

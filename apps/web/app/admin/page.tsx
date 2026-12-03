@@ -227,7 +227,7 @@ export default function Admin() {
         for (const result of results) {
           const index = batch[result.index];
           if (index === undefined) continue;
-          if (result.hints.length === 3) { updates.set(index, result.hints); succeeded++; }
+          if (result.hints.length === 1) { updates.set(index, result.hints); succeeded++; }
         }
         failed = selected.length - succeeded;
         // Apply each batch immediately. Successful results survive a later batch failure.
@@ -246,9 +246,9 @@ export default function Admin() {
       }
       if (!succeeded) throw new Error('Не удалось подготовить подсказки по источникам. Можно попробовать ещё раз или написать подсказку вручную.');
       const savedMessage = indices?.length === 1
-        ? 'Три варианта готовы. Выбери понравившийся и сохрани подсказку этой песни.'
-        : `Варианты готовы для ${succeeded} песен. Выбери шутки и сохрани все подсказки.`;
-      return failed ? `${savedMessage} Для ${failed} песен AI не создал подходящих вариантов.` : savedMessage;
+        ? 'Подсказка AI готова. Проверь текст и сохрани нужную подсказку.'
+        : `Подсказки готовы для ${succeeded} песен. Проверь и сохрани их.`;
+      return failed ? `${savedMessage} Для ${failed} песен не нашлось подходящей подсказки.` : savedMessage;
     });
   }
 
@@ -467,37 +467,34 @@ export default function Admin() {
       {!readonly && editing.songs.length > 0 && <div className="hint-editor" aria-busy={Boolean(hintTasks[ALL_HINTS])}>
         <h3>Предыгровые подсказки для всей игры</h3>
         <button className="secondary" disabled={busy || anyHintBusy} onClick={() => generateHints()}>
-          {hintTasks[ALL_HINTS] === 'generate' ? '✦ Генерируем варианты для всех…' : '✦ Сгенерировать для всех песен'}
+          {hintTasks[ALL_HINTS] === 'generate' ? '✦ Генерируем подсказки…' : '✦ Сгенерировать для всех песен'}
         </button>
         <button disabled={busy || anyHintBusy || !editing.id} onClick={() => saveHints()}>
-          {hintTasks[ALL_HINTS] === 'save' ? 'Сохраняем все подсказки…' : 'Сохранить выбранные подсказки всех песен'}
+          {hintTasks[ALL_HINTS] === 'save' ? 'Сохраняем все подсказки…' : 'Сохранить подсказки всех песен'}
         </button>
         {hintFeedback[ALL_HINTS]?.text && <p className={hintFeedback[ALL_HINTS].error ? 'hint-job-error' : 'hint-job-success'}
           role={hintFeedback[ALL_HINTS].error ? 'alert' : 'status'}>{hintFeedback[ALL_HINTS].text}</p>}
         {!editing.id && <p className="hint">Для отдельного сохранения подсказок сначала нажми «Сохранить игру».</p>}
       </div>}
       <h2>Одна предыгровая подсказка на песню</h2>
-      <p className="muted">AI предлагает три варианта по найденным источникам. Проверь их перед игрой. Игроки увидят только выбранную подсказку, до запуска песни.</p>
+      <p className="muted">AI пишет по одной подсказке на песню. Проверь текст перед игрой: игроки прочитают его до запуска песни.</p>
       {editing.songs.map((s,i) => <div className="hint-editor" aria-busy={Boolean(hintTasks[ALL_HINTS] || hintTasks[songHintKey(i)])} key={i}>
         <h3>{i+1}. {s.artist || 'Исполнитель'} — {s.title || 'Название'}</h3>
-        {(s.hints?.length ?? 0) > 0 && <div className="hint-variants" role="group" aria-label={`Варианты подсказки к песне ${i+1}`}>
-          {s.hints?.map((variant,n) => <button key={n} type="button" disabled={readonly || Boolean(hintTasks[ALL_HINTS] || hintTasks[songHintKey(i)])}
-            aria-pressed={s.introHint === variant}
-            className={s.introHint === variant ? 'hint-variant hint-variant--selected' : 'hint-variant'}
-            onClick={() => patchTrack(i, { introHint: variant })}>
-            <span>Вариант {n+1}</span>{variant}
-          </button>)}
+        {!readonly && s.hints?.length === 1 && s.introHint?.trim() && s.introHint !== s.hints[0] && <div className="hint-editor-suggestion">
+          <p>Подсказка AI: {s.hints[0]}</p>
+          <button type="button" className="secondary" disabled={Boolean(hintTasks[ALL_HINTS] || hintTasks[songHintKey(i)])}
+            onClick={() => patchTrack(i, { introHint: s.hints?.[0] })}>Использовать подсказку AI</button>
         </div>}
         <label>Подсказка, которую увидят игроки
           <textarea disabled={readonly || Boolean(hintTasks[ALL_HINTS] || hintTasks[songHintKey(i)])} maxLength={220} value={s.introHint ?? s.hints?.[0] ?? ''}
-            aria-label={`Выбранная подсказка к песне ${i+1}`}
+            aria-label={`Подсказка к песне ${i+1}`}
             onChange={e => patchTrack(i, { introHint: e.target.value })}
-            placeholder="Выбери вариант или напиши собственную шутку" />
+            placeholder="Напиши подсказку или сгенерируй её" />
         </label>
         {!readonly && <>
           <button className="secondary" disabled={busy || hintGenerationBusy || Boolean(hintTasks[ALL_HINTS] || hintTasks[songHintKey(i)])}
             onClick={() => generateHints([i])}>
-            {hintTasks[songHintKey(i)] === 'generate' ? '✦ Генерируем для этой песни…' : '✦ Создать три варианта'}
+            {hintTasks[songHintKey(i)] === 'generate' ? '✦ Генерируем для этой песни…' : '✦ Сгенерировать подсказку'}
           </button>
           <button disabled={busy || !editing.id || Boolean(hintTasks[ALL_HINTS] || hintTasks[songHintKey(i)])}
             onClick={() => saveHints([i])}>
