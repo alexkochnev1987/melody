@@ -1,11 +1,13 @@
 'use client';
 
+import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { requestHints } from '@/lib/hint-stream';
 import { useRoomTransport } from '@/hooks/use-room-transport';
 import { QRCodeSVG } from 'qrcode.react';
 import HostPlayer, { type HostPlayerHandle } from './host-player';
 import PlayerScreen from './player-screen';
+import PlayerMenu from './player-menu';
 import SongBoard from './song-board';
 import { AuctionSummary } from './auction-panel';
 import RoundResult from './round-result';
@@ -29,9 +31,12 @@ function commandId() {
 }
 
 export default function Home() {
+  const [playerTableOpen, setPlayerTableOpen] = useState(false);
   const [session, setSession] = useState<Session | null>(null);
   const { state, connected, latestRoom, refresh, reset: resetRoom, roomMissing } = useRoomTransport(session);
   const [room, setRoom] = useState('');
+  const [invitedRoom, setInvitedRoom] = useState('');
+  const [useDifferentCode, setUseDifferentCode] = useState(false);
   const [name, setName] = useState('');
   const [songs, setSongs] = useState<DraftSong[]>([emptySong()]);
   const [aiPrompt, setAiPrompt] = useState('');
@@ -41,7 +46,7 @@ export default function Home() {
   const [error, setError] = useState('');
   const [generationError, setGenerationError] = useState<{ message: string } | null>(null);
   const [recoverable, setRecoverable] = useState<RecoverablePlayer | null>(null);
-  const [checkingRecovery, setCheckingRecovery] = useState(false);
+  const [checkedRecoveryRoom, setCheckedRecoveryRoom] = useState('');
   const [manualRecoveryCode, setManualRecoveryCode] = useState('');
   const [redeemingRecovery, setRedeemingRecovery] = useState(false);
   const [recoveryBusy, setRecoveryBusy] = useState(false);
@@ -70,6 +75,7 @@ export default function Home() {
     if (code) setRoom(code);
     if (code && params.get('display') === '1') setSession({ room: code, role: 'display', token: '' });
     else {
+      if (code && /^[A-Z0-9]{6}$/.test(code)) setInvitedRoom(code);
       try {
         const saved = JSON.parse(localStorage.getItem('melody-session') || 'null') as Session | null;
         if (saved && (!code || saved.room === code)) setSession(saved);
@@ -90,9 +96,8 @@ export default function Home() {
     }).catch(() => {
       if (active) setRecoverable(null);
     }).finally(() => {
-      if (active) setCheckingRecovery(false);
+      if (active) setCheckedRecoveryRoom(room);
     });
-    queueMicrotask(() => { if (active) setCheckingRecovery(true); });
     return () => { active = false; };
   }, [room, session]);
 
@@ -208,8 +213,9 @@ export default function Home() {
     finally { setBusy(false); }
   }
   async function join() {
+    if (!canJoin) return;
     setBusy(true); setError('');
-    try { const result = await api({ action: 'join', room: room.trim().toUpperCase(), name }); enter({ ...result, role: 'player' }); }
+    try { const result = await api({ action: 'join', room, name: name.trim() }); enter({ ...result, role: 'player' }); }
     catch (err) { setError(err instanceof Error ? err.message : 'Ошибка'); }
     finally { setBusy(false); }
   }
@@ -295,20 +301,115 @@ export default function Home() {
     } catch (err) { setError(err instanceof Error ? err.message : 'Ошибка подсказок'); }
     finally { setBusy(false); setHintProgress(null); }
   }
+  const clearInvite = () => {
+    setInvitedRoom('');
+    setUseDifferentCode(false);
+    setCheckedRecoveryRoom('');
+    setRoom('');
+    setRecoverable(null);
+    setError('');
+  };
   const stop = () => {
+    setPlayerTableOpen(false);
+    clearInvite();
     localStorage.removeItem('melody-session');
     setSession(null);
     resetRoom();
-    setRecoverable(null);
-    setError('');
     window.history.replaceState(null, '', '/');
   };
   const winner = state?.players.find(p => p.id === state.winnerId);
   const bidLeader = state?.players.find(p => p.id === state.currentBid?.playerId);
   const share = inviteOrigin && session ? `${inviteOrigin}/?room=${encodeURIComponent(session.room)}` : '';
   const invalidAiCount = !Number.isInteger(aiCount) || aiCount < 1 || aiCount > 30;
-  return <main className={`shell${session?.role === 'player' ? ' player-shell' : ''}`}>
-    <header><div className="brand"><span className="brand-icon">♫</span> melody<span className="brand-dot">.</span></div><span className="tag">ИГРА ДЛЯ СВОИХ</span><a className="display-link admin-link" href="/admin">Мои игры</a><a className="display-link profile-link" href="/profile">Моя статистика</a>{session && <button className="text-button" onClick={stop}>Выйти</button>}</header>
+  const playerReadyToView = session?.role === 'player' && !!state && !roomMissing;
+  const playerAuction = playerReadyToView && state.auctionEnabled &&
+    (state.status === 'bidding' || state.status === 'selected') && !playerTableOpen;
+  const shortEntry = !session && !!invitedRoom;
+  const validRoom = /^[A-Z0-9]{6}$/.test(room);
+  const checkingRecovery = !session && validRoom && checkedRecoveryRoom !== room;
+  const returning = recoverable?.room === room ? recoverable : null;
+  const canJoin = validRoom && !!name.trim() && !busy && !redeemingRecovery && !checkingRecovery && !returning;
+  const switchEntryCode = () => {
+    setUseDifferentCode(!useDifferentCode);
+    setRoom(useDifferentCode ? invitedRoom : '');
+    setCheckedRecoveryRoom('');
+    setRecoverable(null);
+    setError('');
+  };
+  const playerName = state?.players.find(person => person.id === session?.playerId)?.name;
+
+  const recoveryByCode = (
+    <details className="room-recover-by-code">
+      <summary>{shortEntry ? 'Вернуться по коду восстановления' : 'Есть личный код восстановления?'}</summary>
+      <p className="muted">Если приватная вкладка закрылась или ты сменил телефон, введи код, который сохранил во время игры.</p>
+      <label>Личный код восстановления
+        <input autoComplete="off" autoCapitalize="characters" spellCheck={false}
+          maxLength={18} placeholder="XXXX-XXXX-XXXX"
+          value={manualRecoveryCode}
+          onChange={event => setManualRecoveryCode(event.target.value.toUpperCase())} />
+      </label>
+      <button className="secondary"
+        disabled={redeemingRecovery || busy || manualRecoveryCode.replace(/[\s-]/g, '').length !== 12 || !/^[A-Z0-9]{6}$/.test(room)}
+        onClick={() => void redeemRecoveryCode()}>
+        {redeemingRecovery ? 'Восстанавливаем место…' : 'Вернуться по коду'}
+      </button>
+    </details>
+  );
+  const joinPanel = (
+    <section className={`panel${shortEntry ? ' invite-entry__card' : ''}`}>
+      <span className="eyebrow">{shortEntry ? (useDifferentCode ? 'ВХОД В ИГРУ' : `КОМНАТА ${invitedRoom}`) : 'ДЛЯ ИГРОКОВ'}</span>
+      <h2>{shortEntry ? 'Войти в игру' : 'Присоединиться'}</h2>
+      {returning && <div className="restore-room-card" role="status">
+        <span className="restore-room-card__label">ТВОЁ МЕСТО СОХРАНЕНО</span>
+        <strong>С возвращением, {returning.name}!</strong>
+        <p>Комната {returning.room} · {returning.score} очков</p>
+        <button type="button" disabled={busy || redeemingRecovery} onClick={() => enter({
+          room: returning.room, token: returning.token,
+          playerId: returning.playerId, role: 'player',
+        })}>Вернуться в игру</button>
+      </div>}
+      {checkingRecovery && !returning && <p className="muted restore-room-checking" role="status">
+        Проверяем, осталось ли твоё место в комнате…
+      </p>}
+      <form onSubmit={event => { event.preventDefault(); void join(); }}>
+        {(!shortEntry || useDifferentCode) && <label>Код комнаты
+          <input value={room} onChange={event => {
+            const nextRoom = event.target.value.toUpperCase();
+            if (nextRoom === room) return;
+            setRoom(nextRoom);
+            setCheckedRecoveryRoom('');
+            setRecoverable(null);
+          }} autoCapitalize="characters" spellCheck={false} maxLength={6} placeholder="Например, A1B2C3" />
+        </label>}
+        {!(shortEntry && returning) && <>
+          <label>Твоё имя
+            <input value={name} onChange={event => setName(event.target.value)} autoComplete="nickname" maxLength={40} placeholder="Как тебя зовут?" />
+          </label>
+          <button type="submit" disabled={!canJoin}>{shortEntry ? 'Войти' : 'Войти как новый игрок'}</button>
+        </>}
+      </form>
+      {returning && !shortEntry && <p className="hint">Ты уже участник этой комнаты. Вернись, чтобы сохранить свой счёт и ставки.</p>}
+      {!shortEntry && recoveryByCode}
+    </section>
+  );
+  return <main className={`shell${session?.role === 'player' ? ' player-shell' : ''}${playerAuction ? ' player-shell--auction' : ''}${shortEntry ? ' invite-shell' : ''}`}>
+    <header>
+      {shortEntry
+        ? <Link href="/" className="brand" onNavigate={clearInvite}><span className="brand-icon">♫</span> melody<span className="brand-dot">.</span></Link>
+        : <div className="brand"><span className="brand-icon">♫</span> melody<span className="brand-dot">.</span></div>}
+      {shortEntry ? <span className="eyebrow invite-shell__label">ПРИГЛАШЕНИЕ</span> : <>
+        <span className="tag">ИГРА ДЛЯ СВОИХ</span>
+        <a className="display-link admin-link" href="/admin">Мои игры</a>
+        {session?.role !== 'player' && <a className="display-link profile-link" href="/profile">Моя статистика</a>}
+      </>}
+      {playerReadyToView && <button type="button" className="player-shell__view-toggle" onClick={() => setPlayerTableOpen(open => !open)}>
+        {playerTableOpen ? '← К игре' : 'Таблица →'}
+      </button>}
+      {session?.role === 'player'
+        ? <PlayerMenu name={playerName ?? 'Игрок'} room={session.room}
+            confirmExit={!roomMissing && (!state || (state.status !== 'lobby' && state.status !== 'finished'))} onExit={stop} />
+        : session && <button className="text-button" onClick={stop}>Выйти</button>}
+    </header>
     {error && <div className="notice" role="alert">{error}</div>}
     {session && !connected && <div className="reconnection-notice" role="status">
       <div>
@@ -317,40 +418,14 @@ export default function Home() {
       </div>
       <button className="secondary" onClick={() => void refresh().catch(() => setError('Нет связи с комнатой. Проверь интернет и попробуй ещё раз.'))}>Подключиться снова</button>
     </div>}
-    {!session ? <div className="home-grid"><section className="intro"><div className="eyebrow">МУЗЫКА · ДРУЗЬЯ · АЗАРТ</div><h1>Узнал мелодию?<br/><em>Жми первым.</em></h1><p>Соберите свою компанию, включите любимые песни и проверьте, кто узнает хит с первых нот.</p><div className="vinyl" aria-hidden="true"><div>♫</div></div></section>
-      <div className="stack"><section className="panel"><span className="eyebrow">ДЛЯ ИГРОКОВ</span><h2>Присоединиться</h2>
-          {recoverable?.room === room && <div className="restore-room-card" role="status">
-            <span className="restore-room-card__label">ТВОЁ МЕСТО СОХРАНЕНО</span>
-            <strong>С возвращением, {recoverable.name}!</strong>
-            <p>Комната {recoverable.room} · {recoverable.score} очков</p>
-            <button onClick={() => enter({
-              room: recoverable.room, token: recoverable.token,
-              playerId: recoverable.playerId, role: 'player',
-            })}>Вернуться в игру</button>
-          </div>}
-          {checkingRecovery && room.length === 6 && !recoverable && <p className="muted restore-room-checking" role="status">
-            Проверяем, осталось ли твоё место в комнате…
-          </p>}
-          <label>Код комнаты<input value={room} onChange={e => setRoom(e.target.value.toUpperCase())} maxLength={6} placeholder="Например, A1B2C3" /></label><label>Твоё имя<input value={name} onChange={e => setName(e.target.value)} maxLength={40} placeholder="Как тебя зовут?" /></label><button disabled={busy || checkingRecovery || Boolean(recoverable?.room === room)} onClick={join}>
-          Войти как новый игрок
+    {!session ? shortEntry ? <div className="invite-entry">
+        {joinPanel}
+        <button type="button" className="invite-entry__switch" disabled={busy || redeemingRecovery} onClick={switchEntryCode}>
+          {useDifferentCode ? 'Вернуться к приглашению' : 'Ввести другой код'}
         </button>
-        {recoverable?.room === room && <p className="hint">Ты уже участник этой комнаты. Вернись, чтобы сохранить свой счёт и ставки.</p>}
-        <details className="room-recover-by-code">
-          <summary>Есть личный код восстановления?</summary>
-          <p className="muted">Если приватная вкладка закрылась или ты сменил телефон, введи код, который сохранил во время игры.</p>
-          <label>Личный код восстановления
-            <input autoComplete="off" autoCapitalize="characters" spellCheck={false}
-              maxLength={18} placeholder="XXXX-XXXX-XXXX"
-              value={manualRecoveryCode}
-              onChange={event => setManualRecoveryCode(event.target.value.toUpperCase())} />
-          </label>
-          <button className="secondary"
-            disabled={redeemingRecovery || busy || manualRecoveryCode.replace(/[\s-]/g, '').length !== 12 || !/^[A-Z0-9]{6}$/.test(room)}
-            onClick={() => void redeemRecoveryCode()}>
-            {redeemingRecovery ? 'Восстанавливаем место…' : 'Вернуться по коду'}
-          </button>
-        </details>
-      </section>
+        {recoveryByCode}
+      </div> : <div className="home-grid"><section className="intro"><div className="eyebrow">МУЗЫКА · ДРУЗЬЯ · АЗАРТ</div><h1>Узнал мелодию?<br/><em>Жми первым.</em></h1><p>Соберите свою компанию, включите любимые песни и проверьте, кто узнает хит с первых нот.</p><div className="vinyl" aria-hidden="true"><div>♫</div></div></section>
+      <div className="stack">{joinPanel}
       <section className="panel"><span className="eyebrow">ДЛЯ ВЕДУЩЕГО</span><h2>Создать игру</h2><p className="muted">Добавь песни и назначь баллы за правильный ответ.</p>
       <div className="ai-box"><div className="ai-heading">✦ Подборка с AI</div><p className="muted">Опиши вечеринку — AI найдёт песни и ссылки, а YouTube проверит видео одним запросом.</p><label>Какую музыку подбираем?<textarea value={aiPrompt} onChange={e => setAiPrompt(e.target.value)} maxLength={500} placeholder="Например: танцевальные хиты 2000-х для вечеринки" /></label><label>Количество песен<input type="number" min="1" max="30" value={aiCount || ''} aria-invalid={invalidAiCount} aria-describedby={invalidAiCount ? 'ai-count-error' : undefined} onChange={e => setAiCount(Number(e.target.value))} /></label>{invalidAiCount && <p id="ai-count-error" className="field-error" role="alert">Можно выбрать от 1 до 30 песен.</p>}<button className="secondary" disabled={busy || aiPrompt.trim().length < 5 || invalidAiCount} onClick={generate}>{busy ? 'Ищем и проверяем…' : '✦ Сгенерировать подборку'}</button>{generationError && <div className="notice" role="alert"><strong>Не удалось создать подборку</strong><p>{generationError.message}</p></div>}<p className="hint">Генерация заменит текущий список. Проверь каждую песню и выбери видео перед игрой.</p></div>
       {songs.map((song, index) => <div className="song-form" key={index}><div className="song-head"><strong>Песня {index + 1}</strong>{songs.length > 1 && <button className="text-button" onClick={() => setSongs(songs.filter((_, i) => i !== index))}>Убрать</button>}</div>{(['title', 'artist', 'youtubeId'] as const).map(field => <input aria-label={`${field === 'title' ? 'Название песни' : field === 'artist' ? 'Исполнитель' : 'YouTube ID'} ${index+1}`} key={field} placeholder={{ title: 'Название песни', artist: 'Исполнитель', youtubeId: 'YouTube ID (11 символов)' }[field]} value={song[field]} onChange={e => setSongs(songs.map((s, i) => i === index ? { ...s, [field]: e.target.value } : s))} />)}
@@ -390,7 +465,7 @@ export default function Home() {
           </button>
         </div>
       : session.role === 'player'
-        ? <PlayerScreen state={state} playerId={session.playerId ?? ''} room={session.room} connected={connected} busy={busy}
+        ? <PlayerScreen showTable={playerTableOpen} onShowTable={setPlayerTableOpen} state={state} playerId={session.playerId ?? ''} room={session.room} connected={connected} busy={busy}
             onBuzz={() => command({ type: 'buzz', songId: state.song.id })}
             onChoose={songId => command({ type: 'choose', songId })}
             onBid={(points,seconds) => command({ type: 'bid', songId: state.song.id, points, seconds })}

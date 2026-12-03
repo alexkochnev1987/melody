@@ -3,6 +3,8 @@ import { spawn } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { testRoomTransport } from './test-room-transport.mjs';
+import { testPlayerAuction } from './test-player-auction.mjs';
+import { testPlayerEntry } from './test-player-entry.mjs';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(process.env.PLAYWRIGHT_MODULE).href : 'playwright');
 const origin = 'http://127.0.0.1:3101';
@@ -158,6 +160,8 @@ try {
     await page.close();
   }
   await testRoomTransport(browser, origin);
+  await testPlayerAuction(browser, origin);
+  await testPlayerEntry(browser, origin);
 } finally {
   await browser?.close();
   server.kill();

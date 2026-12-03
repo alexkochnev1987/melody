@@ -1,0 +1,88 @@
+.trigger {
+  inline-size: 44px;
+  min-block-size: 44px;
+  flex: 0 0 44px;
+  margin: 0;
+  margin-inline-start: auto;
+  padding: 0;
+  border: 1px solid #53633a;
+  border-radius: 50%;
+  background: #2b3823;
+  color: #d3fc83;
+  font-size: 1.125rem;
+  font-weight: 800;
+}
+
+.dialog {
+  position: fixed;
+  inset: auto;
+  inset-block-start: clamp(12px, var(--player-menu-top, 60px), calc(100dvh - 180px));
+  inset-inline-end: min(var(--player-menu-right, 12px), max(12px, calc(100vw - 290px)));
+  inline-size: min(278px, calc(100vw - 24px));
+  max-block-size: calc(100dvh - clamp(12px, var(--player-menu-top, 60px), calc(100dvh - 180px)) - 12px);
+  margin: 0;
+  padding: 0;
+  border: 1px solid #42465b;
+  border-radius: 14px;
+  background: #222432;
+  color: #f6f4ff;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.dialog::backdrop {
+  background: rgb(5 6 10 / 48%);
+}
+
+.surface {
+  display: grid;
+  padding: 12px;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+
+.surface h2 {
+  margin: 0;
+  font-size: 1.0625rem;
+}
+
+.detail {
+  margin: 0 0 4px;
+  color: #c4c6d6;
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+.action,
+.danger {
+  display: flex;
+  align-items: center;
+  inline-size: 100%;
+  min-block-size: 44px;
+  margin: 0;
+  padding: 6px 10px;
+  border: 1px solid #4a4e62;
+  border-radius: 8px;
+  background: #303346;
+  color: #edffd4;
+  font-size: 0.875rem;
+  line-height: 1.3;
+  font-weight: 650;
+  text-align: start;
+  text-decoration: none;
+}
+
+.danger {
+  color: #ffb6bc;
+}
+
+.trigger:focus-visible,
+.action:focus-visible,
+.danger:focus-visible {
+  outline: 2px solid #c7f763;
+  outline-offset: 2px;
+}
+
+@media (max-width: 750px) {
+  :global(.player-shell__view-toggle) + .trigger { margin-inline-start: 0; }
+}
