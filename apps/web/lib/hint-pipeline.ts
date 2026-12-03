@@ -42,7 +42,7 @@ export async function generateHintBatch(
       ? variants.filter((hint): hint is string => hint !== null)
       : [];
     return { index: song.index, hints, needsReview: true, ...(!hints.length
-      ? { warning: 'Подсказки не прошли проверку; попробуйте перегенерировать' } : {}) };
+      ? { warning: 'Нет подходящей подсказки по источникам; попробуйте ещё раз или добавьте вручную' } : {}) };
   });
 }
 

@@ -33,7 +33,7 @@ try{
         case 'next':{
           const step=nextWizardStep(state);assert.ok(step);steps++;
           if(step.kind==='songs'){
-            state={...state,calls:state.calls+1,tracks:[...state.tracks,{id:crypto.randomUUID(),categoryId:step.categoryId,title:'Song',artist:'Band',youtubeId:'12345678901',points:20,startSeconds:0,hints:[],introHint:'',verification:'verified',hintAttempts:0}]};
+            state={...state,calls:state.calls+1,tracks:[...state.tracks,{id:crypto.randomUUID(),categoryId:step.categoryId,title:'Song',artist:'Band',youtubeId:'12345678901',points:70,startSeconds:0,hints:[],introHint:'',verification:'verified',hintAttempts:0}]};
             warning='Сохранено. Можно продолжить.';
           }else state={...state,calls:state.calls+1,tracks:state.tracks.map(t=>({...t,hints:['Шутка 1','Шутка 2','Шутка 3'],introHint:'Шутка 1'}))};
           break;
@@ -53,7 +53,7 @@ try{
     await page.getByRole('button',{name:'Сформировать итоговый запрос'}).click();
     await page.getByRole('button',{name:'Предложить категории',exact:true}).click();
     await page.getByRole('spinbutton',{name:'Песен',exact:true}).fill('1');
-    await page.getByRole('spinbutton',{name:'Баллы новых песен'}).fill('20');
+    await page.getByRole('spinbutton',{name:'Баллы вручную или без оценки AI'}).fill('20');
     await page.getByRole('button',{name:'Подтвердить структуру'}).click();
     await page.getByRole('button',{name:'Начать генерацию'}).click();
     await page.getByText('Сохранено. Можно продолжить.',{exact:true}).waitFor();
@@ -67,6 +67,7 @@ try{
     await page.getByRole('button',{name:'Сохранить песню',exact:true}).waitFor({state:'hidden'});
     await page.locator('article p').filter({hasText:/^Шутка 2$/}).waitFor();
     assert.equal(draft.state.tracks[0].introHint,'Шутка 2');
+    assert.equal(draft.state.tracks[0].points,70);
     assert.equal(await page.locator('details').filter({has:page.getByText('Рок · 1/1 песен',{exact:true})}).getAttribute('open'),'');
     const clipped=await page.locator('main').evaluate(el=>[...el.querySelectorAll('button,input,textarea,select')].filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&(r.left<-1||r.right>document.documentElement.clientWidth+1);}).map(e=>e.textContent||e.tagName));
     assert.deepEqual(clipped,[],'Horizontal overflow at '+width+'px');

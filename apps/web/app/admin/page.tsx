@@ -244,7 +244,7 @@ export default function Admin() {
         setHintFeedback(old => ({ ...old, [key]: { text: `Готово: ${succeeded} из ${selected.length} песен`, error: false } }));
         });
       }
-      if (!succeeded) throw new Error('Подсказки не прошли проверку. Попробуй другие пожелания к юмору.');
+      if (!succeeded) throw new Error('Не удалось подготовить подсказки по источникам. Можно попробовать ещё раз или написать подсказку вручную.');
       const savedMessage = indices?.length === 1
         ? 'Три варианта готовы. Выбери понравившийся и сохрани подсказку этой песни.'
         : `Варианты готовы для ${succeeded} песен. Выбери шутки и сохрани все подсказки.`;
@@ -477,7 +477,7 @@ export default function Admin() {
         {!editing.id && <p className="hint">Для отдельного сохранения подсказок сначала нажми «Сохранить игру».</p>}
       </div>}
       <h2>Одна предыгровая подсказка на песню</h2>
-      <p className="muted">AI предлагает три альтернативы, но игрокам показывается только одна выбранная шутка — после выбора песни и до её запуска.</p>
+      <p className="muted">AI предлагает три варианта по найденным источникам. Проверь их перед игрой. Игроки увидят только выбранную подсказку, до запуска песни.</p>
       {editing.songs.map((s,i) => <div className="hint-editor" aria-busy={Boolean(hintTasks[ALL_HINTS] || hintTasks[songHintKey(i)])} key={i}>
         <h3>{i+1}. {s.artist || 'Исполнитель'} — {s.title || 'Название'}</h3>
         {(s.hints?.length ?? 0) > 0 && <div className="hint-variants" role="group" aria-label={`Варианты подсказки к песне ${i+1}`}>

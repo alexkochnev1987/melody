@@ -22,7 +22,7 @@ test('category workflow adds partial results, excludes duplicates and hints only
       calls++;
       if (calls === 1) return { songs: [
         { title: 'Old', artist: 'Band', youtubeId: 'abcdefghijk' },
-        { title: 'New', artist: 'Band', youtubeId: '12345678901' },
+        { title: 'New', artist: 'Band', youtubeId: '12345678901', points: 70 },
         { title: 'No video', artist: 'Band', youtubeId: '' },
       ] };
       assert.equal(request.existingSongs.length, 3);
@@ -43,7 +43,9 @@ test('category workflow adds partial results, excludes duplicates and hints only
   assert.equal(result.added, 2);
   assert.equal(result.missingVideos, 1);
   assert.equal(result.hintsReady, 1);
-  assert.equal(additions[0].points, 20);
+  assert.equal(additions[0].points, 70);
+  assert.equal(additions[1].points, 20);
+  assert.equal(existing[0].points, 10);
   assert.deepEqual(hintIndices, [1]);
   assert.match(result.errors[0], /Временно недоступно/);
 });

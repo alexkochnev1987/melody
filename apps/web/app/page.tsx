@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { generatedSongPoints } from '@/lib/ai-game/difficulty';
 import { requestHints } from '@/lib/hint-stream';
 import { useRoomTransport } from '@/hooks/use-room-transport';
 import { QRCodeSVG } from 'qrcode.react';
@@ -355,7 +356,7 @@ export default function Home() {
         setGenerationError({ message: 'AI не вернул песни. Измените описание и попробуйте ещё раз.' });
         return;
       }
-      setSongs((data.songs as { title: string; artist: string; youtubeId: string; category?: string; hints?: string[]; videoTitle: string; channel: string; verification: 'verified' | 'unavailable' | 'missing' }[]).map(song => ({ ...song, candidateId: song.youtubeId, youtubeId: '', points: 10, category: song.category || 'Разное', hints: song.hints ?? [] })));
+      setSongs((data.songs as { title: string; artist: string; youtubeId: string; category?: string; points?: number | null; hints?: string[]; videoTitle: string; channel: string; verification: 'verified' | 'unavailable' | 'missing' }[]).map(song => ({ ...song, candidateId: song.youtubeId, youtubeId: '', points: generatedSongPoints(song.points), category: song.category || 'Разное', hints: song.hints ?? [] })));
     } catch { setGenerationError({ message: 'Не удалось получить подборку. Проверьте подключение и попробуйте ещё раз.' }); }
     finally { setBusy(false); }
   }

@@ -144,7 +144,7 @@ export default function AIWizardPage(){
             <label>Музыкальное описание<textarea value={category.musicBrief} maxLength={500} onChange={e=>editCategory(index,{musicBrief:e.target.value})}/></label>
             <div className={styles.numbers}>
               <label>Песен<input type="number" min={1} max={30} value={category.targetCount||''} onChange={e=>editCategory(index,{targetCount:Number(e.target.value)})}/></label>
-              <label>Баллы новых песен<input type="number" min={0} max={100000} value={category.points} onChange={e=>editCategory(index,{points:Number(e.target.value)})}/></label>
+              <label>Баллы вручную или без оценки AI<input type="number" min={0} max={100000} value={category.points} onChange={e=>editCategory(index,{points:Number(e.target.value)})}/></label>
             </div>
             <button className="secondary" onClick={()=>edit({categories:local.categories.filter((_,i)=>i!==index)})}>Удалить категорию</button>
           </article>)}</div>
@@ -167,6 +167,7 @@ export default function AIWizardPage(){
         <div className={styles.fields}>
           <button disabled={busy||dirty||!nextWizardStep(local)} onClick={()=>perform(generate)}>{local.tracks.length?'Продолжить генерацию':'Начать генерацию'}</button>
           {busy&&progress&&<button className="secondary" onClick={()=>{pause.current=true;setNote('Останавливаемся после текущего шага…');}}>Остановить после шага</button>}
+          <p className="hint">Для новых песен AI оценивает сложность от 10 до 100 баллов. Подсказки составляются по найденным источникам; проверь их перед игрой.</p>
           <p className="hint">Каждый готовый пакет сохраняется. Можно закрыть страницу и продолжить позже. Общий лимит аккаунта — 10 AI-запросов в час.</p>
         </div>
         {local.categories.filter(c=>c.id).map(c=>{

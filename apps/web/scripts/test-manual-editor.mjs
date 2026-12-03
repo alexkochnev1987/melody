@@ -40,7 +40,7 @@ try {
       assert.equal(data.songs.length,3);
       assert.equal(data.songs[0].title,savedTitle);
       assert.deepEqual(data.songs.map(song=>[song.category,song.points,song.introHint]),[
-        ['Дискотека',20,'Шутка 1'],['Дискотека',20,'Шутка 2'],['Рок-вечер',30,'Шутка 3'],
+        ['Дискотека',60,'Шутка 1'],['Дискотека',20,'Шутка 2'],['Рок-вечер',30,'Шутка 3'],
       ]);
       assert.equal(data.categories.length,2);
       assert.ok(data.requestId);
@@ -62,7 +62,7 @@ try {
       assert.equal(data.count,calls===1?2:1);
       assert.equal(data.existingSongs.length,calls===1?0:2);
       const offset=calls===1?0:2;
-      return route.fulfill({json:{songs:Array.from({length:data.count},(_,i)=>({title:'Song '+(offset+i+1),artist:'Artist '+(offset+i+1),youtubeId:String(offset+i+1).padStart(11,'0')}))}});
+      return route.fulfill({json:{songs:Array.from({length:data.count},(_,i)=>({title:'Song '+(offset+i+1),artist:'Artist '+(offset+i+1),points:offset+i===0?60:undefined,youtubeId:String(offset+i+1).padStart(11,'0')}))}});
     });
     await page.route('**/api/hints', async route=>{
       const data=route.request().postDataJSON();
@@ -124,9 +124,9 @@ try {
     const dance=page.locator('.manual-category-card').filter({has:page.getByText('Дискотека',{exact:true})});
     const rock=page.locator('.manual-category-card').filter({has:page.getByText('Рок-вечер',{exact:true})});
     await dance.getByRole('spinbutton',{name:'Всего песен'}).fill('2');
-    await dance.getByRole('spinbutton',{name:'Баллы песни'}).fill('20');
+    await dance.getByRole('spinbutton',{name:'Баллы без оценки AI'}).fill('20');
     await rock.getByRole('spinbutton',{name:'Всего песен'}).fill('1');
-    await rock.getByRole('spinbutton',{name:'Баллы песни'}).fill('30');
+    await rock.getByRole('spinbutton',{name:'Баллы без оценки AI'}).fill('30');
     await page.getByText('Настройки шуток (необязательно)',{exact:true}).click();
     await page.getByRole('button',{name:/С иронией/}).click();
     assert.equal(await generate.isDisabled(),false);

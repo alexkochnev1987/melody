@@ -2,6 +2,7 @@ import type { DatabaseClient } from '../db';
 import type { generateSongs } from './song-generator';
 import type { createHintReviewer } from './hint-generator';
 import { generateHintBatch, runHintBatches } from '../hint-pipeline';
+import { generatedSongPoints } from './difficulty';
 import { songKey, songSelectionSchema } from './song-selection';
 import { nextWizardStep, videoIdSchema, wizardTrackSchema, type WizardDraft, type WizardState } from './wizard-model';
 import { writeDraft, requireDraft, WizardConflict } from './wizard-store';
@@ -31,7 +32,7 @@ export async function runWizardStepCore(db:DatabaseClient,owner:string,draft:Wiz
       for(const s of result.songs){
         if(additions.length>=step.count||seen.has(songKey(s)))continue;
         const id=videoIdSchema.safeParse(s.youtubeId).success&&!ids.has(s.youtubeId)?s.youtubeId:'';
-        const parsed=wizardTrackSchema.safeParse({id:crypto.randomUUID(),categoryId:c.id,title:s.title,artist:s.artist,youtubeId:id,points:c.points,startSeconds:0,hints:[],introHint:'',verification:id?'verified':'missing',hintAttempts:0});
+        const parsed=wizardTrackSchema.safeParse({id:crypto.randomUUID(),categoryId:c.id,title:s.title,artist:s.artist,youtubeId:id,points:generatedSongPoints(s.points,c.points),startSeconds:0,hints:[],introHint:'',verification:id?'verified':'missing',hintAttempts:0});
         if(!parsed.success)continue;
         seen.add(songKey(s));if(id)ids.add(id);additions.push(parsed.data);
       }

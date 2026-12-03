@@ -68,6 +68,7 @@ export default function ManualGenerationPanel({ brief, categories, songs, busy, 
     resetForm();
   }
   return <section className="ai-box manual-generation" aria-label="Подбор песен с AI" aria-busy={busy}>
+    <p className="hint">AI оценивает, насколько легко узнать новые песни. Если оценки нет, используются баллы категории в пределах 10–100.</p>
     <fieldset className="manual-generation-fields" disabled={busy}>
     <h2 className="ai-heading">✦ Подбор песен с AI</h2>
     <p className="muted">Опиши музыку для всей игры, выбери категории и наполни их песнями. Проверенные видео получат подсказки автоматически.</p>
@@ -100,7 +101,7 @@ export default function ManualGenerationPanel({ brief, categories, songs, busy, 
           {category.musicBrief && <p className="muted">{category.musicBrief}</p>}
           <div className="manual-category-numbers">
             <label>Всего песен<input type="number" inputMode="numeric" min={1} max={100} value={target || ''} onChange={e => changeCategory(category, { targetCount: Number(e.target.value) })} /></label>
-            <label>Баллы песни<input type="number" inputMode="numeric" min={0} max={100000} value={category.points ?? 10} onChange={e => changeCategory(category, { points: Number(e.target.value) })} /></label>
+            <label>Баллы без оценки AI<input type="number" inputMode="numeric" min={0} max={100000} value={category.points ?? 10} onChange={e => changeCategory(category, { points: Number(e.target.value) })} /></label>
           </div>
           <div className="manual-category-buttons">
             <button type="button" className="secondary" onClick={() => { setEditingCategory(category.title); setDraftTitle(category.title); setDraftBrief(category.musicBrief); setFieldError(''); }}>Изменить</button>

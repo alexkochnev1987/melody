@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { z } from 'zod';
 import { cleanGeneratedCategory, generatedSongsSchema } from './generated-songs.ts';
 
-test('song output schema requires every property and permits null category', () => {
+test('song output schema requires every property and permits null category and difficulty', () => {
   const wire = z.toJSONSchema(generatedSongsSchema);
   const songs = wire.properties?.songs;
   assert.ok(songs && typeof songs === 'object');
@@ -15,7 +15,7 @@ test('song output schema requires every property and permits null category', () 
   assert.equal(JSON.stringify(wire).includes('"maxLength"'), false);
   const song = { title: 'Song', artist: 'Artist', youtubeUrl: null };
   assert.equal(generatedSongsSchema.safeParse({ songs: [song] }).success, false);
-  assert.equal(generatedSongsSchema.safeParse({ songs: [{ ...song, category: null }] }).success, true);
+  assert.equal(generatedSongsSchema.safeParse({ songs: [{ ...song, category: null, difficulty: null }] }).success, true);
 });
 
 test('category validation happens after generation', () => {
