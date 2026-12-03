@@ -2,6 +2,7 @@ import type { EditableCategory } from './game-metadata';
 import type { HumorStyle } from '../humor-style';
 import type { HintResult } from '../hint-stream';
 import { songKey } from './song-selection';
+import { generatedSongPoints } from './difficulty';
 import { musicKey } from './categories';
 
 export type EditorTrack = { title: string; artist: string; youtubeId: string; points: number; startSeconds?: number; category?: string; hints?: string[]; introHint?: string };
@@ -11,7 +12,7 @@ export type SearchRequest = {
   prompt: string; category: string; categoryBrief: string; count: number;
   existingSongs: { title: string; artist: string; youtubeId?: string }[]; workflowId: string;
 };
-type SearchSong = { title: string; artist: string; youtubeId: string };
+type SearchSong = { title: string; artist: string; youtubeId: string; points?: number | null };
 type HintRequest = { songs: { title: string; artist: string; category: string }[]; style: HumorStyle; humorBrief: string; workflowId: string };
 type Services = {
   search: (input: SearchRequest) => Promise<{ songs: SearchSong[] }>;
@@ -61,7 +62,7 @@ export async function runManualGeneration(
           seen.add(songKey(item));
           const id = videoId.test(item.youtubeId) && !usedVideos.has(item.youtubeId) ? item.youtubeId : '';
           if (id) usedVideos.add(id); else summary.missingVideos++;
-          const track: EditorTrack = { title: item.title, artist: item.artist, youtubeId: id, category: job.category.title, points: job.points, startSeconds: 0, hints: [], introHint: '' };
+          const track: EditorTrack = { title: item.title, artist: item.artist, youtubeId: id, category: job.category.title, points: generatedSongPoints(item.points, job.points), startSeconds: 0, hints: [], introHint: '' };
           if (id) verified.push({ index: tracks.length + additions.length, track });
           additions.push(track);
         }
@@ -86,7 +87,7 @@ export async function runManualGeneration(
           const updates: { index: number; track: EditorTrack; hints: string[] }[] = [];
           for (const result of results) {
             const item = batch[result.index];
-            if (!item || result.hints.length !== 3 || completed.has(item.index)) continue;
+            if (!item || result.hints.length !== 1 || completed.has(item.index)) continue;
             completed.add(item.index);
             updates.push({ ...item, hints: result.hints });
           }

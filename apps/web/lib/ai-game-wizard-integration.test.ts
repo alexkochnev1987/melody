@@ -13,11 +13,11 @@ function adapter(pg:PGlite):DatabaseClient{
   return {query:async <T>(sql:string,params?:unknown[])=>({rows:(await pg.query(sql,params)).rows as T[]}),
     transaction:operation=>pg.transaction(tx=>operation({query:async <T>(sql:string,params?:unknown[])=>({rows:(await tx.query(sql,params)).rows as T[]})}))};
 }
-const hints={first:'На вечеринке холодильник оказался главным диджеем.',second:'Соседи решили устроить дискотеку вместо ремонта.',third:'На танцпол вышел даже самый строгий бухгалтер.'};
-const candidate=(title:string,id:string)=>({title,artist:'Band',category:'Рок',hints:[],youtubeId:id,videoTitle:title,channel:'Band',verification:id?'verified':'missing'});
+const hint='На вечеринке холодильник оказался главным диджеем.';
+const candidate=(title:string,id:string)=>({title,artist:'Band',category:'Рок',points:title === 'Song A' ? 70 : 20,hints:[],youtubeId:id,videoTitle:title,channel:'Band',verification:id?'verified':'missing'});
 const providers:WizardProviders={
   generateSongs:async input=>({songs:[candidate('Song A','12345678901')].slice(0,input.count),sourcesFound:1,missing:Math.max(0,input.count-1)}),
-  createHintReviewer:()=>async pending=>pending.map(t=>({index:t.index,hints})),
+  createHintReviewer:()=>async pending=>pending.map(t=>({index:t.index,hint})),
 };
 test('wizard checkpoints songs and hints, retries safely, publishes exactly once and isolates owners',async()=>{
   const pg=await PGlite.create();const db=adapter(pg);
@@ -29,10 +29,10 @@ test('wizard checkpoints songs and hints, retries safely, publishes exactly once
     draft=await writeDraft(db,'a',draft.id,draft.revision,{...draft.state,categories:[{...draft.state.categories[0],targetCount:1}]});
     const signal=new AbortController().signal;
     draft=(await runWizardStepCore(db,'a',draft,'mock','mock',signal,providers)).draft;
-    assert.equal(draft.state.tracks.length,1);assert.equal(draft.state.calls,1);
+    assert.equal(draft.state.tracks.length,1);assert.equal(draft.state.calls,1);assert.equal(draft.state.tracks[0].points,70);
     assert.deepEqual(await readDraft(db,'a'),draft);
     draft=(await runWizardStepCore(db,'a',draft,'mock','mock',signal,providers)).draft;
-    assert.equal(draft.state.tracks[0].hints.length,3);assert.equal(draft.state.calls,2);
+    assert.equal(draft.state.tracks[0].hints.length,1);assert.equal(draft.state.calls,2);
     const trackId=draft.state.tracks[0].id;
     const before=draft.state.tracks[0];
     const failed=await refreshWizardTrackCore(db,'a',draft,trackId,'replaceTrack','mock','mock',signal,providers);
@@ -40,7 +40,7 @@ test('wizard checkpoints songs and hints, retries safely, publishes exactly once
     draft=failed.draft;
     const alternate:WizardProviders={...providers,generateSongs:async()=>({songs:[candidate('Song B','12345678902')],sourcesFound:1,missing:0})};
     draft=(await refreshWizardTrackCore(db,'a',draft,trackId,'replaceTrack','mock','mock',signal,alternate)).draft;
-    assert.equal(draft.state.tracks[0].id,trackId);assert.equal(draft.state.tracks[0].title,'Song B');assert.equal(draft.state.tracks[0].introHint,'');
+    assert.equal(draft.state.tracks[0].id,trackId);assert.equal(draft.state.tracks[0].title,'Song B');assert.equal(draft.state.tracks[0].introHint,'');assert.equal(draft.state.tracks[0].points,70);
     draft=(await runWizardStepCore(db,'a',draft,'mock','mock',signal,providers)).draft;
     await assert.rejects(publishWizard(db,'a',draft.id,draft.revision,true),WizardConflict);
     draft=await writeDraft(db,'a',draft.id,draft.revision,{...draft.state,review:{summary:'Готово',issues:[]}});
@@ -78,7 +78,7 @@ test('a failed hint replacement keeps the existing selected hint',async()=>{
     await pg.exec(schemaSql);await pg.exec("INSERT INTO \"user\"(id,name,email) VALUES ('a','A','a@example.test')");
     const created=await createDraft(db,'a');
     const state=normalizeSuggestions({...created.state,title:'Game',musicBrief:'Хиты 2000-х'},[{title:'Рок',musicBrief:'Рок-хиты'}]);
-    const track:WizardTrack={id:crypto.randomUUID(),categoryId:state.categories[0].id!,title:'Song',artist:'Band',youtubeId:'12345678901',points:10,startSeconds:0,hints:[hints.first],introHint:hints.first,verification:'verified',hintAttempts:0};
+    const track:WizardTrack={id:crypto.randomUUID(),categoryId:state.categories[0].id!,title:'Song',artist:'Band',youtubeId:'12345678901',points:10,startSeconds:0,hints:[hint],introHint:hint,verification:'verified',hintAttempts:0};
     const draft=await writeDraft(db,'a',created.id,0,{...state,confirmed:true,tracks:[track]});
     const result=await refreshWizardTrackCore(db,'a',draft,track.id,'refreshHint','mock','mock',new AbortController().signal,{...providers,createHintReviewer:()=>async()=>[]});
     assert.ok(result.warning);assert.deepEqual(result.draft.state.tracks[0],track);

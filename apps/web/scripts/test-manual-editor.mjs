@@ -40,8 +40,9 @@ try {
       assert.equal(data.songs.length,3);
       assert.equal(data.songs[0].title,savedTitle);
       assert.deepEqual(data.songs.map(song=>[song.category,song.points,song.introHint]),[
-        ['Дискотека',20,'Шутка 1'],['Дискотека',20,'Шутка 2'],['Рок-вечер',30,'Шутка 3'],
+        ['Дискотека',60,'Ручная подсказка'],['Дискотека',20,'Шутка 2'],['Рок-вечер',30,'Шутка 3'],
       ]);
+      assert.deepEqual(data.songs.map(song=>song.hints),[['Новая подсказка'],['Шутка 2'],['Шутка 3']]);
       assert.equal(data.categories.length,2);
       assert.ok(data.requestId);
       saved=data;
@@ -62,15 +63,15 @@ try {
       assert.equal(data.count,calls===1?2:1);
       assert.equal(data.existingSongs.length,calls===1?0:2);
       const offset=calls===1?0:2;
-      return route.fulfill({json:{songs:Array.from({length:data.count},(_,i)=>({title:'Song '+(offset+i+1),artist:'Artist '+(offset+i+1),youtubeId:String(offset+i+1).padStart(11,'0')}))}});
+      return route.fulfill({json:{songs:Array.from({length:data.count},(_,i)=>({title:'Song '+(offset+i+1),artist:'Artist '+(offset+i+1),points:offset+i===0?60:undefined,youtubeId:String(offset+i+1).padStart(11,'0')}))}});
     });
     await page.route('**/api/hints', async route=>{
       const data=route.request().postDataJSON();
       hintCalls++;
-      assert.equal(data.songs.length,3);
+      assert.equal(data.songs.length,hintCalls===1?3:1);
       assert.equal(data.style,'ironic');
-      assert.ok(data.workflowId);
-      const events=[{type:'batch',songs:data.songs.map((_,index)=>({index,hints:['Шутка '+(index+1),'Другой вариант '+(index+1),'Третий вариант '+(index+1)],needsReview:true}))},{type:'done'}];
+      assert.equal(Boolean(data.workflowId),hintCalls===1);
+      const events=[{type:'batch',songs:data.songs.map((_,index)=>({index,hints:[hintCalls===1?'Шутка '+(index+1):'Новая подсказка'],needsReview:true}))},{type:'done'}];
       return route.fulfill({contentType:'application/x-ndjson; charset=utf-8',body:events.map(event=>JSON.stringify(event)).join('\n')+'\n'});
     });
     await page.route('**/api/generation-session',route=>{closed++;return route.fulfill({json:{ok:true}})});
@@ -124,9 +125,9 @@ try {
     const dance=page.locator('.manual-category-card').filter({has:page.getByText('Дискотека',{exact:true})});
     const rock=page.locator('.manual-category-card').filter({has:page.getByText('Рок-вечер',{exact:true})});
     await dance.getByRole('spinbutton',{name:'Всего песен'}).fill('2');
-    await dance.getByRole('spinbutton',{name:'Баллы песни'}).fill('20');
+    await dance.getByRole('spinbutton',{name:'Баллы без оценки AI'}).fill('20');
     await rock.getByRole('spinbutton',{name:'Всего песен'}).fill('1');
-    await rock.getByRole('spinbutton',{name:'Баллы песни'}).fill('30');
+    await rock.getByRole('spinbutton',{name:'Баллы без оценки AI'}).fill('30');
     await page.getByText('Настройки шуток (необязательно)',{exact:true}).click();
     await page.getByRole('button',{name:/С иронией/}).click();
     assert.equal(await generate.isDisabled(),false);
@@ -143,6 +144,18 @@ try {
     assert.equal(calls,2);
     assert.equal(hintCalls,1);
     assert.equal(closed,1);
+    const firstHint=page.getByRole('textbox',{name:'Подсказка к песне 1',exact:true});
+    const firstHintEditor=page.locator('.hint-editor').filter({has:firstHint});
+    assert.equal(await firstHint.inputValue(),'Шутка 1');
+    assert.equal(await firstHintEditor.getByRole('group',{name:/Варианты/}).count(),0);
+    await firstHint.fill('Ручная подсказка');
+    await firstHintEditor.getByRole('button',{name:'✦ Сгенерировать подсказку',exact:true}).click();
+    await firstHintEditor.getByText('Подсказка AI: Новая подсказка',{exact:true}).waitFor();
+    assert.equal(await firstHint.inputValue(),'Ручная подсказка');
+    assert.equal(hintCalls,2);
+    await firstHintEditor.getByRole('button',{name:'Использовать подсказку AI',exact:true}).click();
+    assert.equal(await firstHint.inputValue(),'Новая подсказка');
+    await firstHint.fill('Ручная подсказка');
     if (mobile) {
       const editable = mobileSongs.locator('.mobile-song-card').first();
       await editable.getByRole('button',{name:'Посмотреть видео: Song 1',exact:true}).click();

@@ -7,6 +7,7 @@ export const generatedSongsSchema = z.object({
     artist: z.string(),
     youtubeUrl: z.string().nullable(),
     category: z.string().nullable(),
+    difficulty: z.number().int().nullable(),
   })),
 });
 

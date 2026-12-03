@@ -22,7 +22,7 @@ test('category workflow adds partial results, excludes duplicates and hints only
       calls++;
       if (calls === 1) return { songs: [
         { title: 'Old', artist: 'Band', youtubeId: 'abcdefghijk' },
-        { title: 'New', artist: 'Band', youtubeId: '12345678901' },
+        { title: 'New', artist: 'Band', youtubeId: '12345678901', points: 70 },
         { title: 'No video', artist: 'Band', youtubeId: '' },
       ] };
       assert.equal(request.existingSongs.length, 3);
@@ -31,7 +31,7 @@ test('category workflow adds partial results, excludes duplicates and hints only
     hints: async (request, onBatch) => {
       assert.equal(request.songs.length, 1);
       assert.equal(request.songs[0].title, 'New');
-      onBatch([{ index: 0, hints: ['a','b','c'], needsReview: true }]);
+      onBatch([{ index: 0, hints: ['a'], needsReview: true }]);
     },
     finish: async () => { finished++; },
   }, {
@@ -43,7 +43,9 @@ test('category workflow adds partial results, excludes duplicates and hints only
   assert.equal(result.added, 2);
   assert.equal(result.missingVideos, 1);
   assert.equal(result.hintsReady, 1);
-  assert.equal(additions[0].points, 20);
+  assert.equal(additions[0].points, 70);
+  assert.equal(additions[1].points, 20);
+  assert.equal(existing[0].points, 10);
   assert.deepEqual(hintIndices, [1]);
   assert.match(result.errors[0], /Временно недоступно/);
 });
@@ -51,7 +53,7 @@ test('hint stream failure keeps received batches and closes workflow', async () 
   let finished = false;
   const result = await runManualGeneration({ ...input, jobs: [jobs[0]] }, {
     search: async () => ({ songs: [{ title: 'A', artist:'B', youtubeId:'12345678901' },{ title: 'C', artist:'D', youtubeId:'12345678902' }] }),
-    hints: async (_request, onBatch) => { onBatch([{ index:0, hints:['a','b','c'], needsReview:true }]); throw new Error('Обрыв'); },
+    hints: async (_request, onBatch) => { onBatch([{ index:0, hints:['a'], needsReview:true }]); throw new Error('Обрыв'); },
     finish: async () => { finished = true; },
   }, { onSongs: () => {}, onHints: () => {}, onProgress: () => {} });
   assert.equal(finished, true);

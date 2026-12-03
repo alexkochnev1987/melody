@@ -1,48 +1,24 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { z } from 'zod';
-import { cleanGeneratedHints, generatedHintsSchema, mergeReviewedHints } from './generated-hints.ts';
+import { cleanGeneratedHint, generatedHintsSchema } from './generated-hints.ts';
 
-test('OpenAI output schema uses fixed object fields, not unsupported tuple prefixItems', () => {
+test('provider output expects exactly one string field per song', () => {
   const wireSchema = z.toJSONSchema(generatedHintsSchema);
   const json = JSON.stringify(wireSchema);
-  for (const forbidden of ['prefixItems', 'minItems', 'maxItems', 'minLength', 'maxLength']) {
-    assert.equal(json.includes(`"${forbidden}"`), false, `Unsupported OpenAI keyword: ${forbidden}`);
+  for (const forbidden of ['prefixItems', 'minItems', 'maxItems', 'minLength', 'maxLength', 'first', 'second', 'third']) {
+    assert.equal(json.includes(`"${forbidden}"`), false, `Unexpected schema field: ${forbidden}`);
   }
-  assert.match(json, /"first"/);
-  assert.match(json, /"second"/);
-  assert.match(json, /"third"/);
   assert.equal((wireSchema as { type?: string }).type, 'object');
+  const hint = 'На вечеринке не хватает часов.';
+  assert.deepEqual(generatedHintsSchema.parse({ songs: [{ index: 0, hint }] }), { songs: [{ index: 0, hint }] });
+  assert.equal(generatedHintsSchema.safeParse({ songs: [{ index: 0, hints: { first: hint } }] }).success, false);
 });
 
-test('a generated hint response is decoded into exactly three edited inputs', () => {
-  const result = generatedHintsSchema.parse({ songs: [{ index: 0, hints: {
-    first: 'Шутка про опоздание',
-    second: 'На вечеринке не хватает часов',
-    third: 'Очень неудобно ждать на танцполе',
-  } }] });
-  assert.deepEqual(cleanGeneratedHints(result.songs[0].hints, 'Hung Up', 'Madonna'), [
-    'Шутка про опоздание', 'На вечеринке не хватает часов', 'Очень неудобно ждать на танцполе',
-  ]);
-});
-
-test('missing, empty, oversized, and spoiler hints are rejected without clearing saved values', () => {
-  assert.equal(cleanGeneratedHints(undefined, 'A', 'B'), null);
-  assert.equal(cleanGeneratedHints({ first: '', second: 'Вторая', third: 'Третья' }, 'A', 'B'), null);
-  assert.equal(cleanGeneratedHints({ first: 'x'.repeat(221), second: 'Вторая', third: 'Третья' }, 'A', 'B'), null);
-  assert.equal(cleanGeneratedHints({ first: 'Madonna снова танцует', second: 'Вторая', third: 'Третья' }, 'Hung Up', 'Madonna'), null);
-});
-
-test('review retries preserve accepted slots and reject duplicates and spoilers', () => {
-  const first = mergeReviewedHints([null, null, null], {
-    first: 'Опять опоздали на вечеринку.',
-    second: 'Madonna снова танцует',
-    third: 'Опять опоздали на вечеринку!',
-  }, 'Hung Up', 'Madonna');
-  assert.deepEqual(first, ['Опять опоздали на вечеринку.', null, null]);
-  assert.deepEqual(mergeReviewedHints(first, {
-    first: 'Не заменяем готовый вариант.',
-    second: 'Часы опять подвели.',
-    third: 'На танцполе забыли про время.',
-  }, 'Hung Up', 'Madonna'), ['Опять опоздали на вечеринку.', 'Часы опять подвели.', 'На танцполе забыли про время.']);
+test('one hint is trimmed; invalid, non-Russian and spoiler hints are rejected', () => {
+  const hint = 'На вечеринке не хватает часов.';
+  assert.equal(cleanGeneratedHint('  '+hint+' ', 'Hung Up', 'Madonna'), hint);
+  for (const invalid of [undefined, '', 'т'.repeat(221), 'Only English', 'MADONNA снова танцует', 'Речь про Hung-Up.']) {
+    assert.equal(cleanGeneratedHint(invalid, 'Hung Up', 'Madonna'), null);
+  }
 });

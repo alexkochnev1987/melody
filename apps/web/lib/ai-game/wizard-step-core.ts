@@ -2,6 +2,7 @@ import type { DatabaseClient } from '../db';
 import type { generateSongs } from './song-generator';
 import type { createHintReviewer } from './hint-generator';
 import { generateHintBatch, runHintBatches } from '../hint-pipeline';
+import { generatedSongPoints } from './difficulty';
 import { songKey, songSelectionSchema } from './song-selection';
 import { nextWizardStep, videoIdSchema, wizardTrackSchema, type WizardDraft, type WizardState } from './wizard-model';
 import { writeDraft, requireDraft, WizardConflict } from './wizard-store';
@@ -31,7 +32,7 @@ export async function runWizardStepCore(db:DatabaseClient,owner:string,draft:Wiz
       for(const s of result.songs){
         if(additions.length>=step.count||seen.has(songKey(s)))continue;
         const id=videoIdSchema.safeParse(s.youtubeId).success&&!ids.has(s.youtubeId)?s.youtubeId:'';
-        const parsed=wizardTrackSchema.safeParse({id:crypto.randomUUID(),categoryId:c.id,title:s.title,artist:s.artist,youtubeId:id,points:c.points,startSeconds:0,hints:[],introHint:'',verification:id?'verified':'missing',hintAttempts:0});
+        const parsed=wizardTrackSchema.safeParse({id:crypto.randomUUID(),categoryId:c.id,title:s.title,artist:s.artist,youtubeId:id,points:generatedSongPoints(s.points,c.points),startSeconds:0,hints:[],introHint:'',verification:id?'verified':'missing',hintAttempts:0});
         if(!parsed.success)continue;
         seen.add(songKey(s));if(id)ids.add(id);additions.push(parsed.data);
       }
@@ -55,7 +56,7 @@ export async function runWizardStepCore(db:DatabaseClient,owner:string,draft:Wiz
       providers.createHintReviewer(key,current.state.humorStyle,current.state.humorBrief),results=>{
         queue=queue.then(async()=>{
           if(checkpointError)return;
-          const byId=new Map(results.flatMap(r=>r.hints.length===3&&selected[r.index] ? [[selected[r.index].id,r.hints] as const]:[]));
+          const byId=new Map(results.flatMap(r=>r.hints.length===1&&selected[r.index] ? [[selected[r.index].id,r.hints] as const]:[]));
           if(!byId.size)return;
           await save({...current.state,tracks:current.state.tracks.map(t=>{
             const hints=byId.get(t.id);
@@ -67,7 +68,7 @@ export async function runWizardStepCore(db:DatabaseClient,owner:string,draft:Wiz
     if(checkpointError)throw checkpointError;
     current=await requireDraft(db,owner,current.id,current.revision);
     const missing=current.state.tracks.filter(t=>step.trackIds.includes(t.id)&&!t.introHint).length;
-    return {draft:current,warning:missing?'Подсказки не готовы для '+missing+' песен. Готовые варианты сохранены.':''};
+    return {draft:current,warning:missing?'Подсказки не готовы для '+missing+' песен. Готовые подсказки сохранены.':''};
   } finally {abort.abort();await queue;}
 }
 
@@ -91,7 +92,7 @@ export async function refreshWizardTrackCore(db:DatabaseClient,owner:string,draf
     }else{
       const results=await generateHintBatch([{title:old.title,artist:old.artist,category:category.title}],0,AbortSignal.any([signal,AbortSignal.timeout(240000)]),providers.createHintReviewer(key,charged.state.humorStyle,charged.state.humorBrief));
       const hints=results[0]?.hints;
-      if(hints?.length!==3)return {draft:await requireDraft(db,owner,charged.id,charged.revision),warning:'Не удалось получить три новых подсказки. Исходная подсказка сохранена.'};
+      if(hints?.length!==1)return {draft:await requireDraft(db,owner,charged.id,charged.revision),warning:'Не удалось получить новую подсказку. Исходная подсказка сохранена.'};
       replacement={...old,hints,introHint:hints[0],hintAttempts:0};
     }
   }catch(error){
