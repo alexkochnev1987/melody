@@ -637,3 +637,82 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .room-management-actions button { min-width: 0; margin: 0; min-height: 44px; }
 .room-management-actions .room-delete { color: #ffb4b4; border: 1px solid #865051; }
 @media (max-width: 420px) { .room-management-actions { grid-template-columns: 1fr; } }
+
+/* Player auction: one scrollable information region, never a competing
+   scrollable bid form. Keep the primary action and navigation in reach. */
+.player-screen__information { display: contents; }
+.player-screen--auction { gap: 8px; padding-top: 6px; }
+.player-screen--auction .player-screen__information {
+  display: flex; flex: 1 1 0; min-height: 0; flex-direction: column;
+  gap: 8px; overflow-y: auto; overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.player-screen--auction .player-screen__information > * { flex: 0 0 auto; min-width: 0; }
+.player-screen--auction .player-screen__identity { display: none; }
+.player-screen--auction .player-screen__stats {
+  gap: 0; border: 1px solid #393b4e; border-radius: 12px; background: #1c1d2c;
+}
+.player-screen--auction .player-screen__stat { border: 0; background: none; padding: 6px 12px; gap: 2px; min-width: 0; }
+.player-screen--auction .player-screen__stat + .player-screen__stat { border-left: 1px solid #393b4e; border-radius: 0; }
+.player-screen--auction .player-screen__stat strong { font-size: clamp(20px, 5vw, 28px); overflow-wrap: anywhere; }
+.player-screen--auction .player-screen__gaps { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; font-size: 11px; }
+.player-screen--auction .player-screen__gaps > span { border: 0; padding: 0 4px; }
+.player-screen--auction .player-screen__center {
+  flex: 0 0 auto; overflow: visible; justify-content: flex-start; gap: 5px;
+}
+.player-screen--auction .player-screen__center h1 { font-size: clamp(20px, 5vw, 26px); }
+.player-screen--auction .player-screen__auction { padding: 0; }
+.auction-summary--compact { text-align: left; min-width: 0; overflow-wrap: anywhere; }
+.player-screen--auction .auction-summary--compact { background: transparent; padding: 0; border: 0; gap: 6px; }
+.auction-summary--compact .auction-summary__hint { background: #27243c; padding: 10px 12px; font-size: 15px; line-height: 1.4; }
+.auction-summary--compact .auction-summary__leader {
+  grid-template-columns: minmax(0, 1fr) auto; gap: 3px 8px;
+  align-items: center; padding: 8px 10px; background: #242635; border-radius: 10px;
+}
+.auction-summary--compact .auction-summary__label { grid-column: 1; }
+.auction-summary--compact .auction-summary__leader > strong { grid-column: 1; font-size: 15px; overflow-wrap: anywhere; }
+.auction-summary--compact .auction-summary__values { grid-column: 2; grid-row: 1 / 3; gap: 5px; flex-wrap: nowrap; }
+.auction-summary--compact .auction-summary__values div { display: flex; align-items: baseline; gap: 3px; flex-wrap: wrap; }
+.player-screen--auction .auction-summary--compact .auction-summary__values b { font-size: 18px; }
+.auction-summary--compact .auction-summary__divider { font-size: 15px; }
+.auction-summary--compact .auction-summary__empty { padding: 6px; }
+.player-screen--auction .player-screen__bid-action { flex: 0 0 auto; max-height: none; overflow: visible; background: #0d0e17; }
+.player-screen--auction .player-screen__navigation { flex: 0 0 auto; margin: 0; padding: 0; }
+.player-screen--auction .player-screen__navigation button { min-height: 44px; }
+.auction-bid-form__title { margin: 0; font-size: 14px; }
+.auction-bid-form .auction-bid-form__fields { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; }
+.auction-stepper { min-width: 0; background: #202231; border-radius: 10px; padding: 5px; }
+.auction-stepper label { text-align: center; margin-bottom: 4px; }
+.auction-stepper__controls { display: grid; grid-template-columns: 38px minmax(0,1fr) 38px; gap: 3px; align-items: center; }
+.player-screen__bid-action .auction-stepper__controls button { min-width: 0; min-height: 44px; padding: 0; font-size: 22px; }
+.player-screen__bid-action .auction-stepper__controls input {
+  min-width: 0; min-height: 44px; padding: 0 1px; margin: 0;
+  text-align: center; font-size: 17px; appearance: textfield; -moz-appearance: textfield;
+}
+.auction-stepper__controls input::-webkit-inner-spin-button,
+.auction-stepper__controls input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+.auction-bid-form__feedback { min-height: 2.7em; color: #b9bacb; font-size: 12px; line-height: 1.35; margin: 0; }
+.auction-bid-form__rules strong { color: #c7f763; }
+.auction-bid-form__rules b { color: #ffabad; }
+.player-screen__bid-action .auction-bid-form > button { min-height: 48px; }
+.player-screen__active-bid .player-screen__timer { font-size: clamp(32px, 10vw, 56px); color: #c7f763; font-weight: 800; font-variant-numeric: tabular-nums; }
+.player-screen__active-bid progress { width: min(230px, 100%); height: 8px; accent-color: #c7f763; }
+@media (max-width: 350px) {
+  .auction-stepper__controls { grid-template-columns: 34px minmax(0,1fr) 34px; gap: 2px; }
+  .player-screen__bid-action .auction-stepper__controls input { font-size: 16px; }
+  .auction-summary--compact .auction-summary__leader { grid-template-columns: minmax(0,1fr); }
+  .auction-summary--compact .auction-summary__values { grid-column: 1; grid-row: auto; justify-content: flex-start; }
+}
+@media (max-height: 420px) {
+  /* Landscape / keyboard: scroll the whole auction as a last resort rather
+     than hiding the clue behind an oversized fixed action area. */
+  .player-screen--auction { overflow-y: auto; }
+  .player-screen--auction .player-screen__information { flex: 0 0 auto; overflow: visible; }
+}
+
+@media (max-width: 750px) {
+  .player-shell:has(.player-screen--auction) > header { gap: 8px; flex-wrap: nowrap; }
+  .player-shell:has(.player-screen--auction) > header .brand { font-size: 22px; white-space: nowrap; }
+  .player-shell:has(.player-screen--auction) > header .profile-link { margin: 0 0 0 auto; font-size: 11px; }
+  .player-shell:has(.player-screen--auction) > header .text-button { margin-left: 0; font-size: 12px; }
+}

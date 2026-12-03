@@ -34,6 +34,13 @@ export default function PlayerScreen({ state, playerId, room, connected, busy, o
     ['openAnswer', 'secondBuzzed'].includes(state.status);
   const bidding = state.auctionEnabled === true && state.status === 'bidding';
   const preparing = state.auctionEnabled === true && state.status === 'selected';
+  const auctionLayout = !showTable && (bidding || preparing);
+  const remaining = Math.max(0, Math.ceil(state.remainingSeconds ?? state.currentBid?.seconds ?? 0));
+  const timer = `${String(Math.floor(remaining / 60)).padStart(2, '0')}:${String(remaining % 60).padStart(2, '0')}`;
+  const navigation = <nav aria-label="Навигация игрока" className="player-screen__navigation">
+    <button type="button" aria-pressed={!showTable} className={!showTable ? '' : 'secondary'} onClick={() => setShowTable(false)}>🎮 Игра</button>
+    <button type="button" aria-pressed={showTable} className={showTable ? '' : 'secondary'} onClick={() => setShowTable(true)}>🏆 Таблица</button>
+  </nav>;
   const onStop = () => {
     if (!view.canBuzz) return;
     if (typeof navigator.vibrate === 'function') navigator.vibrate(25);
@@ -41,7 +48,8 @@ export default function PlayerScreen({ state, playerId, room, connected, busy, o
   };
 
   return (
-    <section className={`player-screen${choosing && !showTable ? ' player-screen--choosing' : bidding || preparing ? ' player-screen--auction' : ''}`} aria-label="Экран игрока">
+    <section className={`player-screen${choosing && !showTable ? ' player-screen--choosing' : auctionLayout ? ' player-screen--auction' : ''}`} aria-label="Экран игрока">
+      <div className="player-screen__information">
       <div className="player-screen__meta">
         <span className="eyebrow">КОМНАТА {room}</span>
         <span className={connected ? 'connection' : 'connection offline'}>
@@ -77,10 +85,7 @@ export default function PlayerScreen({ state, playerId, room, connected, busy, o
           </>;
         })()}
       </div>
-      <nav aria-label="Навигация игрока" className="player-screen__navigation">
-        <button type="button" aria-pressed={!showTable} className={!showTable ? '' : 'secondary'} onClick={() => setShowTable(false)}>🎮 Игра</button>
-        <button type="button" aria-pressed={showTable} className={showTable ? '' : 'secondary'} onClick={() => setShowTable(true)}>🏆 Таблица</button>
-      </nav>
+      {!auctionLayout && navigation}
       {showTable && <section aria-label="Таблица результатов" className="player-screen__leaderboard">
         {[...state.players].sort((a,b) => b.score-a.score || a.name.localeCompare(b.name,'ru')).map((participant,index) =>
           <div key={participant.id} className={`player-screen__leaderboard-row${participant.id===playerId ? ' player-screen__leaderboard-row--self' : ''}`}>
@@ -88,20 +93,24 @@ export default function PlayerScreen({ state, playerId, room, connected, busy, o
           </div>)}
       </section>}
       {!showTable && <>
-      <div className="player-screen__center" aria-live="polite" aria-atomic="true">
-        <span className="player-screen__round">РАУНД {state.round} ИЗ {state.totalRounds} · {state.song.availablePoints ?? state.song.points} ОЧКОВ</span>
+      <div className="player-screen__center" aria-live="polite" aria-atomic={!auctionLayout}>
+        <span className="player-screen__round">РАУНД {state.round} ИЗ {state.totalRounds}{!auctionLayout && ` · ${state.song.availablePoints ?? state.song.points} ОЧКОВ`}</span>
         <h1>{choosing ? 'Твой выбор!' : view.title}</h1>
-        <p>{choosing ? 'Выбери категорию и мелодию' : view.description}</p>
+        {(!auctionLayout || !connected) && <p>{choosing ? 'Выбери категорию и мелодию' : view.description}</p>}
         {state.auctionEnabled && (state.status === 'playing' || state.status === 'buzzed') && state.currentBid &&
           <div className="player-screen__active-bid">
             <strong>{state.players.find(p => p.id === state.currentBid?.playerId)?.name ?? 'Игрок'} · {state.currentBid.points} очков / {state.currentBid.seconds} с</strong>
-            {state.status === 'playing' && <span>Осталось ~{Math.max(0, Math.ceil(state.remainingSeconds ?? state.currentBid.seconds))} с</span>}
+            {state.status === 'playing' && <>
+              <span className="player-screen__timer" aria-label="Оставшееся время">{timer}</span>
+              <progress aria-label="Оставшееся время фрагмента" max={state.currentBid.seconds} value={Math.min(remaining, state.currentBid.seconds)} />
+              <span>{state.playbackActive ? 'Осталось времени' : 'Ожидаем воспроизведение'}</span>
+            </>}
           </div>}
         {view.answer && choosing && state.song.title && <div className="player-screen__compact-result" role="status"><strong>{state.roundResult?.playerId === playerId ? `✓ Угадано · +${state.roundResult.points} очков` : 'Предыдущая мелодия'}</strong><span>{state.song.title} — {state.song.artist}</span></div>}
         {view.answer && !choosing && <RoundResult song={state.song} result={state.roundResult} players={state.players} />}
         {(bidding || preparing) && <div className="player-screen__auction">
           <AuctionSummary bid={state.currentBid} players={state.players}
-            category={state.song.category ?? 'Разное'} nominal={state.song.points} introHint={state.introHint} />
+            category={state.song.category ?? 'Разное'} nominal={state.song.points} introHint={state.introHint} compact />
         </div>}
         {state.revealedHints && state.revealedHints.length > 0 && !choosing &&
           <div className="player-screen__hints">
@@ -112,7 +121,10 @@ export default function PlayerScreen({ state, playerId, room, connected, busy, o
           <SongBoard compact songs={state.board ?? []} disabled={busy || !connected} onChoose={onChoose} />
         </div>}
       </div>
+      </>}
+      </div>
 
+      {!showTable && <>
       {bidding && <div className="player-screen__bid-action">
         {ownLeadingBid ? <div className="player-screen__bid-confirmation" role="status">
           <strong>✓ Твоя ставка принята</strong>
@@ -122,7 +134,7 @@ export default function PlayerScreen({ state, playerId, room, connected, busy, o
           {previousBid && <div className="player-screen__bid-previous" role="status">
             Твою ставку {previousBid.points} очков / {previousBid.seconds} секунд перебили.
           </div>}
-          <AuctionBidForm key={state.currentBid?.commandId ?? 'first'}
+          <AuctionBidForm key={state.song.id}
             bid={state.currentBid} players={state.players} category={state.song.category ?? 'Разное'}
             nominal={state.song.points} balance={state.players.find(p => p.id === playerId)?.score ?? 0}
             disabled={!connected || busy} onBid={onBid} />
@@ -142,6 +154,7 @@ export default function PlayerScreen({ state, playerId, room, connected, busy, o
         </button>
       </div>}
       </>}
+      {auctionLayout && navigation}
     </section>
   );
 }
