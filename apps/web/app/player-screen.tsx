@@ -35,6 +35,25 @@ export default function PlayerScreen({ state, playerId, room, connected, busy, o
   const bidding = state.auctionEnabled === true && state.status === 'bidding';
   const preparing = state.auctionEnabled === true && state.status === 'selected';
   const compact = (bidding || preparing) && !showTable;
+  const ranked = [...state.players].sort((a, b) => b.score - a.score || a.name.localeCompare(b.name, 'ru'));
+  const position = ranked.findIndex(participant => participant.id === playerId);
+  const ahead = position > 0 ? ranked[position - 1] : null;
+  const behind = position >= 0 && position + 1 < ranked.length ? ranked[position + 1] : null;
+  const neighbors = [
+    ...(ahead ? [{ player: ahead, gap: ahead.score - view.score, arrow: '↑', label: 'Игрок впереди' }] : []),
+    ...(behind ? [{ player: behind, gap: view.score - behind.score, arrow: '↓', label: 'Игрок позади' }] : []),
+  ];
+  const neighborGaps = neighbors.length > 0 && (
+    <div role="group" aria-label="Разница в очках с соседями по таблице" className="player-screen__neighbor-gaps">
+      {neighbors.map(({ player, gap, arrow, label }) => (
+        <div className="player-screen__neighbor-gap" key={player.id}>
+          <span role="img" aria-label={label}>{arrow}</span>
+          <span className="player-screen__neighbor-name" title={player.name}>{player.name}</span>
+          <strong>{gap === 0 ? 'поровну' : `${gap} очк.`}</strong>
+        </div>
+      ))}
+    </div>
+  );
   const onStop = () => {
     if (!view.canBuzz) return;
     if (typeof navigator.vibrate === 'function') navigator.vibrate(25);
@@ -67,24 +86,17 @@ export default function PlayerScreen({ state, playerId, room, connected, busy, o
         </div>
       </div>
 
-      <div aria-label="Разница до соседей по таблице" className="player-screen__gaps">
-        {(() => {
-          const ranked=[...state.players].sort((a,b)=>b.score-a.score||a.name.localeCompare(b.name,'ru'));
-          const position=ranked.findIndex(p=>p.id===playerId);
-          const above=position>0?ranked[position-1]:null;
-          const below=position>=0&&position<ranked.length-1?ranked[position+1]:null;
-          return <>
-            <span>↑ До следующего места: <strong>{above ? above.score-view.score+1 : 'Ты лидер'}</strong>{above?' очк.':''}</span>
-            <span>↓ Отрыв: <strong>{below ? view.score-below.score : 'Последнее место'}</strong>{below?' очк.':''}</span>
-          </>;
-        })()}
-      </div>
+      {!showTable && <div aria-label="Разница до соседей по таблице" className="player-screen__gaps">
+        <span>↑ До следующего места: <strong>{ahead ? ahead.score - view.score + 1 : 'Ты лидер'}</strong>{ahead ? ' очк.' : ''}</span>
+        <span>↓ Отрыв: <strong>{behind ? view.score - behind.score : 'Последнее место'}</strong>{behind ? ' очк.' : ''}</span>
+      </div>}
       <nav aria-label="Навигация игрока" className="player-screen__navigation">
         <button type="button" aria-pressed={!showTable} className={!showTable ? '' : 'secondary'} onClick={() => onShowTable(false)}>🎮 Игра</button>
         <button type="button" aria-pressed={showTable} className={showTable ? '' : 'secondary'} onClick={() => onShowTable(true)}>🏆 Таблица</button>
       </nav>
       {showTable && <section aria-label="Таблица результатов" className="player-screen__leaderboard">
-        {[...state.players].sort((a,b) => b.score-a.score || a.name.localeCompare(b.name,'ru')).map((participant,index) =>
+        {neighborGaps}
+        {ranked.map((participant,index) =>
           <div key={participant.id} className={`player-screen__leaderboard-row${participant.id===playerId ? ' player-screen__leaderboard-row--self' : ''}`}>
             <span>{index+1}. {participant.name}{participant.id===playerId?' (ты)':''}</span><strong>{participant.score}</strong>
           </div>)}
@@ -103,6 +115,7 @@ export default function PlayerScreen({ state, playerId, room, connected, busy, o
         {(bidding || preparing) && <div className="player-screen__auction">
           <AuctionSummary bid={state.currentBid} players={state.players}
             category={state.song.category ?? 'Разное'} nominal={state.song.points} introHint={state.introHint} compact />
+          {neighborGaps && <div className="player-screen__auction-gaps">{neighborGaps}</div>}
         </div>}
         {state.revealedHints && state.revealedHints.length > 0 && !choosing &&
           <div className="player-screen__hints">

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 export async function testPlayerAuction(browser, origin) {
   const room = 'PLAY01';
   const self = { id: 'you', name: 'Саша', score: 300 };
-  const leader = { id: 'other', name: 'Марина', score: 300 };
+  const leader = { id: 'other', name: 'Марина', score: 320 };
+  const behind = { id: 'behind', name: 'Ира', score: 290 };
   const hint = 'Эту мелодию включают, когда до конца вечеринки остаётся всего несколько минут. В кухне ещё кто-то танцует, а друзья уже ищут ключи и пытаются вспомнить, как добрались сюда. Песня звучит так бодро, что все остаются!'.padEnd(220, '!');
   assert.equal(hint.length, 220);
   for (const [width, height] of [[320, 568], [375, 667], [393, 852], [430, 932], [1280, 800]]) {
@@ -11,7 +12,7 @@ export async function testPlayerAuction(browser, origin) {
     const page = await browser.newPage({ viewport: { width, height }, isMobile: mobile, hasTouch: mobile });
     let snapshot = {
       id: room, revision: 1, status: 'bidding', auctionEnabled: true,
-      round: 1, totalRounds: 4, players: [self, leader], winnerId: null,
+      round: 1, totalRounds: 4, players: [self, leader, behind], winnerId: null,
       clock: { active: false, elapsedMs: 0, startedAt: null, confirmedAt: null }, serverNow: Date.now(),
       blockedPlayerIds: [], playbackActive: false, revealedHints: [], introHint: hint,
       song: { id: 'song-1', points: 10, availablePoints: 10, category: 'Поп' },
@@ -54,6 +55,7 @@ export async function testPlayerAuction(browser, origin) {
       assert.equal(await points.inputValue(), '30');
       assert.equal(await seconds.inputValue(), '10');
 
+      const gaps = page.getByRole('group', { name: 'Разница в очках с соседями по таблице' });
       if (mobile) {
         const fullyVisible = async locator => {
           const box = await locator.boundingBox();
@@ -65,6 +67,14 @@ export async function testPlayerAuction(browser, origin) {
         await fullyVisible(hintBlock);
         await fullyVisible(page.locator('.auction-summary__leader'));
         await fullyVisible(submit);
+        if (height >= 740) {
+          await gaps.getByText('Марина').waitFor();
+          assert.ok(await gaps.getByText('20 очк.').isVisible());
+          assert.ok(await gaps.getByText('10 очк.').isVisible());
+          await fullyVisible(gaps);
+        } else {
+          assert.equal(await gaps.isVisible(), false, 'Short auction must not give up space for rank gaps');
+        }
         const box = await submit.boundingBox();
         assert.ok(height - box.y - box.height <= 16, 'Submit stays at bottom');
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
@@ -90,7 +100,13 @@ export async function testPlayerAuction(browser, origin) {
         await page.getByRole('button', { name: 'Таблица →' }).click();
         await page.getByRole('region', { name: 'Таблица результатов' }).waitFor();
         assert.equal(await submit.isVisible(), false);
-        publish({ currentBid: { ...snapshot.currentBid, commandId: 'new-lead', points: 50 } });
+        assert.ok(await gaps.getByText('20 очк.').isVisible());
+        assert.ok(await gaps.getByText('10 очк.').isVisible());
+        publish({
+          currentBid: { ...snapshot.currentBid, commandId: 'new-lead', points: 50 },
+          players: [self, { ...leader, score: 300 }, behind],
+        });
+        await gaps.getByText('поровну', { exact: true }).waitFor();
         await page.getByRole('button', { name: '← К игре' }).click();
         assert.equal(await points.inputValue(), '40');
         assert.equal(await seconds.inputValue(), '9');

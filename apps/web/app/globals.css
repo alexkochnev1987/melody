@@ -730,3 +730,20 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .invite-entry__switch { background: transparent; color: #c7f763; min-height: 44px; }
 .invite-entry .room-recover-by-code { margin-top: 0; }
 .invite-entry .room-recover-by-code summary { min-height: 44px; align-content: center; }
+
+
+/* Match-day score gaps should never crowd the auction on a short phone. */
+.player-screen__auction-gaps { display: none; }
+.player-screen__neighbor-gaps {
+  display: flex; width: 100%; gap: 6px; min-width: 0;
+  color: #b9bacb; font-size: .75rem; line-height: 1.35;
+}
+.player-screen__neighbor-gap {
+  flex: 1 1 0; display: flex; align-items: baseline; gap: 5px;
+  min-width: 0; padding: 6px 8px; border: 1px solid #393b4e; border-radius: 8px;
+}
+.player-screen__neighbor-gap > strong { color: #edf2d7; white-space: nowrap; }
+.player-screen__neighbor-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 750px) and (min-height: 740px) {
+  .player-screen__auction-gaps { display: block; min-width: 0; }
+}
