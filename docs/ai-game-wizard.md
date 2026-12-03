@@ -2,8 +2,10 @@
 
 Base: Release A. Keep /admin, existing sets, and rooms independent.
 New route: /admin/ai-game; authenticated API /api/ai-game; server-side
-feature flag AI_GAME_WIZARD_ENABLED=true, disabled by default. The catalog
-link is only displayed when the server enables the flag.
+feature flag AI_GAME_WIZARD_ENABLED. Following the production rollout,
+Vercel Production defaults to enabled; other environments default to disabled.
+An explicit AI_GAME_WIZARD_ENABLED=false disables the feature in any environment.
+An explicit true enables it. The catalog link follows the server-side flag.
 
 ## Workflow
 1. Create a versioned PostgreSQL draft (one per account), optionally ask AI
