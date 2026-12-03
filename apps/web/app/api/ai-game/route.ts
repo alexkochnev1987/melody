@@ -76,7 +76,8 @@ export async function POST(req: Request) {
           const identityChanged=action.track.title!==old.title||action.track.artist!==old.artist;
           tracks=tracks.map(t=>t.id!==old.id?t:{...t,...action.track,
             hints:identityChanged?[]:action.track.hints,
-            introHint:identityChanged&&action.track.introHint===old.introHint?'':action.track.introHint,
+            hintSourceUrl:!identityChanged && old.hints.length === 1 && action.track.hints.length === 1 && old.hints[0] === action.track.hints[0] ? old.hintSourceUrl : undefined,
+            introHint:identityChanged&&old.hints.includes(action.track.introHint)?'':action.track.introHint,
             verification:!action.track.youtubeId?'missing':action.track.youtubeId===old.youtubeId&&!identityChanged?old.verification:'manual',hintAttempts:0});
         }
       }
@@ -91,7 +92,7 @@ export async function POST(req: Request) {
       if(Boolean(category)===Boolean(track))throw new WizardConflict('Выбери категорию или песню.',400);
       return json({draft:await save({...state,review:null,
         searchAttempts:category?{...state.searchAttempts,[category.id!]:0}:state.searchAttempts,
-        tracks:track?state.tracks.map(t=>t.id===track.id?{...t,hintAttempts:0,hints:[],introHint:''}:t):state.tracks})});
+        tracks:track?state.tracks.map(t=>t.id===track.id?{...t,hintAttempts:0,hints:[],introHint:'',hintSourceUrl:undefined}:t):state.tracks})});
     }
     if (state.calls>=(action.action==='review'?MAX_WIZARD_CALLS:MAX_WIZARD_CALLS-1)) throw new WizardConflict('Лимит AI-операций для черновика исчерпан. Дополни игру вручную.',429);
     if (!canSuggestCategories(state)) throw new WizardConflict('Опиши музыку для всей игры (от 5 символов).',400);

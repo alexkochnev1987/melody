@@ -56,11 +56,11 @@ export async function runWizardStepCore(db:DatabaseClient,owner:string,draft:Wiz
       providers.createHintReviewer(key,current.state.humorStyle,current.state.humorBrief),results=>{
         queue=queue.then(async()=>{
           if(checkpointError)return;
-          const byId=new Map(results.flatMap(r=>r.hints.length===1&&selected[r.index] ? [[selected[r.index].id,r.hints] as const]:[]));
+          const byId=new Map(results.flatMap(r=>r.hints.length===1&&selected[r.index] ? [[selected[r.index].id,r] as const]:[]));
           if(!byId.size)return;
           await save({...current.state,tracks:current.state.tracks.map(t=>{
-            const hints=byId.get(t.id);
-            return hints?{...t,hints,introHint:hints[0]}:t;
+            const result=byId.get(t.id);
+            return result?{...t,hints:result.hints,introHint:result.hints[0],hintSourceUrl:result.sourceUrl}:t;
           })});
         }).catch(error=>{checkpointError=error;abort.abort();});
       },error=>console.error('Wizard hint batch failed:',error instanceof Error?error.name:'UnknownError'));
@@ -88,12 +88,12 @@ export async function refreshWizardTrackCore(db:DatabaseClient,owner:string,draf
       const result=await providers.generateSongs(input,key,youtubeKey!,signal);
       const candidate=result.songs.find(s=>videoIdSchema.safeParse(s.youtubeId).success&&!charged.state.tracks.some(t=>songKey(t)===songKey(s)||t.youtubeId===s.youtubeId));
       if(!candidate)return {draft:await requireDraft(db,owner,charged.id,charged.revision),warning:'Не найдено подходящей замены. Исходная песня сохранена.'};
-      replacement=wizardTrackSchema.parse({...old,title:candidate.title,artist:candidate.artist,youtubeId:candidate.youtubeId,verification:'verified',startSeconds:0,hints:[],introHint:'',hintAttempts:0});
+      replacement=wizardTrackSchema.parse({...old,title:candidate.title,artist:candidate.artist,youtubeId:candidate.youtubeId,verification:'verified',startSeconds:0,hints:[],introHint:'',hintSourceUrl:undefined,hintAttempts:0});
     }else{
       const results=await generateHintBatch([{title:old.title,artist:old.artist,category:category.title}],0,AbortSignal.any([signal,AbortSignal.timeout(240000)]),providers.createHintReviewer(key,charged.state.humorStyle,charged.state.humorBrief));
       const hints=results[0]?.hints;
       if(hints?.length!==1)return {draft:await requireDraft(db,owner,charged.id,charged.revision),warning:'Не удалось получить новую подсказку. Исходная подсказка сохранена.'};
-      replacement={...old,hints,introHint:hints[0],hintAttempts:0};
+      replacement={...old,hints,introHint:hints[0],hintSourceUrl:results[0]?.sourceUrl,hintAttempts:0};
     }
   }catch(error){
     if(error instanceof WizardConflict)throw error;

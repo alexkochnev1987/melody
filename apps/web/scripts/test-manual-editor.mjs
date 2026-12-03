@@ -5,6 +5,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { testRoomTransport } from './test-room-transport.mjs';
 import { testPlayerAuction } from './test-player-auction.mjs';
 import { testPlayerEntry } from './test-player-entry.mjs';
+import { testQuickHints } from './test-quick-hints.mjs';
 import { testHostAuction } from './test-host-auction.mjs';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(process.env.PLAYWRIGHT_MODULE).href : 'playwright');
@@ -42,7 +43,8 @@ try {
       assert.deepEqual(data.songs.map(song=>[song.category,song.points,song.introHint]),[
         ['Дискотека',60,'Ручная подсказка'],['Дискотека',20,'Шутка 2'],['Рок-вечер',30,'Шутка 3'],
       ]);
-      assert.deepEqual(data.songs.map(song=>song.hints),[['Новая подсказка'],['Шутка 2'],['Шутка 3']]);
+      assert.deepEqual(data.songs.map(song=>song.hints),[mobile?[]:['Новая подсказка'],['Шутка 2'],['Шутка 3']]);
+      assert.deepEqual(data.songs.map(song=>Boolean(song.hintSourceUrl)),[!mobile,true,true]);
       assert.equal(data.categories.length,2);
       assert.ok(data.requestId);
       saved=data;
@@ -71,7 +73,7 @@ try {
       assert.equal(data.songs.length,hintCalls===1?3:1);
       assert.equal(data.style,'ironic');
       assert.equal(Boolean(data.workflowId),hintCalls===1);
-      const events=[{type:'batch',songs:data.songs.map((_,index)=>({index,hints:[hintCalls===1?'Шутка '+(index+1):'Новая подсказка'],needsReview:true}))},{type:'done'}];
+      const events=[{type:'batch',songs:data.songs.map((_,index)=>({index,hints:[hintCalls===1?'Шутка '+(index+1):'Новая подсказка'],sourceUrl:'https://www.theguardian.com/music/2024/01/01/example',needsReview:true}))},{type:'done'}];
       return route.fulfill({contentType:'application/x-ndjson; charset=utf-8',body:events.map(event=>JSON.stringify(event)).join('\n')+'\n'});
     });
     await page.route('**/api/generation-session',route=>{closed++;return route.fulfill({json:{ok:true}})});
@@ -147,6 +149,7 @@ try {
     const firstHint=page.getByRole('textbox',{name:'Подсказка к песне 1',exact:true});
     const firstHintEditor=page.locator('.hint-editor').filter({has:firstHint});
     assert.equal(await firstHint.inputValue(),'Шутка 1');
+    assert.equal(await firstHintEditor.getByRole('link',{name:'Источник подсказки',exact:true}).getAttribute('href'),'https://www.theguardian.com/music/2024/01/01/example');
     assert.equal(await firstHintEditor.getByRole('group',{name:/Варианты/}).count(),0);
     await firstHint.fill('Ручная подсказка');
     await firstHintEditor.getByRole('button',{name:'✦ Сгенерировать подсказку',exact:true}).click();
@@ -173,6 +176,7 @@ try {
     console.log('Manual editor browser smoke passed at '+width+'px');
     await page.close();
   }
+  await testQuickHints(browser, origin);
   await testRoomTransport(browser, origin);
   await testPlayerAuction(browser, origin);
   await testPlayerEntry(browser, origin);

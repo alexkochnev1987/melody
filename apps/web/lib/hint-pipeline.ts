@@ -1,10 +1,11 @@
 import { cleanGeneratedHint, type generatedHintsSchema } from './generated-hints';
 import type { z } from 'zod';
+import { publisherSourceUrl } from './ai-game/hint-evidence-fetch';
 import type { HintResult } from './hint-stream';
 
 type Song = { title: string; artist: string; category: string };
 type PendingSong = Song & { index: number };
-type ReviewedSongs = z.infer<typeof generatedHintsSchema>['songs'];
+type ReviewedSongs = (z.infer<typeof generatedHintsSchema>['songs'][number] & { sourceUrl: string })[];
 type Review = (songs: PendingSong[], signal: AbortSignal) => Promise<ReviewedSongs>;
 
 export async function generateHintBatch(
@@ -15,7 +16,7 @@ export async function generateHintBatch(
   onError: (error: unknown) => void = () => {},
 ): Promise<HintResult[]> {
   const songs = batch.map((song, i) => ({ ...song, index: offset + i }));
-  const accepted = new Map<number, string>();
+  const accepted = new Map<number, { hint: string; sourceUrl: string }>();
   let pending = songs;
   for (let attempt = 0; attempt < 3 && pending.length && !signal.aborted; attempt++) {
     try {
@@ -24,7 +25,8 @@ export async function generateHintBatch(
         const matches = reviewed.filter(item => item.index === song.index);
         if (matches.length !== 1) continue;
         const hint = cleanGeneratedHint(matches[0].hint, song.title, song.artist);
-        if (hint) accepted.set(song.index, hint);
+        const sourceUrl = publisherSourceUrl(matches[0].sourceUrl);
+        if (hint && sourceUrl) accepted.set(song.index, { hint, sourceUrl });
       }
       pending = pending.filter(song => !accepted.has(song.index));
     } catch (error) {
@@ -32,8 +34,8 @@ export async function generateHintBatch(
     }
   }
   return songs.map(song => {
-    const hint = accepted.get(song.index);
-    return { index: song.index, hints: hint ? [hint] : [], needsReview: true, ...(!hint
+    const item = accepted.get(song.index);
+    return { index: song.index, hints: item ? [item.hint] : [], needsReview: true, ...(item?.sourceUrl ? { sourceUrl: item.sourceUrl } : {}), ...(!item
       ? { warning: 'Нет подходящей подсказки по источникам; попробуйте ещё раз или добавьте вручную' } : {}) };
   });
 }

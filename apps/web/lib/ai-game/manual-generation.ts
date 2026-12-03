@@ -5,7 +5,7 @@ import { songKey } from './song-selection';
 import { generatedSongPoints } from './difficulty';
 import { musicKey } from './categories';
 
-export type EditorTrack = { title: string; artist: string; youtubeId: string; points: number; startSeconds?: number; category?: string; hints?: string[]; introHint?: string };
+export type EditorTrack = { title: string; artist: string; youtubeId: string; points: number; startSeconds?: number; category?: string; hints?: string[]; introHint?: string; hintSourceUrl?: string | null };
 export type CategoryJob = { category: EditableCategory; count: number; points: number };
 export type GenerationSummary = { requested: number; added: number; missingVideos: number; hintsReady: number; errors: string[] };
 export type SearchRequest = {
@@ -21,7 +21,7 @@ type Services = {
 };
 type Callbacks = {
   onSongs: (songs: EditorTrack[]) => void;
-  onHints: (updates: { index: number; track: EditorTrack; hints: string[] }[]) => void;
+  onHints: (updates: { index: number; track: EditorTrack; hints: string[]; sourceUrl?: string }[]) => void;
   onProgress: (progress: string) => void;
 };
 
@@ -84,12 +84,12 @@ export async function runManualGeneration(
           workflowId, style, humorBrief,
           songs: batch.map(({ track }) => ({ title: track.title, artist: track.artist, category: track.category || 'Разное' })),
         }, results => {
-          const updates: { index: number; track: EditorTrack; hints: string[] }[] = [];
+          const updates: { index: number; track: EditorTrack; hints: string[]; sourceUrl?: string }[] = [];
           for (const result of results) {
             const item = batch[result.index];
             if (!item || result.hints.length !== 1 || completed.has(item.index)) continue;
             completed.add(item.index);
-            updates.push({ ...item, hints: result.hints });
+            updates.push({ ...item, hints: result.hints, sourceUrl: result.sourceUrl });
           }
           if (updates.length) callbacks.onHints(updates);
           summary.hintsReady = completed.size;

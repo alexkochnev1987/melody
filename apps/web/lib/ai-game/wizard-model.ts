@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { categoryNameSchema, categoryBriefSchema, musicKey } from './categories';
 import { gameMetadataSchema } from './game-metadata';
-import { songInput } from '../song-input';
+import { hintSourceUrlSchema, songInput } from '../song-input';
+import { discardGeneratedHint } from '../hint-source';
 import { humorStyleSchema } from '../humor-style';
 import { songKey } from './song-selection';
 
@@ -37,6 +38,7 @@ export const wizardTrackInputSchema = songInput.omit({category:true}).extend({
   youtubeId: z.union([z.literal(''),videoIdSchema]),
 });
 export const wizardTrackSchema = wizardTrackInputSchema.extend({
+  hintSourceUrl: hintSourceUrlSchema,
   id: z.string().uuid(),
   categoryId: z.string().uuid(),
   verification: z.enum(['verified','missing','manual']),
@@ -139,7 +141,7 @@ export function applyWizardConfig(previous:WizardState, input:WizardConfig, disc
   const changed=JSON.stringify(wizardConfigSchema.parse(previous))!==JSON.stringify(next);
   const humorChanged=previous.humorStyle!==next.humorStyle||previous.humorBrief!==next.humorBrief;
   return wizardStateSchema.parse({...previous,...next,
-    tracks:humorChanged?tracks.map(t=>({...t,hints:[],introHint:'',hintAttempts:0})):tracks,
+    tracks:humorChanged?tracks.map(t=>({...t,...discardGeneratedHint(t),hintAttempts:0})):tracks,
     searchAttempts,confirmed:changed?false:previous.confirmed,review:changed?null:previous.review,
     dialogue:previous.musicBrief!==next.musicBrief?null:previous.dialogue});
 }

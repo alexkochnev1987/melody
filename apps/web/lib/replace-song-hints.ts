@@ -5,12 +5,13 @@ export type HintUpdate = {
   youtubeId: string;
   hints: string[];
   introHint?: string;
+  hintSourceUrl?: string | null;
 };
 
 /** Returns a new songs array with ONLY the specified hints changed.
  * Optimistic identity check prevents applying a stale index after a song reorder.
  */
-export function replaceSongHints<T extends { title: string; artist: string; youtubeId: string; hints?: string[]; introHint?: string }>(
+export function replaceSongHints<T extends { title: string; artist: string; youtubeId: string; hints?: string[]; introHint?: string; hintSourceUrl?: string | null }>(
   songs: T[],
   updates: HintUpdate[],
 ): T[] {
@@ -26,7 +27,11 @@ export function replaceSongHints<T extends { title: string; artist: string; yout
       current.youtubeId !== update.youtubeId) {
       throw new Error('Список песен изменился. Обновите игру перед сохранением подсказок');
     }
-    copy[update.index] = { ...current, hints: [...update.hints],
+    const unchanged = current.hints?.length === 1 && current.hints[0] === update.hints[0];
+    const hintSourceUrl = update.hints.length === 1
+      ? update.hintSourceUrl ?? (update.hintSourceUrl === undefined && unchanged ? current.hintSourceUrl : undefined)
+      : undefined;
+    copy[update.index] = { ...current, hints: [...update.hints], ...(hintSourceUrl !== undefined || current.hintSourceUrl !== undefined ? { hintSourceUrl } : {}),
       ...(update.introHint !== undefined ? { introHint: update.introHint } : {}) };
   }
   return copy;
