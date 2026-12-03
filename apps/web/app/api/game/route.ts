@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { database } from '@/lib/db';
 import { applyCommand, createGame, publicGame, type Game, type Command } from '@/lib/game';
 import { getAuth } from '@/lib/auth';
+import { roomSnapshot } from '@/lib/game-realtime';
+import { publishRoomChange } from '@/lib/room-pubsub';
 import { songInput } from '@/lib/song-input';
 import { getGuestIdentity } from '@/lib/guest-identity';
 import { findGuestPlayer } from '@/lib/room-recovery';
@@ -47,9 +49,10 @@ export async function GET(req: Request) {
   const db = await database();
   const row = (await db.query<Row>('SELECT state, host_token FROM rooms WHERE id = $1', [room])).rows[0];
   if (!row) return reply({ error: 'Комната не найдена' }, 404);
+  const snapshot = roomSnapshot(row.state);
   return reply(token(req) && token(req) === row.host_token
-    ? { ...publicGame(row.state), hostSong: row.state.songs[row.state.songIndex] }
-    : publicGame(row.state));
+    ? { ...snapshot, hostSong: row.state.songs[row.state.songIndex] }
+    : snapshot);
 }
 
 export async function POST(req: Request) {
@@ -166,6 +169,7 @@ export async function POST(req: Request) {
         };
         await tx.query('INSERT INTO room_players (room_id,token,player_id) VALUES ($1,$2,$3)', [body.room, playerToken, playerId]);
         await tx.query('UPDATE rooms SET state=$2 WHERE id=$1', [body.room, JSON.stringify(persisted)]);
+        await publishRoomChange(tx, row.state, persisted);
         return reply({
           room: body.room, token: playerToken, playerId, recoveryCode: code,
         }, 200, identity.setCookie);
@@ -189,6 +193,7 @@ export async function POST(req: Request) {
       }
       const game = applyCommand(row.state, command);
       await tx.query('UPDATE rooms SET state=$2 WHERE id=$1', [body.room, JSON.stringify(game)]);
+      await publishRoomChange(tx, row.state, game);
       return reply(publicGame(game));
     });
   } catch (error) {
