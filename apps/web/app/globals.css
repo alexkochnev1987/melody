@@ -730,3 +730,57 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .invite-entry__switch { background: transparent; color: #c7f763; min-height: 44px; }
 .invite-entry .room-recover-by-code { margin-top: 0; }
 .invite-entry .room-recover-by-code summary { min-height: 44px; align-content: center; }
+
+/* The host's mobile table and auction share the same action bar. */
+.host-view-toggle, .host-table-pane, .host-sticky-bid { display: none; }
+.host-private-answer { display: grid; justify-content: stretch; gap: 6px; }
+.host-private-answer .eyebrow { color: #c7f763; }
+.host-other-actions summary, .host-alternate-song summary {
+  display: list-item; cursor: pointer; min-height: 44px; padding: 10px 0;
+  color: #c7f763; font-weight: 700;
+}
+.host-other-actions button { margin-top: 6px; }
+.host-reload { order: -1; }
+.host-ranking { list-style: none; padding: 0; margin: 0; }
+.host-ranking .score { gap: 8px; padding: 8px; min-height: 43px; }
+.host-ranking .score--bidder { background: #303e2b; border-radius: 8px; }
+.host-ranking .rank { min-width: 20px; font-variant-numeric: tabular-nums; }
+.host-ranking strong { min-width: 0; overflow-wrap: anywhere; }
+.host-ranking small { display: block; color: #c7f763; font-weight: 400; }
+.host-ranking__title { display: flex; flex-wrap: wrap; gap: 3px 12px; align-items: baseline; justify-content: space-between; }
+.host-ranking__title h2 { font-size: 19px; margin: 0 0 8px; }
+.host-ranking__title span { font-size: 12px; }
+@media (max-width: 750px) {
+  .shell:has(.host-auction-grid) > header { height: 56px; min-height: 56px; padding-block: 4px; margin-bottom: 8px; }
+  .host-auction-console {
+    display: flex; flex-direction: column; min-height: 0;
+    height: calc(100dvh - 64px - env(safe-area-inset-bottom));
+    min-height: 390px;
+    padding: 10px;
+  }
+  .host-auction-console .host-round-header { flex: 0 0 auto; }
+  .host-auction-console .game-top h1 { margin: 3px 0 0; }
+  .host-auction-console .host-round-header > .muted { font-size: 13px; margin: 3px 0 8px; }
+  .host-auction-console .status { padding: 8px; margin: 5px 0 8px; font-size: 14px; }
+  .host-view-toggle { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 3px; border: 1px solid #393b4e; border-radius: 12px; margin-bottom: 6px; }
+  .host-view-toggle button { padding: 6px; min-height: 44px; }
+  .host-auction-console .host-round-body, .host-table-pane {
+    flex: 1 1 auto; min-height: 0; overflow-y: auto;
+    overscroll-behavior-y: contain; scroll-padding: 7px;
+  }
+  .host-table-pane { display: block; padding: 6px 2px; }
+  .host-auction-console .host-round-body--table, .host-auction-grid .host-side-ranking { display: none; }
+  .host-auction-console .actions { position: static; flex-shrink: 0; gap: 6px; padding-bottom: 3px; border-top: 1px solid #393b4e; }
+  .host-auction-console .actions button { padding: 7px; }
+  .host-sticky-bid { display: block; margin: 0; overflow-wrap: anywhere; }
+  .host-auction-console .auction-summary { margin: 6px 0; padding: 9px; gap: 7px; }
+  .host-auction-console .auction-summary__hint { padding: 8px; }
+}
+.host-auction-error { margin: 0; color: #ffabae; font-size: 13px; overflow-wrap: anywhere; }
+@media (max-width: 750px) {
+  .shell:has(.host-auction-grid) > header > .profile-link { display: none; }
+  .shell:has(.host-auction-grid) > header > .admin-link { margin: 0 0 0 auto; }
+  .shell:has(.host-auction-grid) > header > .text-button { margin-left: 4px; min-height: 44px; }
+  .host-auction-console .status, .host-auction-console .auction-summary__leader { display: none; }
+  .host-auction-console .auction-summary__hint { overflow-wrap: anywhere; }
+}

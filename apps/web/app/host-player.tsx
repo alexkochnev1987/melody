@@ -4,7 +4,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 
 declare global { interface Window { onYouTubeIframeAPIReady?: () => void } }
 
-export type HostPlayerHandle = { play: () => boolean; pause: () => void; replay: () => boolean };
+export type HostPlayerHandle = { play: () => boolean; pause: () => void; replay: () => boolean; remainingSeconds: () => number | null };
 type Props = {
   videoId: string;
   startSeconds: number;
@@ -21,12 +21,25 @@ let apiPromise: Promise<void> | undefined;
 function loadYouTube(): Promise<void> {
   if (window.YT?.Player) return Promise.resolve();
   if (!apiPromise) apiPromise = new Promise<void>((resolve, reject) => {
-    const oldReady = window.onYouTubeIframeAPIReady;
-    const timer = window.setTimeout(() => reject(new Error('YouTube API timeout')), 15000);
-    window.onYouTubeIframeAPIReady = () => { clearTimeout(timer); oldReady?.(); resolve(); };
+    const previous = window.onYouTubeIframeAPIReady;
     const script = document.createElement('script');
+    const fail = () => {
+      clearTimeout(timer);
+      if (window.onYouTubeIframeAPIReady === ready) window.onYouTubeIframeAPIReady = previous;
+      script.remove();
+      reject(new Error('YouTube API unavailable'));
+    };
+    const ready = () => {
+      if (!window.YT?.Player) return fail();
+      clearTimeout(timer);
+      window.onYouTubeIframeAPIReady = previous;
+      previous?.();
+      resolve();
+    };
+    const timer = window.setTimeout(fail, 15000);
+    window.onYouTubeIframeAPIReady = ready;
     script.src = 'https://www.youtube.com/iframe_api';
-    script.onerror = () => { clearTimeout(timer); reject(new Error('YouTube API unavailable')); };
+    script.onerror = fail;
     document.head.appendChild(script);
   }).catch(error => { apiPromise = undefined; throw error; });
   return apiPromise;
@@ -49,7 +62,9 @@ const HostPlayer = forwardRef<HostPlayerHandle, Props>(function HostPlayer({
       Math.max(0, listenSeconds - initialRemainingSeconds) : 0,
   );
 
+  const remaining = useRef<number | null>(null);
   useImperativeHandle(ref, () => ({
+    remainingSeconds: () => remaining.current,
     play: () => {
       if (!ready.current || !player.current) return false;
       player.current.playVideo();
@@ -73,12 +88,26 @@ const HostPlayer = forwardRef<HostPlayerHandle, Props>(function HostPlayer({
     let playedSeconds = initialPlayed.current;
     let lastPosition: number | null = null;
     let expired = false;
+    let failed = false;
+    let readyTimer: number | undefined;
+    const fail = () => {
+      if (!active || expired || failed) return;
+      failed = true;
+      playing = false;
+      window.clearTimeout(readyTimer);
+      ready.current = false;
+      onReady(false);
+      onPlaybackChange(false);
+      onError();
+    };
+    remaining.current = listenSeconds ? Math.max(0, listenSeconds - playedSeconds) : null;
     ready.current = false;
     onPlaybackChange(false);
 
     const finish = () => {
       if (!active || expired || !listenSeconds) return;
       expired = true;
+      remaining.current = 0;
       playing = false;
       player.current?.pauseVideo();
       onPlaybackChange(false);
@@ -97,6 +126,7 @@ const HostPlayer = forwardRef<HostPlayerHandle, Props>(function HostPlayer({
         if (delta > 0 && delta < 1) playedSeconds += delta;
       }
       lastPosition = position;
+      remaining.current = Math.max(0, listenSeconds - playedSeconds);
       if (playedSeconds >= listenSeconds) finish();
     }, 80);
 
@@ -104,6 +134,7 @@ const HostPlayer = forwardRef<HostPlayerHandle, Props>(function HostPlayer({
       if (!active || !container.current) return;
       const node = document.createElement('div');
       container.current.replaceChildren(node);
+      readyTimer = window.setTimeout(fail, 15000);
       player.current = new YT.Player(node, {
         videoId,
         playerVars: {
@@ -114,9 +145,14 @@ const HostPlayer = forwardRef<HostPlayerHandle, Props>(function HostPlayer({
           origin: window.location.origin,
         },
         events: {
-          onReady: () => { if (active) { ready.current = true; onReady(true); } },
+          onReady: () => {
+            if (!active || failed) return;
+            window.clearTimeout(readyTimer);
+            ready.current = true;
+            onReady(true);
+          },
           onStateChange: event => {
-            if (!active || expired) return;
+            if (!active || expired || failed) return;
             playing = event.data === 1;
             lastPosition = null;
             onPlaybackChange(playing);
@@ -128,24 +164,22 @@ const HostPlayer = forwardRef<HostPlayerHandle, Props>(function HostPlayer({
                 position + 0.55 >= startSeconds + listenSeconds) {
                 finish();
               } else {
-                onPlaybackChange(false);
-                onError();
+                fail();
               }
             }
           },
           onAutoplayBlocked: () => {
-            if (active) { playing = false; lastPosition = null; onPlaybackChange(false); onPlaybackBlocked(); }
+            if (active && !expired && !failed) { playing = false; lastPosition = null; onPlaybackChange(false); onPlaybackBlocked(); }
           },
-          onError: () => {
-            if (active) { playing = false; lastPosition = null; onPlaybackChange(false); onError(); }
-          },
+          onError: fail,
         },
       });
-    }).catch(() => { if (active) { onPlaybackChange(false); onError(); } });
+    }).catch(fail);
 
     return () => {
       active = false;
       window.clearInterval(timer);
+      window.clearTimeout(readyTimer);
       ready.current = false;
       onReady(false);
       onPlaybackChange(false);

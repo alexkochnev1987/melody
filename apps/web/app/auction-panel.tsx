@@ -13,7 +13,7 @@ type Shared = {
 };
 
 /** Same read-only auction snapshot is shown on player, host and TV. */
-export function AuctionSummary({ bid, players, category, nominal, introHint, compact = false }: Shared & { compact?: boolean }) {
+export function AuctionSummary({ bid, players, category, nominal, introHint, compact = false, host = false }: Shared & { compact?: boolean; host?: boolean }) {
   const leader = bid ? players.find(player => player.id === bid.playerId) : null;
   return <section className={`auction-summary${compact ? ' auction-summary--player' : ''}`} aria-live="polite">
     <div className="auction-summary__heading">
@@ -28,7 +28,7 @@ export function AuctionSummary({ bid, players, category, nominal, introHint, com
         <span className="auction-summary__divider">/</span>
         <div><b>{bid.seconds}</b><span>секунд</span></div>
       </div>
-    </div> : <div className="auction-summary__empty">Ставок пока нет — стань первым!</div>}
+    </div> : <div className="auction-summary__empty">{host ? 'Ставок пока нет' : 'Ставок пока нет — стань первым!'}</div>}
   </section>;
 }
 

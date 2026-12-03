@@ -82,6 +82,15 @@ export function getPlayerView(state: PlayerSnapshot, playerId: string, connected
     buttonLabel: 'ЖДЁМ', buttonHint: 'Ответ оценивает ведущий',
   };
   if (state.status === 'openAnswer') {
+    if (!state.currentBid) return {
+      ...base,
+      title: blocked ? 'В этот раз не угадал' : state.playbackActive ? 'Узнал мелодию?' : 'Раунд без торгов',
+      description: blocked ? 'Остальные ещё могут ответить.' : state.playbackActive
+        ? 'Нажми «Ответить» первым и назови ведущему исполнителя и название.'
+        : 'Как только ведущий включит музыку, ответить сможет любой игрок.',
+      buttonLabel: blocked ? 'ЖДЁМ' : state.playbackActive ? 'ОТВЕТИТЬ' : 'ЖДЁМ',
+      buttonHint: blocked ? 'До следующей песни' : state.playbackActive ? 'Я знаю ответ!' : 'Ожидаем мелодию',
+    };
     if (state.currentBid?.playerId === playerId) return {
       ...base, title: 'Теперь отвечают остальные',
       description: 'Ты уже сделал ставку. Жди, пока кто-нибудь угадает мелодию.',

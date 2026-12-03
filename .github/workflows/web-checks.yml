@@ -46,7 +46,7 @@ jobs:
       - name: Manual editor browser smoke test
         env:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/melody-browser/node_modules/playwright/index.mjs
-        run: node scripts/test-manual-editor.mjs
+        run: node --import tsx scripts/test-manual-editor.mjs
 
       - name: AI wizard browser smoke test
         env:

@@ -5,6 +5,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { testRoomTransport } from './test-room-transport.mjs';
 import { testPlayerAuction } from './test-player-auction.mjs';
 import { testPlayerEntry } from './test-player-entry.mjs';
+import { testHostAuction } from './test-host-auction.mjs';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(process.env.PLAYWRIGHT_MODULE).href : 'playwright');
 const origin = 'http://127.0.0.1:3101';
@@ -162,6 +163,7 @@ try {
   await testRoomTransport(browser, origin);
   await testPlayerAuction(browser, origin);
   await testPlayerEntry(browser, origin);
+  await testHostAuction(browser, origin);
 } finally {
   await browser?.close();
   server.kill();

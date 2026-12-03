@@ -50,10 +50,12 @@ export type Command =
   | { type: 'choose'; id: string; songId: string; playerId?: string }
   | { type: 'bid'; id: string; songId: string; playerId: string; points: number; seconds: number }
   | { type: 'closeBidding'; id: string }
+  | { type: 'beginAuctionRound'; id: string; songId: string; bidCommandId: string | null }
+  | { type: 'cancelBidding'; id: string; songId: string }
   | { type: 'allowChoice'; id: string }
   | { type: 'expire'; id: string; songId: string }
   | { type: 'playback'; id: string; songId: string; active: boolean }
-  | { type: 'skip'; id: string }
+  | { type: 'skip'; id: string; songId?: string; expectedStatus?: Game['status'] }
   | { type: 'next'; id: string }
   /** Compatibility with existing rooms created before the new single-hint rules. */
   | { type: 'hint'; id: string };
@@ -248,6 +250,25 @@ export function applyCommand(game: Game, command: Command): Game {
       }
       next.status = 'selected';
       break;
+    case 'beginAuctionRound':
+      // Resolve bids and start under the same room lock. Never start the
+      // fallback after a last-second bid or on a song replaced in another tab.
+      if (!next.auctionEnabled || next.status !== 'bidding' || song.id !== command.songId ||
+        (next.currentBid?.commandId ?? null) !== command.bidCommandId) {
+        throw new Error('Песня или ставка изменилась. Проверьте аукцион и повторите.');
+      }
+      if (!next.players.length) throw new Error('Для начала игры нужен хотя бы один игрок');
+      next.status = next.currentBid ? 'playing' : 'openAnswer';
+      resetClip();
+      next.startedAt ??= new Date().toISOString();
+      break;
+    case 'cancelBidding':
+      if (!next.auctionEnabled || next.status !== 'bidding' || next.currentBid || command.songId !== song.id) {
+        throw new Error('Отменить можно только текущие торги без ставок');
+      }
+      next.status = 'lobby';
+      resetClip();
+      break;
     case 'start':
       if (next.auctionEnabled) {
         if (next.status !== 'selected' || !next.currentBid) throw new Error('Сначала выберите песню и завершите торги');
@@ -291,7 +312,7 @@ export function applyCommand(game: Game, command: Command): Game {
       if (next.auctionEnabled) {
         if (next.status !== 'openAnswer' || next.currentBid?.playerId === command.playerId ||
           !hasActivePlayback(next)) {
-          throw new Error('STOP доступен другим игрокам только во время повторного воспроизведения');
+          throw new Error(next.currentBid ? 'STOP доступен другим игрокам только во время повторного воспроизведения' : 'Кнопка «Ответить» доступна, пока играет музыка');
         }
         next.status = 'secondBuzzed';
         next.winnerId = command.playerId;
@@ -314,12 +335,12 @@ export function applyCommand(game: Game, command: Command): Game {
         }
         if (command.correct) {
           next.roundResult = { playerId: next.winnerId, points: song.points };
-          award(next.winnerId, song.points, 'Второй шанс: правильный ответ');
+          award(next.winnerId, song.points, next.currentBid ? 'Второй шанс: правильный ответ' : 'Без торгов: правильный ответ');
           completeRound(next.winnerId);
         } else {
           // The host will replay; other players (except the bidder) may try
           // again, until one of them succeeds or the host closes the round.
-          award(next.winnerId, -song.points, 'Второй шанс: неправильный ответ');
+          award(next.winnerId, -song.points, next.currentBid ? 'Второй шанс: неправильный ответ' : 'Без торгов: неправильный ответ');
           next.blockedPlayerIds.push(next.winnerId);
           next.winnerId = null;
           next.status = 'openAnswer';
@@ -374,7 +395,7 @@ export function applyCommand(game: Game, command: Command): Game {
       if (!command.reason.trim() || command.reason.length > 200) throw new Error('Укажите причину изменения баллов');
       // Don't silently invalidate an accepted wager with a manual score adjustment.
       if (next.auctionEnabled && next.currentBid?.playerId === command.playerId &&
-        ['bidding','selected','playing','buzzed'].includes(next.status) &&
+        ['bidding','selected','playing','awaitingJudgment','buzzed'].includes(next.status) &&
         player(command.playerId).score + command.delta < next.currentBid.points) {
         throw new Error('Нельзя уменьшить баланс ниже уже принятой ставки');
       }
@@ -386,7 +407,10 @@ export function applyCommand(game: Game, command: Command): Game {
       next.hintLevel++;
       break;
     case 'skip':
-      if (!['playing', 'buzzed', 'awaitingJudgment', 'openAnswer', 'secondBuzzed'].includes(next.status)) {
+      if ((command.songId && song.id !== command.songId) ||
+        (command.expectedStatus && next.status !== command.expectedStatus) ||
+        (!['playing', 'buzzed', 'awaitingJudgment', 'openAnswer', 'secondBuzzed'].includes(next.status) &&
+          !(next.auctionEnabled && next.status === 'selected'))) {
         throw new Error('Нельзя пропустить этот раунд');
       }
       next.roundResult = null;
