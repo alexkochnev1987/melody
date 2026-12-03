@@ -17,6 +17,7 @@
     "@better-auth/drizzle-adapter": "^1.7.27",
     "@electric-sql/pglite": "^0.5.17",
     "@neondatabase/serverless": "^1.2.1",
+    "@vercel/functions": "3.10.4",
     "ai": "^7.0.179",
     "better-auth": "^1.7.27",
     "dotenv": "^18.0.10",
@@ -25,6 +26,7 @@
     "qrcode.react": "^4.2.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
+    "ws": "8.18.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -32,6 +34,7 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/ws": "8.18.1",
     "@types/youtube": "^0.3.0",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",

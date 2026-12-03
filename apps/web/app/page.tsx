@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { requestHints } from '@/lib/hint-stream';
+import { useRoomTransport } from '@/hooks/use-room-transport';
 import { QRCodeSVG } from 'qrcode.react';
 import HostPlayer, { type HostPlayerHandle } from './host-player';
 import PlayerScreen from './player-screen';
@@ -9,9 +10,6 @@ import SongBoard from './song-board';
 import { AuctionSummary } from './auction-panel';
 import RoundResult from './round-result';
 
-type Player = { id: string; name: string; score: number };
-type Song = { id: string; title?: string; artist?: string; youtubeId?: string; points: number; availablePoints?: number; startSeconds?: number; category?: string; hints?: string[] };
-type State = { id: string; revision: number; status: string; auctionEnabled?: boolean; currentBid?: { playerId: string; points: number; seconds: number; commandId: string } | null; bidHistory?: { playerId: string; points: number; seconds: number; commandId: string }[]; introHint?: string | null; roundResult?: { playerId: string; points: number } | null; choiceOpen?: boolean; remainingSeconds?: number | null; playbackActive?: boolean; round: number; totalRounds: number; players: Player[]; winnerId: string | null; chooserId?: string | null; blockedPlayerIds: string[]; board?: { id: string; category: string; points: number; played: boolean; selected: boolean }[]; hintLevel?: number; revealedHints?: string[]; song: Song; hostSong?: Song };
 type DraftSong = { title: string; artist: string; youtubeId: string; points: number; category: string; hints: string[]; introHint?: string; candidateId?: string; videoTitle?: string; channel?: string; verification?: 'verified' | 'unavailable' | 'missing' };
 type Session = { room: string; token: string; playerId?: string; role: 'host' | 'player' | 'display'; recoveryCode?: string };
 type RecoverablePlayer = { room: string; token: string; playerId: string; name: string; score: number; restored: true };
@@ -32,7 +30,7 @@ function commandId() {
 
 export default function Home() {
   const [session, setSession] = useState<Session | null>(null);
-  const [state, setState] = useState<State | null>(null);
+  const { state, connected, latestRoom, refresh, reset: resetRoom } = useRoomTransport(session);
   const [room, setRoom] = useState('');
   const [name, setName] = useState('');
   const [songs, setSongs] = useState<DraftSong[]>([emptySong()]);
@@ -42,7 +40,6 @@ export default function Home() {
   const [previewId, setPreviewId] = useState('');
   const [error, setError] = useState('');
   const [generationError, setGenerationError] = useState<{ message: string } | null>(null);
-  const [connected, setConnected] = useState(true);
   const [recoverable, setRecoverable] = useState<RecoverablePlayer | null>(null);
   const [checkingRecovery, setCheckingRecovery] = useState(false);
   const [manualRecoveryCode, setManualRecoveryCode] = useState('');
@@ -62,7 +59,6 @@ export default function Home() {
     setPlayerIsPlaying(playing);
   }, []);
   const playbackSync = useRef<Promise<void>>(Promise.resolve());
-  const latestRoom = useRef<State | null>(null);
   const [playerMessage, setPlayerMessage] = useState('');
   const lastStatus = useRef('');
   const autoPlaySong = useRef<string | null>(null);
@@ -100,14 +96,6 @@ export default function Home() {
     return () => { active = false; };
   }, [room, session]);
 
-  const refresh = useCallback(async () => {
-    if (!session) return;
-    const res = await fetch(`/api/game?room=${encodeURIComponent(session.room)}`, { cache: 'no-store', headers: session.token ? { Authorization: `Bearer ${session.token}` } : {} });
-    if (!res.ok) throw new Error('Не удалось получить состояние');
-    const snapshot = await res.json() as State;
-    latestRoom.current = snapshot;
-    setState(snapshot); setConnected(true);
-  }, [session]);
   useEffect(() => {
     if (session?.role !== 'host') return;
     let active = true;
@@ -119,12 +107,6 @@ export default function Home() {
     }
     return () => { active = false; };
   }, [session?.role]);
-  useEffect(() => {
-    if (!session) return;
-    let active = true, timer: ReturnType<typeof setTimeout>;
-    const poll = async () => { try { await refresh(); } catch { if (active) setConnected(false); } finally { if (active) timer = setTimeout(poll, session.role === 'player' ? 500 : 300); } };
-    void poll(); return () => { active = false; clearTimeout(timer); };
-  }, [session, refresh]);
   // Only host-reported YouTube PLAYING may arm STOP. Reports are serialized and
   // always use the latest player state, avoiding late requests after Play/Pause.
   const syncPlayback = useCallback((force = false) => {
@@ -140,7 +122,7 @@ export default function Home() {
     }).catch(err => {
       setPlayerMessage(err instanceof Error ? err.message : 'Не удалось синхронизировать воспроизведение');
     });
-  }, [session, refresh]);
+  }, [session, refresh, latestRoom]);
   useEffect(() => {
     if (session?.role !== 'host' || !state || !['playing', 'openAnswer'].includes(state.status) ||
       state.playbackActive === playerIsPlaying) return;
@@ -217,7 +199,7 @@ export default function Home() {
     void api({ action: 'command', room: session.room,
       command: { type: 'expire', id: commandId(), songId: active.song.id } }, session.token)
       .then(refresh).catch(err => setError(err instanceof Error ? err.message : 'Не удалось завершить фрагмент'));
-  }, [session, refresh]);
+  }, [session, refresh, latestRoom]);
 
   async function create() {
     setBusy(true); setError('');
@@ -316,9 +298,8 @@ export default function Home() {
   const stop = () => {
     localStorage.removeItem('melody-session');
     setSession(null);
-    setState(null);
+    resetRoom();
     setRecoverable(null);
-    setConnected(true);
     setError('');
     window.history.replaceState(null, '', '/');
   };

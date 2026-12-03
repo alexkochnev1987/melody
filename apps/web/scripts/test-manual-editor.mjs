@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { testRoomTransport } from './test-room-transport.mjs';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(process.env.PLAYWRIGHT_MODULE).href : 'playwright');
 const origin = 'http://127.0.0.1:3101';
@@ -105,6 +106,7 @@ try {
     console.log('Manual editor browser smoke passed at '+width+'px');
     await page.close();
   }
+  await testRoomTransport(browser, origin);
 } finally {
   await browser?.close();
   server.kill();
