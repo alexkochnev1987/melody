@@ -56,8 +56,11 @@ export default function Home() {
   const hostTableOpen = hostAuction && tableKey === hostTableKey;
   const clipPending = session?.role === 'host' && state?.status === 'playing' && !!state.currentBid &&
     pendingClip?.room === state.id && pendingClip?.songId === state.song.id;
+  const unlimitedPlayback = state?.auctionEnabled && (
+    ['openAnswer','secondBuzzed','revealed','finished'].includes(state.status) ||
+    (state.status === 'selected' && state.skipAuction && !state.currentBid));
   const playbackKey = state && state.hostSong ?
-    `${state.id}:${state.hostSong.id}:${state.auctionEnabled && ['openAnswer','secondBuzzed','revealed','finished'].includes(state.status) ? 'unlimited' : 'limited'}` : null;
+    `${state.id}:${state.hostSong.id}:${unlimitedPlayback ? 'unlimited' : 'limited'}` : null;
   const activeReload = playerReload?.key === playbackKey ? playerReload : null;
   const playerFailed = !!playbackKey && playerFailureKey === playbackKey;
   const activeStatus = state?.status;
@@ -200,7 +203,8 @@ export default function Home() {
   }, [session?.role, activeRoomId, activeStatus, activeSongId, playerReady, clipPending]);
 
   async function beginAuctionRound() {
-    if (session?.role !== 'host' || !state || state.status !== 'bidding' || !state.players.length || busy) return;
+    if (session?.role !== 'host' || !state || !state.players.length || busy ||
+      (state.status !== 'bidding' && !(state.status === 'selected' && state.skipAuction && !state.currentBid))) return;
     autoPlaySong.current = `${state.id}:${state.song.id}`;
     setHostTableKey(null);
     setPlayerMessage('');
@@ -629,10 +633,20 @@ export default function Home() {
             recoveryBusy={recoveryBusy}
             onRefreshRecovery={() => void renewRecoveryCode()} />
         : <div className={`game-grid${hostAuction ? ' host-auction-grid' : ''}`}><section className={`panel main-panel${hostAuction ? ' host-auction-console' : ''}`}><div className="host-round-header"><div className="game-top"><div><span className="eyebrow">КОМНАТА {session.room}</span><h1>{session.role === 'host' ? 'Пульт ведущего' : session.role === 'display' ? 'Играем!' : `Привет, ${state.players.find(p => p.id === session.playerId)?.name ?? 'игрок'}!`}</h1></div><span className={connected ? 'connection' : 'connection offline'}>{connected ? '● На связи' : '● Нет связи'}</span></div><p className="muted">Раунд {state.round} из {state.totalRounds} · {hostAuction ? `номинал ${state.song.points}` : `${state.song.availablePoints ?? state.song.points} баллов`}</p>
+        <div className="host-auction-toolbar">
         {hostAuction && <nav className="host-view-toggle" aria-label="Вид аукциона">
           <button type="button" className={hostTableOpen ? 'secondary' : ''} aria-pressed={!hostTableOpen} onClick={() => setHostTableKey(null)}>Аукцион</button>
           <button type="button" className={hostTableOpen ? '' : 'secondary'} aria-pressed={hostTableOpen} onClick={() => setHostTableKey(tableKey)}>Таблица</button>
-        </nav>}</div>
+        </nav>}
+        {session.role === 'host' && state.auctionEnabled && state.status !== 'finished' &&
+          <label className="host-auction-setting">
+            <input type="checkbox" aria-label="Играть без аукциона" checked={state.skipAuction === true} disabled={busy || !connected}
+              onChange={e => { setHostTableKey(null); void command({ type: 'setSkipAuction', enabled: e.target.checked }); }} />
+            <span className="host-auction-setting__full">Играть без аукциона</span>
+            <span className="host-auction-setting__short" aria-hidden="true">Без торгов</span>
+          </label>}
+        </div>
+        </div>
         {hostTableOpen && <section className="host-table-pane" aria-label="Таблица лидеров">
           <HostRanking players={state.players} bidLeaderId={state.currentBid?.playerId} />
         </section>}
@@ -653,9 +667,9 @@ export default function Home() {
             onPlaybackBlocked={playbackBlocked} onError={playbackError} />
           </div>{(playerFailed || playerMessage) && <p className="notice" role="status">{playerFailed ? 'Музыка не загрузилась. Комната и ставка сохранены. Попробуйте перезагрузить плеер.' : playerMessage}</p>}</>}
         <div className="status">
-          {clipPending ? 'Фрагмент закончился' : state.status === 'lobby' ? (state.auctionEnabled ? 'Выберите песню для аукциона' : 'Ждём игроков')
+          {clipPending ? 'Фрагмент закончился' : state.status === 'lobby' ? (state.auctionEnabled ? (state.skipAuction ? 'Выберите песню без торгов' : 'Выберите песню для аукциона') : 'Ждём игроков')
             : state.status === 'bidding' ? 'Торги открыты — делайте ставки!'
-            : state.status === 'selected' ? 'Торги закрыты — ведущий готовит музыку'
+            : state.status === 'selected' ? (state.skipAuction && !state.currentBid ? 'Раунд без торгов — ведущий готовит музыку' : 'Торги закрыты — ведущий готовит музыку')
             : state.status === 'playing' ? (state.playbackActive ? 'Играет выбранный фрагмент' : 'Фрагмент на паузе — ведущий может включить музыку')
             : state.status === 'awaitingJudgment' ? 'Фрагмент окончен. Ведущий оценивает ответ победителя торгов'
             : state.status === 'openAnswer' ? (state.currentBid ? 'Второй шанс: другие участники могут остановить мелодию во время повтора' : 'Раунд без торгов: кто первым нажмёт «Ответить», пока звучит музыка')
@@ -669,7 +683,8 @@ export default function Home() {
         {!clipPending && state.auctionEnabled && ['bidding','selected','playing','openAnswer'].includes(state.status) &&
           (state.currentBid || ['bidding','selected'].includes(state.status)) && <AuctionSummary
           bid={state.currentBid} players={state.players} category={state.song.category ?? 'Разное'}
-          nominal={state.song.points} introHint={state.introHint} host={session.role === 'host'} />}
+          nominal={state.song.points} introHint={state.introHint} host={session.role === 'host'}
+          withoutAuction={state.status === 'selected' && state.skipAuction && !state.currentBid} />}
         {!clipPending && state.auctionEnabled && state.status === 'playing' && <p className="auction-timer">
           Время: {Math.max(0, Math.ceil(state.remainingSeconds ?? state.currentBid?.seconds ?? 0))} с ·
           Отвечает {bidLeader?.name ?? 'участник'}
@@ -680,7 +695,7 @@ export default function Home() {
           (state.status === 'revealed' && (!state.auctionEnabled || state.choiceOpen !== false)) ||
           (!state.auctionEnabled && state.status === 'selected')) &&
           <section className="host-board"><h2>{session.role === 'host' ? 'Выбор следующей песни' : 'Игровое поле'}</h2><SongBoard songs={state.board ?? []} disabled={busy || !connected} onChoose={session.role === 'host' ? songId => command({ type: 'choose', songId }) : undefined} />{session.role === 'host' && state.status === 'revealed' && state.chooserId && <p className="muted">Право выбора у: {state.players.find(p => p.id === state.chooserId)?.name ?? 'игрока'}. Ведущий может выбрать вместо него.</p>}</section>}
-        {hostAuction && !state.currentBid &&
+        {(hostAuction || (session.role === 'host' && state.status === 'selected' && state.skipAuction)) && !state.currentBid &&
           <details className="host-board host-alternate-song"><summary>Выбрать другую песню</summary>
             <SongBoard songs={state.board ?? []} disabled={busy || !connected} onChoose={songId => command({ type: 'choose', songId })} />
           </details>}
@@ -698,10 +713,12 @@ export default function Home() {
               onClick={() => { setHostTableKey(null); void command({ type: 'cancelBidding', songId: state.song.id }); }}>Отменить торги</button>}
           </>}
           {state.auctionEnabled && state.status === 'selected' && <>
-            <button disabled={busy || !connected || state.players.length === 0} onClick={() => {
-              autoPlaySong.current = `${state.id}:${state.song.id}`;
-              void command({ type: 'start' });
-            }}>Включить фрагмент</button>
+            {state.skipAuction && !state.currentBid
+              ? <button disabled={busy || !connected || state.players.length === 0} onClick={() => void beginAuctionRound()}>▶ Включить мелодию без торгов</button>
+              : <button disabled={busy || !connected || state.players.length === 0} onClick={() => {
+                autoPlaySong.current = `${state.id}:${state.song.id}`;
+                void command({ type: 'start' });
+              }}>Включить фрагмент</button>}
             <button className="secondary" disabled={busy || !connected} onClick={skipWithoutScoring}>Пропустить без начисления</button>
           </>}
           {!state.auctionEnabled && ['lobby','selected'].includes(state.status) && <>
@@ -764,7 +781,7 @@ export default function Home() {
               ✓ Верно · +{state.song.points}
             </button>
             <button className="secondary" disabled={busy} onClick={() => command({ type: 'judge', correct: false })}>
-              ✕ Неверно · можно попробовать ещё
+              ✕ Неверно · −{state.song.points}
             </button>
             <details className="host-other-actions"><summary>Ещё</summary>
               <button className="secondary" disabled={busy || !connected} onClick={skipWithoutScoring}>Завершить без оценки</button>

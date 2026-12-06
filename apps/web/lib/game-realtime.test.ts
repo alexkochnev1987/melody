@@ -124,3 +124,14 @@ test('direct Neon URL uses the same database and branch without a pooler', () =>
   assert.equal(directDatabaseUrl({ DATABASE_URL: writer, DATABASE_URL_UNPOOLED: direct.replace('ep-test.', 'ep-other.') }), undefined);
   assert.equal(directDatabaseUrl({ DATABASE_URL: writer, DATABASE_URL_UNPOOLED: 'invalid' }), undefined);
 });
+
+test('cancelling an auction broadcasts the room setting and removes cancelled bids', () => {
+  const selected = run(initial(), { type: 'choose', id: 'choose', songId: 'a' });
+  const before = run(selected, { type: 'bid', id: 'bid', playerId: 'p1', songId: 'a', points: 10, seconds: 7 });
+  const after = run(before, { type: 'setSkipAuction', id: 'skip-auction', enabled: true });
+  const patch = createRoomPatch(before, after, clock);
+  assert.equal(patch.changes.skipAuction, true);
+  assert.equal(patch.changes.currentBid, null);
+  assert.deepEqual(patch.changes.bidHistory, []);
+  assert.deepEqual(applyRoomMessage(roomSnapshot(before, clock), patch), { kind: 'applied', state: roomSnapshot(after, clock) });
+});

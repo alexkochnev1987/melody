@@ -30,6 +30,7 @@ const requestSchema = z.discriminatedUnion('action', [
     z.object({ type: z.literal('closeBidding'), id: z.string().uuid() }),
     z.object({ type: z.literal('beginAuctionRound'), id: z.string().uuid(), songId: z.string().uuid(), bidCommandId: z.string().uuid().nullable() }),
     z.object({ type: z.literal('cancelBidding'), id: z.string().uuid(), songId: z.string().uuid() }),
+    z.object({ type: z.literal('setSkipAuction'), id: z.string().uuid(), enabled: z.boolean() }),
     z.object({ type: z.literal('allowChoice'), id: z.string().uuid() }),
     z.object({ type: z.literal('expire'), id: z.string().uuid(), songId: z.string().uuid() }),
     z.object({ type: z.literal('hint'), id: z.string().uuid() }),

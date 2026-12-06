@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyCommand, createGame, publicGame, hasActivePlayback, playbackUsedMs, validateBid } from './game.ts';
+import { applyCommand, createGame, publicGame, hasActivePlayback, playbackUsedMs, validateBid, DEFAULT_BID_SECONDS } from './game.ts';
 
 const songs = [
   { id: 'a', title: 'Secret song', artist: 'Hidden artist', youtubeId: 'abcdefghijk', points: 50,
@@ -50,12 +50,12 @@ test('first bid accepts arbitrary integer seconds >=2 and points >=nominal', () 
   assert.throws(() => validateBid(100001, 10, 50), /100000/);
 });
 
-test('outbidding improves one or both dimensions and never worsens another', () => {
+test('outbidding always reduces time and never reduces points', () => {
   let g = auction();
   g = exec(g, { type: 'bid', id: 'b1', songId: 'a', playerId: 'one', points: 50, seconds: 20 });
-  g = exec(g, { type: 'bid', id: 'b2', songId: 'a', playerId: 'two', points: 60, seconds: 20 });
+  g = exec(g, { type: 'bid', id: 'b2', songId: 'a', playerId: 'two', points: 60, seconds: 19 });
   assert.throws(() => exec(g, { type: 'bid', id: 'bad1', songId: 'a', playerId: 'one', points: 70, seconds: 21 }));
-  assert.throws(() => exec(g, { type: 'bid', id: 'bad2', songId: 'a', playerId: 'one', points: 60, seconds: 20 }));
+  assert.throws(() => exec(g, { type: 'bid', id: 'bad2', songId: 'a', playerId: 'one', points: 70, seconds: 19 }));
   assert.throws(() => exec(g, { type: 'bid', id: 'bad3', songId: 'a', playerId: 'one', points: 59, seconds: 19 }));
   g = exec(g, { type: 'bid', id: 'b3', songId: 'a', playerId: 'one', points: 60, seconds: 18 });
   assert.equal(g.currentBid?.playerId, 'one');
@@ -249,8 +249,8 @@ test('bidder cannot outbid their own leading offer, but may re-enter after someo
   g = exec(g,{type:'bid',id:'first',songId:'a',playerId:'one',points:50,seconds:9});
   assert.throws(()=>exec(g,{type:'bid',id:'self',songId:'a',playerId:'one',points:80,seconds:8}),/собственную ставку/);
   assert.equal(g.bidHistory?.length,1);
-  g = exec(g,{type:'bid',id:'other',songId:'a',playerId:'two',points:70,seconds:9});
-  g = exec(g,{type:'bid',id:'return',songId:'a',playerId:'one',points:70,seconds:8});
+  g = exec(g,{type:'bid',id:'other',songId:'a',playerId:'two',points:70,seconds:8});
+  g = exec(g,{type:'bid',id:'return',songId:'a',playerId:'one',points:70,seconds:7});
   assert.equal(g.currentBid?.playerId,'one');
 });
 
@@ -328,7 +328,7 @@ test('host cannot accidentally bypass a new bid, a replacement song, or start wi
   const before = auction();
   const after = exec(before, { type: 'bid', id: 'accepted', songId: 'a', playerId: 'one', points: 80, seconds: 9 });
   assert.throws(() => exec(after, start), /ставка изменилась/);
-  const newer = exec(after, { type: 'bid', id: 'newer', songId: 'a', playerId: 'two', points: 90, seconds: 9 });
+  const newer = exec(after, { type: 'bid', id: 'newer', songId: 'a', playerId: 'two', points: 90, seconds: 8 });
   assert.throws(() => exec(newer, { ...start, bidCommandId: 'accepted' }), /ставка изменилась/);
   const playing = exec(after, { ...start, bidCommandId: 'accepted' });
   assert.equal(playing.status, 'playing');
@@ -367,4 +367,62 @@ test('retrying clip completion is idempotent and preserves the wager until judgm
   assert.equal(exec(waiting, cmd), waiting);
   assert.deepEqual(waiting.players.map(p => p.score), [300, 300]);
   assert.throws(() => exec(waiting, { type: 'adjust', id: 'correction', playerId: 'one', delta: -280, reason: 'Коррекция' }), /принятой ставки/);
+});
+
+test('seven-second opening default; later bids can shorten by one or more but cannot match the duration', () => {
+  assert.equal(DEFAULT_BID_SECONDS, 7);
+  const previous = { playerId: 'one', points: 50, seconds: 7, songId: 'a', commandId: 'lead' };
+  validateBid(50, 6, 50, previous);
+  validateBid(60, 2, 50, previous);
+  assert.throws(() => validateBid(60, 7, 50, previous), /1 секунду/);
+  assert.throws(() => validateBid(49, 6, 50, previous));
+  assert.throws(() => validateBid(60, 2, 50, { ...previous, seconds: 2 }));
+});
+
+test('host can cancel accepted bids without penalty and the room remembers the preference', () => {
+  let g = exec(auction(), { type: 'bid', id: 'lead', songId: 'a', playerId: 'one', points: 80, seconds: 7 });
+  const enable = { type: 'setSkipAuction', id: 'disable-auction', enabled: true } as const;
+  const before = g.players;
+  g = exec(g, enable);
+  assert.equal(g.status, 'selected');
+  assert.equal(g.currentBid, null);
+  assert.deepEqual(g.bidHistory, []);
+  assert.deepEqual(g.players, before);
+  assert.equal(g.scoreEvents.length, 0);
+  assert.equal(publicGame(g).skipAuction, true);
+  assert.equal(exec(g, enable), g);
+  assert.throws(() => exec(g, { type: 'bid', id: 'late', songId: 'a', playerId: 'two', points: 90, seconds: 6 }), /недоступны/);
+  assert.throws(() => exec(g, { type: 'beginAuctionRound', id: 'stale', songId: 'a', bidCommandId: 'lead' }), /ставка изменилась/);
+  g = exec(g, { type: 'beginAuctionRound', id: 'play-free', songId: 'a', bidCommandId: null });
+  assert.equal(g.status, 'openAnswer');
+  g = exec(g, { type: 'playback', id: 'playing', songId: 'a', active: true });
+  g = exec(g, { type: 'buzz', id: 'buzz', songId: 'a', playerId: 'one' });
+  g = exec(g, { type: 'judge', id: 'correct', correct: true });
+  assert.equal(g.players[0].score, 350);
+  g = exec(g, { type: 'allowChoice', id: 'allow' });
+  const chosen = exec(g, { type: 'choose', id: 'choose-b', songId: 'b', playerId: 'one' });
+  const ordered = exec(g, { type: 'next', id: 'next-b' });
+  for (const next of [chosen, ordered]) {
+    assert.equal(next.status, 'selected');
+    assert.equal(next.skipAuction, true);
+    assert.equal(next.currentBid, null);
+    assert.equal(exec(next, { type: 'setSkipAuction', id: 'reenable', enabled: false }).status, 'bidding');
+  }
+});
+
+test('the preference can be set in the lobby and does not rewrite an in-progress wager', () => {
+  const waiting = exec(auction(), { type: 'cancelBidding', id: 'back', songId: 'a' });
+  const free = exec(waiting, { type: 'setSkipAuction', id: 'free', enabled: true });
+  assert.equal(free.status, 'lobby');
+  assert.equal(exec(free, { type: 'choose', id: 'choose-free', songId: 'b' }).status, 'selected');
+  const paid = prepared();
+  const changed = exec(paid, { type: 'setSkipAuction', id: 'future', enabled: true });
+  assert.equal(changed.status, paid.status);
+  assert.deepEqual(changed.currentBid, paid.currentBid);
+  assert.deepEqual(changed.bidHistory, paid.bidHistory);
+  assert.deepEqual(changed.players, paid.players);
+  const closed = exec(exec(auction(), { type: 'bid', id: 'lead', songId: 'a', playerId: 'one', points: 50, seconds: 7 }), { type: 'closeBidding', id: 'close' });
+  assert.equal(exec(closed, { type: 'setSkipAuction', id: 'cancel-closed', enabled: true }).currentBid, null);
+  const legacy = { ...waiting, auctionEnabled: undefined };
+  assert.throws(() => exec(legacy, { type: 'setSkipAuction', id: 'legacy', enabled: true }), /недоступна/);
 });

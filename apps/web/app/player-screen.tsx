@@ -103,7 +103,8 @@ export default function PlayerScreen({ state, playerId, room, connected, busy, o
         {view.answer && !choosing && <RoundResult song={state.song} result={state.roundResult} players={state.players} />}
         {(bidding || preparing) && <div className="player-screen__auction">
           <AuctionSummary bid={state.currentBid} players={state.players}
-            category={state.song.category ?? 'Разное'} nominal={state.song.points} introHint={state.introHint} compact />
+            category={state.song.category ?? 'Разное'} nominal={state.song.points} introHint={state.introHint} compact
+            withoutAuction={preparing && state.skipAuction && !state.currentBid} />
         </div>}
         {state.revealedHints && state.revealedHints.length > 0 && !choosing &&
           <div className="player-screen__hints">
