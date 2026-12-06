@@ -1,11 +1,15 @@
 'use client';
 
-import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef, type RefObject } from 'react';
 
 declare global { interface Window { onYouTubeIframeAPIReady?: () => void } }
 
-export type HostPlayerHandle = { play: () => boolean; pause: () => void; replay: () => boolean; remainingSeconds: () => number | null };
+export type HostPlayerHandle = { play: () => boolean; pause: () => void; replay: (fromSeconds?: number) => boolean; remainingSeconds: () => number | null };
+export type PlaybackPosition = { songKey: string; seconds: number };
 type Props = {
+  songKey: string;
+  savedPosition: RefObject<PlaybackPosition | null>;
+  fallbackPosition?: number;
   videoId: string;
   startSeconds: number;
   listenSeconds?: number;
@@ -52,6 +56,7 @@ function loadYouTube(): Promise<void> {
  */
 const HostPlayer = forwardRef<HostPlayerHandle, Props>(function HostPlayer({
   videoId, startSeconds, listenSeconds, initialRemainingSeconds,
+  songKey, savedPosition, fallbackPosition,
   onReady, onPlaybackChange, onPlaybackBlocked, onExpired, onError,
 }, ref) {
   const container = useRef<HTMLDivElement>(null);
@@ -63,20 +68,28 @@ const HostPlayer = forwardRef<HostPlayerHandle, Props>(function HostPlayer({
   );
 
   const remaining = useRef<number | null>(null);
+  const initialFallback = useRef(fallbackPosition);
+  const pendingSeek = useRef<number | null>(null);
+  const expiredClip = useRef(false);
   useImperativeHandle(ref, () => ({
     remainingSeconds: () => remaining.current,
     play: () => {
-      if (!ready.current || !player.current) return false;
+      if (!ready.current || !player.current || expiredClip.current) return false;
+      if (pendingSeek.current !== null) {
+        player.current.seekTo(pendingSeek.current, true);
+        pendingSeek.current = null;
+      }
       player.current.playVideo();
       return true;
     },
     pause: () => { if (ready.current) player.current?.pauseVideo(); },
-    replay: () => {
+    replay: (fromSeconds = startSeconds) => {
       if (!ready.current || !player.current) return false;
       // The full-song second-chance and reveal stages have no end limit.
       // The initial wagered clip cannot be restarted to avoid extra listening time.
       if (listenSeconds) return false;
-      player.current.seekTo(startSeconds, true);
+      pendingSeek.current = null;
+      player.current.seekTo(fromSeconds, true);
       player.current.playVideo();
       return true;
     },
@@ -90,6 +103,23 @@ const HostPlayer = forwardRef<HostPlayerHandle, Props>(function HostPlayer({
     let expired = false;
     let failed = false;
     let readyTimer: number | undefined;
+    const previousPosition = savedPosition.current?.songKey === songKey ? savedPosition.current.seconds : null;
+    // Keep the native end bound on wagered clips. Only unrestricted playback
+    // restores a saved absolute position (including after a limited clip).
+    const resumeAt = listenSeconds ? startSeconds + initialPlayed.current
+      : previousPosition ?? initialFallback.current ?? startSeconds;
+    let hasPlayed = previousPosition !== null;
+    const rememberPosition = () => {
+      if (!hasPlayed || !player.current) return;
+      // An iframe can already be detached when React runs passive cleanup.
+      // Keep the last known offset if YouTube cannot report a position.
+      try {
+        const seconds = player.current.getCurrentTime();
+        if (Number.isFinite(seconds) && seconds >= 0) savedPosition.current = { songKey, seconds };
+      } catch { /* The last successful report remains available. */ }
+    };
+    expiredClip.current = false;
+    pendingSeek.current = !listenSeconds && resumeAt !== startSeconds ? resumeAt : null;
     const fail = () => {
       if (!active || expired || failed) return;
       failed = true;
@@ -102,11 +132,14 @@ const HostPlayer = forwardRef<HostPlayerHandle, Props>(function HostPlayer({
     };
     remaining.current = listenSeconds ? Math.max(0, listenSeconds - playedSeconds) : null;
     ready.current = false;
+    onReady(false);
     onPlaybackChange(false);
 
     const finish = () => {
       if (!active || expired || !listenSeconds) return;
+      rememberPosition();
       expired = true;
+      expiredClip.current = true;
       remaining.current = 0;
       playing = false;
       player.current?.pauseVideo();
@@ -117,7 +150,8 @@ const HostPlayer = forwardRef<HostPlayerHandle, Props>(function HostPlayer({
     // Measure the playback position: STOP cannot remain armed past the clip
     // even if a pause event or an async server request arrives late.
     const timer = window.setInterval(() => {
-      if (!active || !playing || !listenSeconds || !player.current || expired) return;
+      if (!active || !playing || !player.current || expired) return;
+      if (!listenSeconds) { rememberPosition(); return; }
       const position = player.current.getCurrentTime();
       if (!Number.isFinite(position)) return;
       if (lastPosition !== null) {
@@ -138,7 +172,7 @@ const HostPlayer = forwardRef<HostPlayerHandle, Props>(function HostPlayer({
       player.current = new YT.Player(node, {
         videoId,
         playerVars: {
-          start: startSeconds + initialPlayed.current,
+          start: listenSeconds ? resumeAt : Math.floor(resumeAt),
           // Native end offers a fallback if browser timers are throttled.
           ...(listenSeconds ? { end: startSeconds + listenSeconds } : {}),
           playsinline: 1,
@@ -154,6 +188,9 @@ const HostPlayer = forwardRef<HostPlayerHandle, Props>(function HostPlayer({
           onStateChange: event => {
             if (!active || expired || failed) return;
             playing = event.data === 1;
+            if (playing) hasPlayed = true;
+            // Do not overwrite the saved offset before the first resume seek.
+            if (pendingSeek.current === null) rememberPosition();
             lastPosition = null;
             onPlaybackChange(playing);
             if (event.data === 0 && listenSeconds) {
@@ -183,12 +220,13 @@ const HostPlayer = forwardRef<HostPlayerHandle, Props>(function HostPlayer({
       ready.current = false;
       onReady(false);
       onPlaybackChange(false);
+      if (pendingSeek.current === null) rememberPosition();
       player.current?.destroy();
       player.current = null;
     };
     // The video is intentionally stable for an entire round. A new song is
     // mounted with a different key; live state polling must not reset its timer.
-  }, [videoId, startSeconds, listenSeconds, onReady, onPlaybackChange, onPlaybackBlocked, onExpired, onError]);
+  }, [videoId, startSeconds, listenSeconds, songKey, savedPosition, onReady, onPlaybackChange, onPlaybackBlocked, onExpired, onError]);
 
   return <div className="video" ref={container} aria-label="YouTube плеер" />;
 });

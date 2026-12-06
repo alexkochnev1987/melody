@@ -4,6 +4,7 @@ import { getPlayerView, type PlayerSnapshot } from '@/lib/player-view';
 import SongBoard from './song-board';
 import { AuctionBidForm, AuctionSummary } from './auction-panel';
 import RoundResult from './round-result';
+import ConnectionStatus, { type ConnectionState } from './connection-status';
 
 type Props = {
   state: PlayerSnapshot;
@@ -12,6 +13,8 @@ type Props = {
   onShowTable: (show: boolean) => void;
   room: string;
   connected: boolean;
+  connectionStatus: ConnectionState;
+  onReconnect: () => Promise<void>;
   busy: boolean;
   onBuzz: () => void;
   onChoose: (songId: string) => void;
@@ -21,7 +24,7 @@ type Props = {
   onRefreshRecovery: () => void;
 };
 
-export default function PlayerScreen({ state, playerId, room, connected, busy, onBuzz, onChoose, onBid, showTable, onShowTable,
+export default function PlayerScreen({ state, playerId, room, connected, connectionStatus, onReconnect, busy, onBuzz, onChoose, onBid, showTable, onShowTable,
 }: Props) {
   const view = getPlayerView(state, playerId, connected, busy);
   const choosing = state.status === 'revealed' && state.chooserId === playerId &&
@@ -46,9 +49,7 @@ export default function PlayerScreen({ state, playerId, room, connected, busy, o
     <section className={`player-screen${choosing && !showTable ? ' player-screen--choosing' : compact ? ' player-screen--auction' : ''}`} aria-label="Экран игрока">
       <div className="player-screen__meta">
         <span className="eyebrow">КОМНАТА {room}</span>
-        <span className={connected ? 'connection' : 'connection offline'}>
-          {connected ? '● На связи' : '● Нет связи'}
-        </span>
+        <ConnectionStatus status={connectionStatus} onReconnect={onReconnect} />
       </div>
 
       {compact && <div className="player-screen__auction-balance">Баланс: <strong>{view.score} очков</strong></div>}

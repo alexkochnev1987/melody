@@ -10,7 +10,8 @@ const POLL = { host: 300, display: 300, player: 500 };
 
 export function useRoomTransport(session: Session | null) {
   const [state, setState] = useState<RoomState | null>(null);
-  const [connected, setConnected] = useState(true);
+  const [connectionStatus, setConnectionStatus] = useState<'connected' | 'reconnecting' | 'offline'>('connected');
+  const connected = connectionStatus === 'connected';
   const [roomMissing, setRoomMissing] = useState(false);
   const latestRoom = useRef<RoomState | null>(null);
   const controller = useRef<Controller | null>(null);
@@ -21,7 +22,7 @@ export function useRoomTransport(session: Session | null) {
     controller.current?.close();
     latestRoom.current = null;
     setState(null);
-    setConnected(true);
+    setConnectionStatus('connected');
     setRoomMissing(false);
   }, []);
 
@@ -71,7 +72,7 @@ export function useRoomTransport(session: Session | null) {
           close();
           latestRoom.current = null;
           setState(null);
-          setConnected(false);
+          setConnectionStatus('offline');
           setRoomMissing(true);
           return;
         }
@@ -84,7 +85,7 @@ export function useRoomTransport(session: Session | null) {
         if (next.id !== room || (snapshot && (next.revision < snapshot.revision ||
             (next.revision === snapshot.revision && next.serverNow < snapshot.serverNow)))) return;
         accept(next);
-        if (!syncing) setConnected(true);
+        if (!syncing) setConnectionStatus('connected');
       } finally {
         clearTimeout(timeout);
         abort.signal.removeEventListener('abort', cancel);
@@ -97,7 +98,7 @@ export function useRoomTransport(session: Session | null) {
       live = false;
       syncing = false;
       buffer = [];
-      if (active) setConnected(false);
+      if (active) setConnectionStatus('reconnecting');
       const delay = Math.min(30_000, 250 * 2 ** Math.min(attempts++, 7));
       retryAt = performance.now() + Math.min(30_000, delay * (0.8 + Math.random() * 0.4));
       candidate.close();
@@ -119,7 +120,7 @@ export function useRoomTransport(session: Session | null) {
       syncing = true;
       live = false;
       buffer = first ? [first] : [];
-      setConnected(false);
+      setConnectionStatus('reconnecting');
       try {
         // Keep unresolved deltas across retries. A stale REST result must never
         // discard the revision watermark and falsely report a healthy stream.
@@ -134,7 +135,7 @@ export function useRoomTransport(session: Session | null) {
             live = true;
             syncing = false;
             attempts = 0;
-            setConnected(true);
+            setConnectionStatus('connected');
             return;
           }
           buffer = pending.slice(gap);
@@ -183,7 +184,7 @@ export function useRoomTransport(session: Session | null) {
       if (!live && !syncing) {
         try {
           await load();
-        } catch { if (active) setConnected(false); }
+        } catch { if (active) setConnectionStatus('offline'); }
       }
       if (!active) return;
       connect();
@@ -200,7 +201,7 @@ export function useRoomTransport(session: Session | null) {
       if (document.visibilityState !== 'visible' || !active) return;
       if (socket && live && performance.now() - lastMessage <= 25_000) void synchronize(socket);
       else if (socket && live) disconnect(socket);
-      else void load().catch(() => { if (active) setConnected(false); });
+      else void load().catch(() => { if (active) setConnectionStatus('offline'); });
     };
     const close = () => {
       active = false;
@@ -219,7 +220,7 @@ export function useRoomTransport(session: Session | null) {
       latestRoom.current = null;
       setState(null);
       setRoomMissing(false);
-      setConnected(false);
+      setConnectionStatus('reconnecting');
       void poll();
     });
     return () => {
@@ -228,5 +229,5 @@ export function useRoomTransport(session: Session | null) {
     };
   }, [room, role, token]);
 
-  return { state, connected, latestRoom, refresh, reset, roomMissing };
+  return { state, connected, connectionStatus, latestRoom, refresh, reset, roomMissing };
 }

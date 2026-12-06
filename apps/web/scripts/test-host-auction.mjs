@@ -17,6 +17,8 @@ const videoStub = `
     video.style.cssText = 'display:grid;place-items:center;height:100%;color:#bbb';
     let time = options.playerVars.start || 0, id, firstPlay = true;
     window.testPlayerInstances = (window.testPlayerInstances || 0) + 1;
+    window.testPosition = time;
+    window.testSeekCount = window.testSeekCount || 0;
     this.getCurrentTime = () => time;
     this.playVideo = () => {
       if (firstPlay && window.blockFirstPlay) {
@@ -26,10 +28,10 @@ const videoStub = `
       }
       clearInterval(id);
       options.events.onStateChange({ data: 1 });
-      id = setInterval(() => { time += 0.1; }, 100);
+      id = setInterval(() => { time += 0.1; window.testPosition = time; }, 100);
     };
     this.pauseVideo = () => { clearInterval(id); options.events.onStateChange({ data: 2 }); };
-    this.seekTo = value => { time = value; };
+    this.seekTo = value => { time = value; window.testPosition = time; window.testSeekCount++; };
     this.destroy = () => { clearInterval(id); };
     setTimeout(() => options.events.onReady(), 25);
   }};
@@ -63,11 +65,11 @@ export async function testHostAuction(browser, origin) {
     function publish() {
       for (const ws of sockets) ws.send(JSON.stringify({ type: 'resync', room, revision: game.revision }));
     }
-    const add = async (role, width, height) => {
+    const add = async (role, width, height, playerId = 'player-0') => {
       const page = await browser.newPage({ viewport: { width, height }, isMobile: width < 750, hasTouch: width < 750 });
       if (role !== 'display') await page.addInitScript(saved => {
         localStorage.setItem('melody-session', JSON.stringify(saved));
-      }, { room, token: role, role, ...(role === 'player' && { playerId: 'player-0' }) });
+      }, { room, token: role, role, ...(role === 'player' && { playerId }) });
       await page.routeWebSocket(new RegExp('/api/game/ws\\?room=' + room + '$'), ws => {
         sockets.add(ws);
         ws.onClose(() => sockets.delete(ws));
@@ -83,7 +85,7 @@ export async function testHostAuction(browser, origin) {
         if (loseExpire) failExpire = false;
         if (loseExpire === 'dropped') return route.abort('failed');
         try {
-          game = applyCommand(game, role === 'player' ? { ...command, playerId: 'player-0' } : command);
+          game = applyCommand(game, role === 'player' ? { ...command, playerId } : command);
           publish();
           if (loseExpire === 'applied') return route.abort('failed');
           return route.fulfill({ json: roomSnapshot(game) });
@@ -198,6 +200,15 @@ export async function testHostAuction(browser, origin) {
     await host.getByRole('button', { name: /Верно · \+10/ }).click();
     assert.equal(fixture.getGame().players[0].score, 310);
     await display.getByText(hostTitle, {exact:false}).first().waitFor();
+    const before = await host.evaluate(() => ({ position: window.testPosition, seeks: window.testSeekCount, instances: window.testPlayerInstances }));
+    await host.getByRole('button', { name: /Продолжить/ }).click();
+    await host.waitForFunction(position => window.testPosition > position, before.position);
+    assert.equal(await host.evaluate(() => window.testSeekCount), before.seeks);
+    assert.equal(await host.evaluate(() => window.testPlayerInstances), before.instances);
+    assert.equal(await answer.count(), 0, 'Revealed song cannot arm the buzzer');
+    await host.getByRole('button', { name: /Пауза/ }).click();
+    await host.getByRole('button', { name: /С начала песни/ }).click();
+    assert.equal(await host.evaluate(() => window.testSeekCount), before.seeks + 1);
   } finally { await Promise.all([host.close(), player.close(), display.close()]); }
 
   const withBid = await setup(auction(true), false, 'dropped');
@@ -231,6 +242,50 @@ export async function testHostAuction(browser, origin) {
     assert.equal(await ackHost.getByRole('button', {name:'Перейти к оценке'}).count(), 0);
     assert.equal(acknowledgementLost.commands.filter(command => command.type === 'expire').length, 1);
   } finally { await ackHost.close(); }
+
+  // A wrong answer must resume from the paused position, without seeking
+  // or allowing the previously blocked player to answer again.
+  const resumed = await setup(auction());
+  const resumeHost = await resumed.add('host', 393, 852);
+  const first = await resumed.add('player', 320, 568);
+  const second = await resumed.add('player', 393, 852, 'player-1');
+  try {
+    await resumeHost.getByRole('button', { name: 'Начать раунд без торгов' }).click();
+    const firstAnswer = first.getByRole('button', { name: 'ОТВЕТИТЬ', exact: true });
+    await waitEnabled(firstAnswer);
+    await resumeHost.waitForFunction(() => window.testPosition >= 10.5);
+    await firstAnswer.click();
+    await resumeHost.getByText('ТОЛЬКО ДЛЯ ВЕДУЩЕГО').waitFor();
+    const stopped = await resumeHost.evaluate(() => ({ position: window.testPosition, seeks: window.testSeekCount, instances: window.testPlayerInstances }));
+    await resumeHost.getByRole('button', { name: /Неверно · −10/ }).click();
+    await resumeHost.getByRole('button', { name: /Продолжить/ }).click();
+    await waitEnabled(second.getByRole('button', { name: 'ОТВЕТИТЬ', exact: true }));
+    await resumeHost.waitForFunction(position => window.testPosition > position, stopped.position);
+    assert.equal(await resumeHost.evaluate(() => window.testSeekCount), stopped.seeks);
+    assert.equal(await resumeHost.evaluate(() => window.testPlayerInstances), stopped.instances);
+    assert.equal(resumed.getGame().players[0].score, 290);
+    assert.equal(resumed.getGame().blockedPlayerIds.includes('player-0'), true);
+    assert.equal(await firstAnswer.and(first.locator('button:enabled')).count(), 0);
+    await resumeHost.getByRole('button', { name: /Пауза/ }).click();
+    await resumeHost.getByRole('button', { name: /Продолжить/ }).waitFor();
+    const pausedAt = await resumeHost.evaluate(() => window.testPosition);
+    await resumeHost.getByRole('button', { name: /Продолжить/ }).click();
+    await resumeHost.waitForFunction(position => window.testPosition > position, pausedAt);
+    assert.equal(await resumeHost.evaluate(() => window.testSeekCount), stopped.seeks);
+  } finally { await Promise.all([resumeHost.close(), first.close(), second.close()]); }
+
+  const clip = await setup(auction(true));
+  const clipHost = await clip.add('host', 393, 852);
+  try {
+    await clipHost.getByRole('button', { name: 'Закрыть торги и включить фрагмент' }).click();
+    await clipHost.getByText('ТОЛЬКО ДЛЯ ВЕДУЩЕГО').waitFor();
+    const end = await clipHost.evaluate(() => window.testPosition);
+    assert.ok(end >= 12.9, 'Initial wager stops after its three-second limit');
+    await clipHost.getByRole('button', { name: /Неверно · −40/ }).click();
+    await clipHost.getByRole('button', { name: /Продолжить/ }).click();
+    await clipHost.waitForFunction(position => window.testPosition > position, end);
+    assert.ok(await clipHost.evaluate(() => window.testPosition >= 13), 'Second chance starts at the clip boundary, not the song start');
+  } finally { await clipHost.close(); }
 
   const selected = auction(true);
   const old = await setup(applyCommand(selected, {type:'closeBidding', id:randomUUID()}));

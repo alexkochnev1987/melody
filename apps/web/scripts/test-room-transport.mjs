@@ -29,7 +29,7 @@ async function until(predicate, description) {
 
 export async function testRoomTransport(browser, origin) {
   const page = await browser.newPage({ viewport: { width: 393, height: 844 }, isMobile: true, hasTouch: true });
-  let revision = 40, score = 300, gets = 0, autoReady = true, staleResponses = 0, legacy = false;
+  let revision = 40, score = 300, gets = 0, autoReady = true, staleResponses = 0, legacy = false, offline = false;
   const sockets = [];
   try {
     await page.addInitScript(saved => {
@@ -40,6 +40,7 @@ export async function testRoomTransport(browser, origin) {
     }, session);
     await page.route('**/api/game?room=ABC123', route => {
       gets++;
+      if (offline) return route.abort('failed');
       if (staleResponses > 0) {
         staleResponses--;
         return route.fulfill({ json: makeSnapshot(41, 310) });
@@ -98,13 +99,33 @@ export async function testRoomTransport(browser, origin) {
     await sleep(1200);
     assert.equal(gets, afterReconnect, 'Polling must stop after resynchronization');
 
+    // A real outage changes only the compact status, never the game layout.
+    const beforeLayout = await scoreLabel.boundingBox();
+    const beforeOfflineSockets = sockets.length;
+    offline = true;
+    autoReady = false;
+    replacement.close({ code: 1012, reason: 'offline' });
+    await page.locator('[data-connection="offline"]').waitFor({ timeout: 8000 });
+    assert.equal(await page.locator('.reconnection-notice').count(), 0);
+    assert.equal(await page.getByText('Соединение потеряно', { exact: true }).count(), 0);
+    assert.deepEqual(await scoreLabel.boundingBox(), beforeLayout);
+    const retry = page.getByRole('button', { name: 'Подключиться снова' });
+    const retryGets = gets;
+    await retry.click();
+    await until(() => gets > retryGets, 'Manual retry did not fetch a snapshot');
+    await until(() => sockets.length > beforeOfflineSockets, 'Offline socket was not replaced');
+    offline = false;
+    autoReady = true;
+    sockets.at(-1).send(JSON.stringify({ type: 'ready' }));
+    await page.getByText('● На связи', { exact: true }).waitFor({ timeout: 8000 });
+
     // The listener's watermark detects a missed last event without a further game action.
     revision = 46; score = 360;
-    replacement.send(JSON.stringify({ type: 'resync', room, revision }));
+    sockets.at(-1).send(JSON.stringify({ type: 'resync', room, revision }));
     await expectScore(360);
     // Rollback to a REST-only server: the old snapshot lacks the new clock.
     legacy = true; revision = 47; score = 370;
-    replacement.close({ code: 1012, reason: 'rollback' });
+    sockets.at(-1).close({ code: 1012, reason: 'rollback' });
     await expectScore(370);
     const getsBefore = gets;
     await sleep(1200);
