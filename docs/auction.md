@@ -10,10 +10,16 @@ serialized inside a PostgreSQL transaction using `SELECT ... FOR UPDATE`.
 2. The host or a prior winner selects an unplayed song; the category, nominal
    score and one pregame clue are public. Title/artist/video ID are secret.
 3. Players bid an integer number of seconds **≥ 2** and integer points
-   **≥ nominal**, within their balances. A new bid must have
-   **at least as many points and no more time**, improving one value strictly.
+   **≥ nominal**, within their balances. The initial suggested duration is
+   **7 seconds**. Each subsequent bid must keep or increase the points and
+   shorten the duration by at least one second (minimum 2 seconds).
    The *current leader cannot outbid themselves*.
-4. After bidding closes, the host prepares the round and uses the explicit
+4. The host can enable **Играть без аукциона** for the room. Any bids on the
+   selected song are cancelled before playback without scoring changes; later
+   songs skip the bidding stage until the preference is turned off. Free rounds
+   use the existing open-answer flow and nominal scoring. Changing the setting
+   during playback affects later rounds only.
+5. After bidding closes, the host prepares the round and uses the explicit
    **▶ Play clip** button. The bidder's fragment starts at the configured
    `startSeconds` and is automatically stopped after the chosen duration.
    Host controls include a Pause button. Browser autoplay may require a click

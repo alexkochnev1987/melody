@@ -8,6 +8,7 @@ export type PlayerSnapshot = {
   playbackActive?: boolean;
   chooserId?: string | null;
   auctionEnabled?: boolean;
+  skipAuction?: boolean;
   currentBid?: { playerId: string; points: number; seconds: number; commandId: string } | null;
   bidHistory?: { playerId: string; points: number; seconds: number; commandId: string }[];
   roundResult?: { playerId: string; points: number } | null;
@@ -131,6 +132,10 @@ export function getPlayerView(state: PlayerSnapshot, playerId: string, connected
         buttonLabel: 'ТВОЙ ХОД', buttonHint: 'Отвечай вслух' }
     : { ...base, title: 'Отвечает другой игрок', description: 'Жди решения ведущего. Раунд ещё может продолжиться.',
         buttonLabel: 'ЖДЁМ', buttonHint: 'Сейчас не твой ход' };
+  if (state.status === 'selected' && state.skipAuction && !state.currentBid) return {
+    ...base, title: 'Раунд без торгов', description: 'Когда заиграет музыка, первым нажми «Ответить».',
+    buttonLabel: 'СКОРО', buttonHint: 'Ожидаем ведущего',
+  };
   if (state.status === 'selected') return {
     ...base, title: 'Торги завершены!', description: 'Ведущий готовит музыку. Время и очки победителя зафиксированы.',
     buttonLabel: 'СКОРО', buttonHint: 'Ожидаем ведущего',

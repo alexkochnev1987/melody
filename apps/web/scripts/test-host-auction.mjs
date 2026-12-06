@@ -113,6 +113,7 @@ export async function testHostAuction(browser, origin) {
       if (width <= 750) {
         const table = host.getByRole('button', { name: 'Таблица', exact: true });
         await full(table, width, height);
+        await full(host.locator('.host-auction-setting'), width, height);
         await full(launch, width, height);
         const area = host.locator('.host-round-body');
         const clue = area.locator('.auction-summary__hint');
@@ -138,6 +139,30 @@ export async function testHostAuction(browser, origin) {
       }
     } finally { await host.close(); }
   }
+
+  const cancelled = await setup(auction(true));
+  const cancelHost = await cancelled.add('host', 393, 852);
+  const cancelPlayer = await cancelled.add('player', 393, 852);
+  try {
+    const checkbox = cancelHost.getByRole('checkbox', { name: 'Играть без аукциона' });
+    await checkbox.click();
+    await cancelPlayer.getByRole('heading', { name: 'Раунд без торгов' }).waitFor();
+    await cancelHost.getByRole('checkbox', { name: 'Играть без аукциона', checked: true }).waitFor();
+    assert.equal(cancelled.getGame().currentBid, null);
+    assert.equal(cancelled.getGame().players[0].score, 300);
+    await cancelHost.reload();
+    await cancelHost.getByText('● На связи', { exact: true }).waitFor();
+    assert.equal(await checkbox.isChecked(), true);
+    await checkbox.click();
+    await cancelPlayer.getByRole('button', { name: /Сделать ставку/ }).waitFor();
+    await cancelHost.getByRole('checkbox', { name: 'Играть без аукциона', checked: false }).waitFor();
+    assert.equal(await cancelPlayer.getByRole('spinbutton', { name: 'Время ставки в секундах' }).inputValue(), '7');
+    await checkbox.click();
+    await cancelHost.getByRole('button', { name: /Включить мелодию без торгов/ }).click();
+    await waitEnabled(cancelPlayer.getByRole('button', { name: 'ОТВЕТИТЬ', exact: true }));
+    assert.equal(cancelled.getGame().status, 'openAnswer');
+    assert.equal(cancelled.getGame().playbackActive, true);
+  } finally { await cancelHost.close(); await cancelPlayer.close(); }
 
   const fixture = await setup(auction(), true);
   const host = await fixture.add('host', 393, 852);

@@ -27,6 +27,8 @@ export type Game = {
   playbackSegmentStartedAt?: string;
   /** Missing on older rooms: retain their original buzzer rules until completion. */
   auctionEnabled?: boolean;
+  /** Room preference; does not change the rules of an already started round. */
+  skipAuction?: boolean;
   currentBid?: Bid | null;
   bidHistory?: Bid[];
   /** Last revealed correct answer, kept until the next song is selected. */
@@ -52,6 +54,7 @@ export type Command =
   | { type: 'closeBidding'; id: string }
   | { type: 'beginAuctionRound'; id: string; songId: string; bidCommandId: string | null }
   | { type: 'cancelBidding'; id: string; songId: string }
+  | { type: 'setSkipAuction'; id: string; enabled: boolean }
   | { type: 'allowChoice'; id: string }
   | { type: 'expire'; id: string; songId: string }
   | { type: 'playback'; id: string; songId: string; active: boolean }
@@ -62,6 +65,7 @@ export type Command =
 
 export const PLAYBACK_LEASE_MS = 12000;
 export const MIN_BID_SECONDS = 2;
+export const DEFAULT_BID_SECONDS = 7;
 export const MAX_BID_POINTS = 100000;
 export const DEFAULT_STARTING_POINTS = 300;
 
@@ -104,9 +108,8 @@ export function validateBid(points: number, seconds: number, nominal: number, pr
   if (!Number.isSafeInteger(seconds) || seconds < MIN_BID_SECONDS) {
     throw new Error('Время прослушивания — целое число от 2 секунд');
   }
-  if (previous && (points < previous.points || seconds > previous.seconds ||
-    (points === previous.points && seconds === previous.seconds))) {
-    throw new Error('Чтобы перебить: очки не меньше, время не больше; хотя бы одно значение лучше');
+  if (previous && (points < previous.points || seconds >= previous.seconds)) {
+    throw new Error('Чтобы перебить: очки не меньше, время минимум на 1 секунду короче');
   }
 }
 
@@ -130,7 +133,7 @@ export function createGame(id: string, songs: Song[], ownerId?: string, starting
       introHint: s.introHint?.trim() || s.hints?.[0] || '' })),
     songIndex: 0, players: [], winnerId: null, blockedPlayerIds: [],
     scoreEvents: [], commandIds: [], playedSongIds: [], chooserId: null,
-    hintLevel: 0, playbackActive: false, auctionEnabled: true,
+    hintLevel: 0, playbackActive: false, auctionEnabled: true, skipAuction: false,
     currentBid: null, bidHistory: [], playbackElapsedMs: 0, startingPoints, choiceOpen: false,
     ...(ownerId ? { ownerId } : {}),
   };
@@ -198,7 +201,9 @@ export function applyCommand(game: Game, command: Command): Game {
       break;
     }
     case 'choose': {
-      const allowed = next.auctionEnabled ? ['lobby', 'revealed', 'bidding'] : ['lobby', 'revealed', 'selected'];
+      const allowed = next.auctionEnabled
+        ? ['lobby', 'revealed', 'bidding', ...(next.skipAuction && !next.currentBid ? ['selected'] : [])]
+        : ['lobby', 'revealed', 'selected'];
       if (!allowed.includes(next.status) || (next.status === 'bidding' && next.currentBid) ||
         (next.auctionEnabled && next.status === 'revealed' && next.choiceOpen === false)) {
         throw new Error('Сейчас нельзя выбрать песню');
@@ -207,7 +212,7 @@ export function applyCommand(game: Game, command: Command): Game {
       if (index < 0 || next.playedSongIds.includes(command.songId)) throw new Error('Песня уже сыграна или недоступна');
       if (command.playerId && command.playerId !== next.chooserId) throw new Error('Сейчас выбирает другой игрок');
       next.songIndex = index;
-      next.status = next.auctionEnabled ? 'bidding' : 'selected';
+      next.status = next.auctionEnabled && !next.skipAuction ? 'bidding' : 'selected';
       next.chooserId = null;
       next.hintLevel = 0;
       next.currentBid = null;
@@ -253,7 +258,8 @@ export function applyCommand(game: Game, command: Command): Game {
     case 'beginAuctionRound':
       // Resolve bids and start under the same room lock. Never start the
       // fallback after a last-second bid or on a song replaced in another tab.
-      if (!next.auctionEnabled || next.status !== 'bidding' || song.id !== command.songId ||
+      const readyWithoutAuction = next.status === 'selected' && next.skipAuction && !next.currentBid;
+      if (!next.auctionEnabled || (next.status !== 'bidding' && !readyWithoutAuction) || song.id !== command.songId ||
         (next.currentBid?.commandId ?? null) !== command.bidCommandId) {
         throw new Error('Песня или ставка изменилась. Проверьте аукцион и повторите.');
       }
@@ -261,6 +267,22 @@ export function applyCommand(game: Game, command: Command): Game {
       next.status = next.currentBid ? 'playing' : 'openAnswer';
       resetClip();
       next.startedAt ??= new Date().toISOString();
+      break;
+    case 'setSkipAuction':
+      if (!next.auctionEnabled || next.status === 'finished') {
+        throw new Error('Настройка аукциона недоступна');
+      }
+      next.skipAuction = command.enabled;
+      if (command.enabled && (next.status === 'bidding' || next.status === 'selected')) {
+        // Bids have no financial effect before judgment. Remove only this song's
+        // cancelled bids, leaving the history of completed rounds intact.
+        next.currentBid = null;
+        next.bidHistory = (next.bidHistory ?? []).filter(bid => bid.songId !== song.id);
+        next.status = 'selected';
+        resetClip();
+      } else if (!command.enabled && next.status === 'selected' && !next.currentBid) {
+        next.status = 'bidding';
+      }
       break;
     case 'cancelBidding':
       if (!next.auctionEnabled || next.status !== 'bidding' || next.currentBid || command.songId !== song.id) {
@@ -421,7 +443,7 @@ export function applyCommand(game: Game, command: Command): Game {
       const index = next.songs.findIndex(s => !next.playedSongIds!.includes(s.id));
       if (index < 0) throw new Error('Все песни уже сыграны');
       next.songIndex = index;
-      next.status = next.auctionEnabled ? 'bidding' : 'selected';
+      next.status = next.auctionEnabled && !next.skipAuction ? 'bidding' : 'selected';
       next.chooserId = null;
       next.currentBid = null;
       next.roundResult = null;
@@ -452,6 +474,7 @@ export function publicGame(game: Game) {
   return {
     id: game.id, revision: game.revision, status: game.status,
     auctionEnabled: game.auctionEnabled === true,
+    skipAuction: game.skipAuction === true,
     startingPoints: game.startingPoints ?? (game.auctionEnabled ? DEFAULT_STARTING_POINTS : 0),
     currentBid: game.auctionEnabled ? game.currentBid ?? null : null,
     bidHistory: game.auctionEnabled ? game.bidHistory ?? [] : [],

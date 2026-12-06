@@ -94,3 +94,9 @@ test('zero-bid round shows «Ответить» to every eligible player only wh
   }
   assert.equal(getPlayerView({ ...snapshot, blockedPlayerIds: ['one'] }, 'one', true, false).canBuzz, false);
 });
+
+test('a prepared round without auction waits for music and does not allow early buzzing', () => {
+  const free = view({ status: 'selected', auctionEnabled: true, skipAuction: true, currentBid: null });
+  assert.equal(free.title, 'Раунд без торгов');
+  assert.equal(free.canBuzz, false);
+});

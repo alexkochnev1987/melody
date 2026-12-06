@@ -50,9 +50,9 @@ export async function testPlayerAuction(browser, origin) {
       const points = page.getByRole('spinbutton', { name: 'Очки ставки' });
       const seconds = page.getByRole('spinbutton', { name: 'Время ставки в секундах' });
       await submit.waitFor();
-      assert.equal(await submit.isEnabled(), false);
+      assert.equal(await submit.isEnabled(), true);
       assert.equal(await points.inputValue(), '30');
-      assert.equal(await seconds.inputValue(), '10');
+      assert.equal(await seconds.inputValue(), '9');
 
       if (mobile) {
         const fullyVisible = async locator => {
@@ -83,7 +83,7 @@ export async function testPlayerAuction(browser, origin) {
       await page.getByRole('button', { name: 'Увеличить ставку на 10 очков' }).click();
       await page.getByRole('button', { name: 'Уменьшить время на 1 секунду' }).click();
       assert.equal(await points.inputValue(), '40');
-      assert.equal(await seconds.inputValue(), '9');
+      assert.equal(await seconds.inputValue(), '8');
       assert.equal(await submit.isEnabled(), true);
       assert.equal(commands.length, 0, 'Steppers must not submit');
       if (mobile) {
@@ -93,7 +93,7 @@ export async function testPlayerAuction(browser, origin) {
         publish({ currentBid: { ...snapshot.currentBid, commandId: 'new-lead', points: 50 } });
         await page.getByRole('button', { name: '← К игре' }).click();
         assert.equal(await points.inputValue(), '40');
-        assert.equal(await seconds.inputValue(), '9');
+        assert.equal(await seconds.inputValue(), '8');
         await page.locator('.auction-summary__values').getByText('50', { exact: true }).waitFor();
         assert.equal(await submit.isEnabled(), false, 'A draft cannot beat the updated leader');
       }
@@ -101,7 +101,7 @@ export async function testPlayerAuction(browser, origin) {
       await submit.click();
       await page.getByText('✓ Твоя ставка принята').waitFor();
       assert.deepEqual(commands.map(({ type, songId, points, seconds }) => ({ type, songId, points, seconds })),
-        [{ type: 'bid', songId: 'song-1', points: 65, seconds: 9 }]);
+        [{ type: 'bid', songId: 'song-1', points: 65, seconds: 8 }]);
 
       publish({ status: 'openAnswer', clock: { active: true, elapsedMs: 0, startedAt: Date.now(), confirmedAt: Date.now() }, serverNow: Date.now(), currentBid: { ...snapshot.currentBid, playerId: leader.id } });
       const stop = page.getByRole('button', { name: 'Я знаю ответ. Нажать STOP' });
