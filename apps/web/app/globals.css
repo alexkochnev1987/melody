@@ -404,28 +404,12 @@ header { height:88px; display:flex; align-items:center; gap:18px; border-bottom:
 .restore-room-card p { margin: 0; color: #cedec3; font-size: 13px; }
 .restore-room-card button { margin-top: 4px; min-height: 48px; }
 .restore-room-checking { margin: 12px 0; font-size: 12px; }
-.reconnection-notice {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12px;
-  background: #43312d;
-  border: 1px solid #f0a780;
-  border-radius: 13px;
-  padding: 13px 16px;
-  margin: 10px 0;
-}
-.reconnection-notice strong { color: #ffe0b5; }
-.reconnection-notice p { color: #f4d4ba; font-size: 12px; margin: 5px 0 0; }
-.reconnection-notice button { flex: 0 0 auto; margin: 0; }
 .room-connecting { display: grid; gap: 10px; }
 .room-connecting h2, .room-connecting p { margin: 0; }
 .room-connecting button { width: fit-content; min-height: 44px; }
 @media(max-width: 620px) {
   .restore-room-card { padding: 13px; }
   .restore-room-card strong { font-size: 19px; }
-  .reconnection-notice button { width: 100%; }
 }
 
 
@@ -801,4 +785,18 @@ button, a, input, select, textarea { touch-action: manipulation; }
   }
   .host-auction-toolbar:has(.host-view-toggle) .host-auction-setting__full { display:none; }
   .host-auction-toolbar:has(.host-view-toggle) .host-auction-setting__short { display:block; }
+}
+
+/* Compact, fixed-width room status: connection loss never inserts a banner. */
+.connection-status { display:flex; align-items:center; justify-content:flex-end; flex:0 0 116px; min-height:32px; color:#c7f763; font-size:12px; white-space:nowrap; }
+.connection-status--reconnecting { color:#f6cb82; }
+.connection-status--offline { color:#ff9c9c; }
+.connection-status__retry { display:inline-flex; align-items:center; justify-content:flex-end; background:transparent; color:inherit; font:inherit; padding:0; width:100%; min-height:32px; border-radius:4px; }
+.connection-status__retry:focus-visible { outline:2px solid currentColor; outline-offset:2px; }
+@media (max-width:750px) {
+  .connection-status { flex-basis:84px; font-size:11px; min-height:24px; }
+  .connection-status__retry { min-height:24px; }
+}
+@media (max-width:380px) {
+  .game-top .connection-status { flex-basis:72px; font-size:10px; }
 }

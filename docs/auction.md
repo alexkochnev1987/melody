@@ -67,3 +67,15 @@ explicit host-controlled next-song choice, and legacy rooms.
 CI runs unit tests, ESLint, TypeScript and the Next.js production build.
 A real browser test with playable YouTube media and multiple phones remains
 important. Database-provider backups are a separate operational setting.
+
+### Host playback and connection status
+
+The primary playback control starts, pauses or resumes the current song.
+After a buzzer press the host judges the answer first, then may resume at the
+paused position; revealing the answer does not rewind the player. When the
+wagered clip ends, the unrestricted player resumes at the saved position (or
+at the known clip boundary after a host reload). Explicit restart is separate
+and is not offered for a time-limited wager. Playback position is local to the
+host tab; arbitrary unrestricted position is not persisted on the server.
+A compact status replaces the disconnection banner. Automatic WebSocket/REST
+recovery remains unchanged, and the offline status offers a manual retry.
