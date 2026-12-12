@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { database } from '@/lib/db';
 import { wizardEnabled } from './wizard-feature';
 import { lockWizardOwner, readDraft } from './wizard-store';
-import { reserveLeaseSql, reserveQuotaSql, releaseWorkflowStepSql, finishWorkflowSql, deleteClosedWorkflowSql, releaseStandaloneSql, releaseWizardStepSql } from './admission-queries';
+import { AI_HOURLY_REQUEST_LIMIT, reserveLeaseSql, reserveQuotaSql, releaseWorkflowStepSql, finishWorkflowSql, deleteClosedWorkflowSql, releaseStandaloneSql, releaseWizardStepSql } from './admission-queries';
 
 export class AIAdmissionError extends Error {
   constructor(message: string, public readonly status: number) { super(message); }
@@ -29,7 +29,7 @@ export async function acquireAI(userId: string, workflowId?: string, options: { 
     const lease = await tx.query<{ token: string }>(reserveLeaseSql, [userId, token, workflowId ?? null]);
     if (!lease.rows.length) throw new AIAdmissionError('Уже выполняется AI-генерация. Дождитесь завершения.', 409);
     const quota = await tx.query<{ requests: number }>(reserveQuotaSql, [userId]);
-    if (!quota.rows.length) throw new AIAdmissionError('Лимит: 10 AI-запросов в час. Попробуйте позже.', 429);
+    if (!quota.rows.length) throw new AIAdmissionError(`Лимит: ${AI_HOURLY_REQUEST_LIMIT} AI-запросов в час. Попробуйте позже.`, 429);
   });
   return async () => {
     try {

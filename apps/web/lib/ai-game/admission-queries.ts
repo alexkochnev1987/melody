@@ -1,3 +1,5 @@
+export const AI_HOURLY_REQUEST_LIMIT = 100;
+
 export const reserveLeaseSql = `INSERT INTO ai_work_leases(user_id,token,workflow_id,closing,expires_at)
   VALUES ($1,$2,$3,false,now()+interval '6 minutes')
   ON CONFLICT(user_id) DO UPDATE SET token=EXCLUDED.token,workflow_id=EXCLUDED.workflow_id,
@@ -7,7 +9,7 @@ export const reserveLeaseSql = `INSERT INTO ai_work_leases(user_id,token,workflo
   RETURNING token`;
 export const reserveQuotaSql = `INSERT INTO ai_usage(user_id,window_start,requests) VALUES ($1,date_trunc('hour',now()),1)
   ON CONFLICT(user_id,window_start) DO UPDATE SET requests=ai_usage.requests+1
-  WHERE ai_usage.requests<10 RETURNING requests`;
+  WHERE ai_usage.requests<${AI_HOURLY_REQUEST_LIMIT} RETURNING requests`;
 export const releaseWorkflowStepSql = `UPDATE ai_work_leases SET token=NULL,expires_at=now()+interval '6 minutes'
   WHERE user_id=$1 AND token=$2 AND workflow_id=$3`;
 export const finishWorkflowSql = 'UPDATE ai_work_leases SET closing=true WHERE user_id=$1 AND workflow_id=$2';
