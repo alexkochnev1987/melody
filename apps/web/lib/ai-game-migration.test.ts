@@ -30,7 +30,8 @@ test('additive schema migration preserves older games and enforces fenced accoun
     await db.query(releaseWorkflowStepSql,['a','t2','w1']);
     await db.query(deleteClosedWorkflowSql,['a','w1']);
     assert.equal((await db.query(reserveLeaseSql,['a','t3','w2'])).rows.length,1);
-    for(let i=0;i<10;i++) assert.equal((await db.query(reserveQuotaSql,['a'])).rows.length,1);
+    for(let i=1;i<=100;i++) assert.deepEqual((await db.query(reserveQuotaSql,['a'])).rows,[{requests:i}]);
     assert.equal((await db.query(reserveQuotaSql,['a'])).rows.length,0);
+    assert.deepEqual((await db.query(reserveQuotaSql,['b'])).rows,[{requests:1}]);
   } finally { await db.close(); }
 });
