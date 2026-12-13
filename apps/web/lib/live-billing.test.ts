@@ -6,6 +6,7 @@ import {liveBillingSchemaSql} from './billing/live-schema.ts';
 import {liveWallet,beginLivePurchase,attachLiveSession,fulfillLivePurchase,reverseLivePurchase} from './billing/live-store.ts';
 import {reserveCredits,settleCredits,CreditError} from './billing/credit-operations.ts';
 import {createLiveCheckout,readLiveStripeEvent} from './billing/live-stripe.ts';
+import {isLiveStripeKey} from './billing/live-config.ts';
 import {reserveProviderBudget} from './ai-game/provider-budget.ts';
 import type {DatabaseClient} from './db.ts';
 
@@ -27,7 +28,14 @@ test('live Checkout uses live keys and server prices',async()=>{
     return Response.json({id:sessionId,url:'https://checkout.stripe.com/c/pay/live',livemode:true});
   };
   assert.equal((await createLiveCheckout('sk_live_example','https://melody.example',id,creditPack(100)!,mock)).id,sessionId);
-  await assert.rejects(createLiveCheckout('sk_test_example','https://melody.example',id,creditPack(100)!,mock));
+  assert.equal((await createLiveCheckout('rk_live_example','https://melody.example',id,creditPack(100)!,mock)).id,sessionId);
+  for(const key of ['sk_test_example','rk_test_example','pk_live_example','rk_live_','']) {
+    assert.equal(isLiveStripeKey(key),false);
+    await assert.rejects(createLiveCheckout(key,'https://melody.example',id,creditPack(100)!,mock));
+  }
+  assert.equal(isLiveStripeKey(undefined),false);
+  assert.equal(isLiveStripeKey('sk_live_example'),true);
+  assert.equal(isLiveStripeKey('rk_live_example'),true);
 });
 
 test('live webhook ignores unpaid sessions and recognizes reversals',()=>{
