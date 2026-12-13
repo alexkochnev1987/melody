@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { CreditPack } from './catalog';
 import type { LivePaidSession, LiveReversal } from './live-store';
 import { checkoutOrigin } from './stripe';
+import { isLiveStripeKey } from './live-config';
 
 const sessionSchema=z.object({id:z.string().regex(/^cs_live_[A-Za-z0-9_]+$/),url:z.string().url(),livemode:z.literal(true)});
 const paidSchema=z.object({
@@ -43,7 +44,7 @@ export function readLiveStripeEvent(body:string):LiveStripeEvent {
 }
 
 export async function createLiveCheckout(key:string,origin:string,id:string,pack:CreditPack,fetcher:typeof fetch=fetch){
-  if(!key.startsWith('sk_live_')||!checkoutOrigin(origin))throw new Error('Live Stripe configuration required');
+  if(!isLiveStripeKey(key)||!checkoutOrigin(origin))throw new Error('Live Stripe configuration required');
   const body=new URLSearchParams({
     mode:'payment','allowed_payment_method_types[0]':'card',
     'line_items[0][price_data][currency]':'usd',
