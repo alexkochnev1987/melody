@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { database } from '@/lib/db';
 import { getAuth } from '@/lib/auth';
 import { createGame } from '@/lib/game';
-import { hintSourceUrlSchema, organizerSongInput, songInput } from '@/lib/song-input';
+import { hintSourceUrlSchema, draftSongInput, songInput } from '@/lib/song-input';
 import { replaceSongHints } from '@/lib/replace-song-hints';
 import { saveGameActionSchema, saveAndStartActionSchema, saveGameSnapshot } from '@/lib/ai-game/game-set-store';
 import type { EditableCategory } from '@/lib/ai-game/game-metadata';
@@ -12,8 +12,8 @@ import { wizardEnabled } from '@/lib/ai-game/wizard-feature';
 const song = songInput;
 const hintUpdate = z.object({
   index: z.number().int().min(0).max(99),
-  title: z.string().min(1).max(120),
-  artist: z.string().min(1).max(120),
+  title: z.string().max(120),
+  artist: z.string().max(120),
   youtubeId: z.string().max(40),
   hints: z.array(z.string().trim().min(1).max(220)).max(3),
   introHint: z.string().trim().max(220).optional(),
@@ -26,7 +26,7 @@ const bodySchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('copy'), id: z.string().min(1) }),
   z.object({ action: z.literal('start'), id: z.string().min(1), startingPoints: z.number().int().min(1).max(100000).default(300) }),
 ]);
-type Song = z.infer<typeof organizerSongInput>;
+type Song = z.infer<typeof draftSongInput>;
 type GameSet = { id: string; owner_id: string | null; title: string; description: string; songs: Song[]; music_brief: string; categories: EditableCategory[]; starting_points: number };
 const json = (value: unknown, status = 200) => Response.json(value, { status, headers: { 'Cache-Control': 'no-store' } });
 
@@ -74,7 +74,9 @@ export async function POST(req: Request) {
       return json({ id }, 201);
     }
     if (!selected.songs.length) return json({ error: 'Добавьте хотя бы одну песню' }, 400);
-    const songs = z.array(song).min(1).parse(selected.songs);
+    const parsedSongs = z.array(song).min(1).safeParse(selected.songs);
+    if (!parsedSongs.success) return json({ error: 'Перед запуском заполни название, исполнителя и YouTube ID каждой песни.' }, 400);
+    const songs = parsedSongs.data;
     const room = randomBytes(4).toString('hex').slice(0, 6).toUpperCase();
     const hostToken = randomBytes(32).toString('base64url');
     const game = createGame(room, songs.map(s => ({ ...s, id: randomUUID() })), session.user.id, body.startingPoints);
