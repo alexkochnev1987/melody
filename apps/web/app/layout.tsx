@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
 import './globals.css';
+import { ToastProvider } from './components/toast-provider';
 export const metadata: Metadata = { title: 'Melody — угадай мелодию', description: 'Музыкальная игра для друзей' };
-export default function RootLayout({ children }: { children: React.ReactNode }) { return <html lang="ru"><body>{children}</body></html>; }
+export default function RootLayout({ children }: { children: React.ReactNode }) { return <html lang="ru"><body><ToastProvider>{children}</ToastProvider></body></html>; }
