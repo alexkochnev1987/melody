@@ -14,12 +14,11 @@ export default function BillingPage() {
   const active=useRef(false);
   const attempt=useRef<{credits:number;purchaseId:string}|null>(null);
   const refresh=useCallback(async(signal?:AbortSignal)=>{
-    setLoading(true);
     try {
       const res=await fetch('/api/billing',{cache:'no-store',signal});
       const data=await res.json();
       if(!res.ok) throw new Error(data.error||'Не удалось загрузить баланс.');
-      setWallet(data);
+      if(!signal?.aborted) setWallet(data);
     } catch(e) {
       if(!signal?.aborted) {
         setWallet(null);
@@ -30,9 +29,11 @@ export default function BillingPage() {
   useEffect(()=>{
     const controller=new AbortController();
     const status=new URLSearchParams(window.location.search).get('checkout');
-    if(status==='success') setNotice('Оплата отправлена. Кредиты появятся после подтверждения Stripe. Обнови баланс, если начисление ещё не отображается.');
-    else if(status==='cancelled') setNotice('Оплата отменена. Кредиты не списаны.');
-    void refresh(controller.signal);
+    void refresh(controller.signal).then(()=>{
+      if(controller.signal.aborted) return;
+      if(status==='success') setNotice('Оплата отправлена. Кредиты появятся после подтверждения Stripe. Обнови баланс, если начисление ещё не отображается.');
+      else if(status==='cancelled') setNotice('Оплата отменена. Кредиты не списаны.');
+    });
     return ()=>controller.abort();
   },[refresh]);
   async function buy(credits:number) {
@@ -66,7 +67,7 @@ export default function BillingPage() {
         <p>Доступно: <strong>{wallet.balance} кредитов</strong></p>
         <div className="stack">{CREDIT_PACKS.map(pack=><button type="button" className="secondary" disabled={busy||loading} key={pack.credits} onClick={()=>void buy(pack.credits)}>{pack.credits} кредитов · ${pack.cents/100}</button>)}</div>
       </>}
-      <button type="button" className="secondary" disabled={busy||loading} onClick={()=>{setError('');void refresh();}}>Обновить баланс</button>
+      <button type="button" className="secondary" disabled={busy||loading} onClick={()=>{setError('');setLoading(true);void refresh();}}>Обновить баланс</button>
     </section>
   </main>;
 }
