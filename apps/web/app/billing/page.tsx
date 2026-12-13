@@ -1,0 +1,72 @@
+'use client';
+import Link from 'next/link';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { CREDIT_PACKS } from '@/lib/billing/catalog';
+import { ErrorToast } from '../components/toast-provider';
+
+type Balance = { mode: 'sandbox'; balance:number };
+export default function BillingPage() {
+  const [wallet,setWallet]=useState<Balance|null>(null);
+  const [loading,setLoading]=useState(true);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState('');
+  const [notice,setNotice]=useState('');
+  const active=useRef(false);
+  const attempt=useRef<{credits:number;purchaseId:string}|null>(null);
+  const refresh=useCallback(async(signal?:AbortSignal)=>{
+    setLoading(true);
+    try {
+      const res=await fetch('/api/billing',{cache:'no-store',signal});
+      const data=await res.json();
+      if(!res.ok) throw new Error(data.error||'Не удалось загрузить баланс.');
+      setWallet(data);
+    } catch(e) {
+      if(!signal?.aborted) {
+        setWallet(null);
+        setError(e instanceof Error?e.message:'Не удалось загрузить баланс.');
+      }
+    } finally { if(!signal?.aborted) setLoading(false); }
+  },[]);
+  useEffect(()=>{
+    const controller=new AbortController();
+    const status=new URLSearchParams(window.location.search).get('checkout');
+    if(status==='success') setNotice('Оплата отправлена. Кредиты появятся после подтверждения Stripe. Обнови баланс, если начисление ещё не отображается.');
+    else if(status==='cancelled') setNotice('Оплата отменена. Кредиты не списаны.');
+    void refresh(controller.signal);
+    return ()=>controller.abort();
+  },[refresh]);
+  async function buy(credits:number) {
+    if(active.current)return;
+    active.current=true;
+    setBusy(true);setError('');setNotice('');
+    if(attempt.current?.credits!==credits) attempt.current={credits,purchaseId:crypto.randomUUID()};
+    try {
+      const res=await fetch('/api/billing',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(attempt.current)});
+      const data=await res.json();
+      if(res.status===409)attempt.current=null;
+      if(!res.ok)throw new Error(data.error||'Не удалось открыть оплату.');
+      const url=new URL(data.url);
+      if(url.protocol!=='https:'||url.hostname!=='checkout.stripe.com'||url.username||url.password||url.port)throw new Error('Некорректная ссылка оплаты.');
+      window.location.assign(url.href);
+    } catch(e) {
+      setError(e instanceof Error?e.message:'Не удалось открыть оплату.');
+      setBusy(false);active.current=false;
+    }
+  }
+  return <main className="shell admin-shell">
+    <header><Link className="brand" href="/">♫ melody<span className="brand-dot">.</span></Link><Link className="admin-link" href="/admin">Все игры</Link></header>
+    <section className="panel" style={{maxWidth:560,margin:'0 auto'}}>
+      <span className="eyebrow">STRIPE SANDBOX</span><h2>Тестовые AI-кредиты</h2>
+      <p className="muted">Только тестовые платежи. Реальные деньги не списываются. Этот баланс пока не связан с генерацией игр.</p>
+      <ErrorToast message={error}/>
+      {notice&&<p role="status">{notice}</p>}
+      {loading&&<p role="status">Загружаем баланс…</p>}
+      {!loading&&!wallet&&<p>Тестовый кошелёк недоступен. <Link className="search-link" href="/admin">Войти в Melody</Link></p>}
+      {wallet&&<>
+        <p>Доступно: <strong>{wallet.balance} кредитов</strong></p>
+        <div className="stack">{CREDIT_PACKS.map(pack=><button type="button" className="secondary" disabled={busy||loading} key={pack.credits} onClick={()=>void buy(pack.credits)}>{pack.credits} кредитов · ${pack.cents/100}</button>)}</div>
+      </>}
+      <button type="button" className="secondary" disabled={busy||loading} onClick={()=>{setError('');void refresh();}}>Обновить баланс</button>
+    </section>
+  </main>;
+}
