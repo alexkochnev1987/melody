@@ -1,4 +1,5 @@
 'use client';
+import { ErrorToast } from '../../components/toast-provider';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback,useEffect,useRef,useState } from 'react';
@@ -114,7 +115,8 @@ export default function AIWizardPage(){
     <header><Link className="brand" href="/">♫ melody<span className="brand-dot">.</span></Link><Link className="admin-link" href="/admin">Все игры</Link></header>
     <div className={styles.head}><span className="eyebrow">AI-КОНСТРУКТОР</span><h1>Создай музыкальную игру</h1><p className="muted">От общей идеи к готовому набору. Черновик хранится отдельно от ручного редактора.</p></div>
     {loading&&<p role="status">Загружаем черновик…</p>}
-    {error&&<div className={styles.status} role="alert"><p className="field-error">{error}</p>{draft&&<button className="secondary" disabled={busy} onClick={()=>perform(load)}>Обновить черновик</button>}</div>}
+    <ErrorToast message={error} />
+    {error&&draft&&<button className="secondary" disabled={busy} onClick={()=>perform(load)}>Обновить черновик</button>}
     {note&&<p className={styles.status} role="status">{note}</p>}
     {loginNeeded&&<button onClick={()=>perform(async()=>{await authClient.signIn.social({provider:'google',callbackURL:'/admin/ai-game'});})}>Войти через Google</button>}
     {!loading&&!available&&!loginNeeded&&<Link href="/admin">Вернуться к ручному редактору</Link>}
