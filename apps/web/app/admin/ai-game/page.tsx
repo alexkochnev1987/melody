@@ -3,7 +3,7 @@ import { ErrorToast } from '../../components/toast-provider';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback,useEffect,useRef,useState } from 'react';
-import { canSuggestCategories, wizardConfigSchema, changedCategoryIds, nextWizardStep, generationProblems, MAX_WIZARD_CALLS, type WizardDraft, type WizardState, type WizardAction } from '@/lib/ai-game/wizard-model';
+import { canSuggestCategories, wizardConfigSchema, changedCategoryIds, nextWizardStep, generationProblems, wizardSaveProblems, MAX_WIZARD_CALLS, type WizardDraft, type WizardState, type WizardAction } from '@/lib/ai-game/wizard-model';
 import type { Publication } from '@/lib/ai-game/wizard-publication';
 import { authClient } from '@/lib/auth-client';
 import HintSourceLink from '../../components/hint-source-link';
@@ -67,6 +67,7 @@ export default function AIWizardPage(){
   const valid=Boolean(local&&wizardConfigSchema.safeParse(local).success);
   const total=local?.categories.reduce((n,c)=>n+c.targetCount,0)??0;
   const problems=local?generationProblems(local):[];
+  const saveProblems=local?wizardSaveProblems(local):[];
   const hintsReady=local?.tracks.filter(t=>t.introHint).length??0;
   async function save():Promise<WizardDraft>{
     if(!draft||!local)throw new Error('Сначала создай черновик.');
@@ -103,7 +104,7 @@ export default function AIWizardPage(){
     setLocal(current=>current?{...current,categories:current.categories.map((c,i)=>i===index?{...c,...update}:c)}:current);setAck(false);
   }
   async function publish(launch:boolean){
-    if(!draft||dirty||!ack)return;
+    if(!draft||dirty||(launch&&!ack))return;
     const result=await request({action:'publish',...identity(draft),launch,acknowledged:true});
     receive(result);
     if(result.publication?.room&&result.publication.token){
@@ -197,13 +198,14 @@ export default function AIWizardPage(){
         })}
       </section>
       <section className="panel"><h2>4. Проверка и публикация</h2>
-        {problems.length>0&&<div className={styles.status}>{problems.map(p=><p className="field-error" key={p}>{p}</p>)}</div>}
+        {problems.length>0&&<div className={styles.status}><strong>Что ещё можно дополнить</strong><p className="hint">Эти замечания не мешают сохранить игру в коллекцию.</p>{problems.map(p=><p className="hint" key={p}>{p}</p>)}</div>}
+        {saveProblems.map(p=><p className="field-error" key={p}>{p}</p>)}
         <fieldset className={styles.fields} disabled={busy||dirty}>
           <button className="secondary" disabled={problems.length>0||local.calls>=MAX_WIZARD_CALLS} onClick={()=>perform(async()=>receive(await request({action:'review',...identity(draft)})))}>{local.review?'Повторить AI-проверку':'Проверить качество игры с AI'}</button>
           {local.review&&<div className={styles.status}><strong>AI-ревью</strong><p>{local.review.summary}</p>{local.review.issues.map((issue,i)=><p key={i}>{issue.severity==='warning'?'Замечание: ':'Совет: '}{issue.trackId?local.tracks.find(t=>t.id===issue.trackId)?.title+' — ':''}{issue.message}</p>)}</div>}
           {!local.review&&local.calls>=MAX_WIZARD_CALLS&&<p className="field-error">AI-бюджет исчерпан. Доступна публикация после самостоятельной проверки.</p>}
           <label className={styles.check}><input type="checkbox" checked={ack} onChange={e=>setAck(e.target.checked)}/>Я проверил песни, видео, начало воспроизведения и подсказки{local.review?' и ознакомился с AI-ревью':''}.</label>
-          <button disabled={problems.length>0||!ack||(!local.review&&local.calls<MAX_WIZARD_CALLS)} onClick={()=>perform(()=>publish(false))}>Сохранить готовую игру</button>
+          <button disabled={saveProblems.length>0} onClick={()=>perform(()=>publish(false))}>Сохранить игру</button>
           <button className="secondary" disabled={problems.length>0||!ack||(!local.review&&local.calls<MAX_WIZARD_CALLS)} onClick={()=>perform(()=>publish(true))}>Сохранить и создать комнату</button>
         </fieldset>
       </section>
