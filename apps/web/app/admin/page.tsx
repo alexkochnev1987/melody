@@ -4,6 +4,7 @@ import { ALL_HINTS, canStartHintTask, songHintKey, type HintOperation, type Hint
 import type { HumorStyle } from '@/lib/humor-style';
 import { discardGeneratedHint } from '@/lib/hint-source';
 import HintSourceLink from '../components/hint-source-link';
+import { ErrorToast } from '../components/toast-provider';
 import { requestHints, type HintResult } from '@/lib/hint-stream';
 import { mergeCategories, type EditableCategory } from '@/lib/ai-game/game-metadata';
 import { musicKey, type CategorySuggestion } from '@/lib/ai-game/categories';
@@ -381,7 +382,7 @@ export default function Admin() {
   });
   return <main className="shell admin-shell">
     <header><Link className="brand" href="/">♫ melody<span className="brand-dot">.</span></Link><span className="tag">ИГРЫ И ПОДБОРКИ</span><div className="header-actions">{catalog?.user ? <><span>{catalog.user.name}</span><button className="text-button" disabled={busy || anyHintBusy} onClick={() => perform(async () => { await authClient.signOut(); setEditing(null); await refresh(); })}>Выйти</button></> : <button className="secondary" onClick={login}>Войти через Google</button>}</div></header>
-    {error && <div className="notice" role="alert">{error}</div>}
+    <ErrorToast message={error} />
     {catalog?.user && <section className="panel starting-points-panel">
       <label>Стартовый баланс участников
         <input type="number" inputMode="numeric" step="1" min="1" max="100000"
@@ -480,8 +481,8 @@ export default function Admin() {
         <button disabled={busy || anyHintBusy || !editing.id} onClick={() => saveHints()}>
           {hintTasks[ALL_HINTS] === 'save' ? 'Сохраняем все подсказки…' : 'Сохранить подсказки всех песен'}
         </button>
-        {hintFeedback[ALL_HINTS]?.text && <p className={hintFeedback[ALL_HINTS].error ? 'hint-job-error' : 'hint-job-success'}
-          role={hintFeedback[ALL_HINTS].error ? 'alert' : 'status'}>{hintFeedback[ALL_HINTS].text}</p>}
+        <ErrorToast message={hintFeedback[ALL_HINTS]?.error ? hintFeedback[ALL_HINTS].text : null} />
+        {hintFeedback[ALL_HINTS]?.text && !hintFeedback[ALL_HINTS].error && <p className="hint-job-success" role="status">{hintFeedback[ALL_HINTS].text}</p>}
         {!editing.id && <p className="hint">Для отдельного сохранения подсказок сначала нажми «Сохранить игру».</p>}
       </div>}
       <h2>Одна предыгровая подсказка на песню</h2>
@@ -510,11 +511,8 @@ export default function Admin() {
             onClick={() => saveHints([i])}>
             {hintTasks[songHintKey(i)] === 'save' ? 'Сохраняем эту песню…' : 'Сохранить подсказку этой песни'}
           </button>
-          {hintFeedback[songHintKey(i)]?.text && <p
-            className={hintFeedback[songHintKey(i)].error ? 'hint-job-error' : 'hint-job-success'}
-            role={hintFeedback[songHintKey(i)].error ? 'alert' : 'status'}>
-            {hintFeedback[songHintKey(i)].text}
-          </p>}
+          <ErrorToast message={hintFeedback[songHintKey(i)]?.error ? hintFeedback[songHintKey(i)].text : null} />
+          {hintFeedback[songHintKey(i)]?.text && !hintFeedback[songHintKey(i)].error && <p className="hint-job-success" role="status">{hintFeedback[songHintKey(i)].text}</p>}
         </>}
       </div>)}
       </fieldset></section>
