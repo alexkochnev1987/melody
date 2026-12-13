@@ -42,7 +42,8 @@ test('checkout uses server-side prices, a fixed origin and test keys only',async
     const data=options?.body as URLSearchParams;
     assert.equal(data.get('line_items[0][price_data][unit_amount]'),'500');
     assert.equal(data.get('success_url'),'https://melody.example/billing?checkout=success');
-    assert.equal(data.get('payment_method_types[0]'),'card');
+    assert.equal(data.get('allowed_payment_method_types[0]'),'card');
+    assert.equal(data.has('payment_method_types[0]'),false);
     assert.equal(new Headers(options?.headers).get('Idempotency-Key'),'melody-sandbox-'+id);
     return Response.json({id:sessionId,url:'https://checkout.stripe.com/c/pay/test',livemode:false});
   };

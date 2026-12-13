@@ -52,7 +52,7 @@ export async function createSandboxCheckout(key: string, origin: string, id: str
   if (!key.startsWith('sk_test_') || !checkoutOrigin(origin)) throw new Error('Sandbox configuration required');
   const body=new URLSearchParams({
     mode:'payment',
-    'payment_method_types[0]':'card',
+    'allowed_payment_method_types[0]':'card',
     'line_items[0][price_data][currency]':'usd',
     'line_items[0][price_data][unit_amount]':String(pack.cents),
     'line_items[0][price_data][product_data][name]':'Melody: '+pack.credits+' test credits',
