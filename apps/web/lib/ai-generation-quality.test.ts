@@ -38,7 +38,7 @@ test('accepts exact source evidence but rejects other paths, placeholder sources
   assert.equal(evidenceFromSearch(songs,[{...candidate,sourceUrl:'https://music.example/'}],['https://music.example/']).size,0);
 });
 
-test('a provider error does not retry the same ungrounded search and never falls back to invented facts', async () => {
+test('provider errors retry within the bounded budget and never fall back to invented facts', async () => {
   let searches = 0;
   let writes = 0;
   const reviewer = createGroundedReviewer({
@@ -48,7 +48,7 @@ test('a provider error does not retry the same ungrounded search and never falls
     verify: async () => { assert.fail('There is no draft to verify'); },
   });
   const result = await generateHintBatch(tracks,0,signal,reviewer);
-  assert.equal(searches,1);
+  assert.equal(searches,3);
   assert.equal(writes,0);
   assert.deepEqual(result.map(song=>song.hints),[[],[]]);
   assert.ok(result.every(song=>song.warning));
@@ -143,4 +143,22 @@ test('a real citation with a fabricated quote is excluded and unverified new det
   assert.equal(fetched,2,'Wording retries should not fetch the same sources again');
   assert.equal(verificationCalls,3);
   assert.deepEqual(result.map(song=>[song.hints,song.sourceUrl]),[[[],undefined],[[],undefined]]);
+});
+
+test('a transient search failure can recover without repeating verified work', async () => {
+  let searches = 0;
+  let writes = 0;
+  const reviewer = createGroundedReviewer({
+    search: async () => {
+      if (++searches === 1) throw new Error('Temporary provider failure');
+      return { candidates: [{ index: 0, sourceUrl: url, excerpt }], sourceUrls: [url] };
+    },
+    fetchContext: async () => 'Band’s The Example. ' + excerpt,
+    write: async () => { writes++; return [{ index: 0, hint }]; },
+    verify: async () => [{ index: 0, supported: true }],
+  });
+  const result = await generateHintBatch(tracks.slice(0, 1), 0, signal, reviewer);
+  assert.equal(searches, 2);
+  assert.equal(writes, 1);
+  assert.deepEqual(result[0].hints, [hint]);
 });
