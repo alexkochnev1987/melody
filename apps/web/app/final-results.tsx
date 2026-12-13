@@ -15,9 +15,10 @@ type Props = {
   onReconnect: () => Promise<void>;
   onExit?: () => void;
   hostControls?: ReactNode;
+  hostReplay?: ReactNode;
 };
 
-export default function FinalResults({ players, playerId, room, totalRounds, song, result, connectionStatus, onReconnect, onExit, hostControls }: Props) {
+export default function FinalResults({ players, playerId, room, totalRounds, song, result, connectionStatus, onReconnect, onExit, hostControls, hostReplay }: Props) {
   const ranking = finalRanking(players);
   const leaders = ranking.filter(player => player.rank === 1);
   const self = ranking.find(player => player.id === playerId);
@@ -48,6 +49,7 @@ export default function FinalResults({ players, playerId, room, totalRounds, son
     {song.title && song.artist && <details className={styles.details}>
       <summary>Последняя мелодия</summary>
       <RoundResult song={song} result={result} players={ranking} />
+      {hostReplay}
     </details>}
     {hostControls && <details className={styles.details}><summary>Корректировка итогового счёта</summary>{hostControls}</details>}
     {onExit && <button type="button" className="secondary" onClick={onExit}>Выйти из комнаты</button>}
