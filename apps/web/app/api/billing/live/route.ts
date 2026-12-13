@@ -17,9 +17,9 @@ async function customer(req:Request){
 }
 export async function GET(req:Request){
   try{
-    if(liveBillingMode()==='broken')return json({error:'Оплата временно недоступна.'},503);
+    if(liveBillingMode()!=='ready')return json({error:'Реальная оплата временно недоступна.'},503);
     const user=await customer(req);
-    if(!user)return json({error:'Оплата пока недоступна.'},403);
+    if(!user)return json({error:'Войди в Melody с подтверждённым email.'},403);
     const db=await database();
     await liveWallet(db,user.id);
     await recoverExpiredCredits(db,user.id);
@@ -43,9 +43,9 @@ export async function GET(req:Request){
 }
 export async function POST(req:Request){
   try{
-    if(liveBillingMode()==='broken')return json({error:'Оплата временно недоступна.'},503);
+    if(liveBillingMode()!=='ready')return json({error:'Реальная оплата временно недоступна.'},503);
     const user=await customer(req);
-    if(!user)return json({error:'Оплата пока недоступна.'},403);
+    if(!user)return json({error:'Войди в Melody с подтверждённым email.'},403);
     const origin=checkoutOrigin(process.env.BILLING_ORIGIN);
     const key=process.env.STRIPE_LIVE_SECRET_KEY;
     if(!origin||!isLiveStripeKey(key)||!process.env.STRIPE_LIVE_WEBHOOK_SECRET?.startsWith('whsec_'))
