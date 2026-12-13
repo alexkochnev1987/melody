@@ -7,6 +7,7 @@ import { normalizeSuggestions, type WizardTrack } from './ai-game/wizard-model.t
 import { createDraft, writeDraft, readDraft, deleteDraft, WizardConflict } from './ai-game/wizard-store.ts';
 import { runWizardStepCore, refreshWizardTrackCore, type WizardProviders } from './ai-game/wizard-step-core.ts';
 import { publishWizard, latestWizardPublication } from './ai-game/wizard-publication.ts';
+import { saveGameActionSchema, saveAndStartActionSchema } from './ai-game/game-set-store.ts';
 import { reserveLeaseSql, releaseWizardStepSql } from './ai-game/admission-queries.ts';
 
 function adapter(pg:PGlite):DatabaseClient{
@@ -142,4 +143,13 @@ test('partial wizard publication preserves unfinished songs and empty categories
     assert.equal((await db.query('SELECT id FROM rooms')).rows.length,0);
     assert.deepEqual(await publishWizard(db,'a',draft.id,draft.revision,false),published);
   } finally { await pg.close(); }
+});
+
+
+test('manual save accepts unfinished songs but save-and-start rejects them', () => {
+  const fields={title:'Partial',description:'',songs:[{title:'',artist:'Band',youtubeId:'',points:10}]};
+  assert.equal(saveGameActionSchema.safeParse({...fields,action:'save'}).success,true);
+  assert.equal(saveAndStartActionSchema.safeParse({...fields,action:'saveAndStart',requestId:crypto.randomUUID()}).success,false);
+  const playable={...fields,songs:[{title:'Song',artist:'Band',youtubeId:'12345678901',points:10}]};
+  assert.equal(saveAndStartActionSchema.safeParse({...playable,action:'saveAndStart',requestId:crypto.randomUUID()}).success,true);
 });
