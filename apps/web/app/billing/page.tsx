@@ -5,6 +5,13 @@ import { CREDIT_PACKS } from '@/lib/billing/catalog';
 import { ErrorToast } from '../components/toast-provider';
 
 type Balance = { mode: 'sandbox'; balance:number };
+
+async function loadBalance(signal?: AbortSignal): Promise<Balance> {
+  const res = await fetch('/api/billing', { cache: 'no-store', signal });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Не удалось загрузить баланс.');
+  return data;
+}
 export default function BillingPage() {
   const [wallet,setWallet]=useState<Balance|null>(null);
   const [loading,setLoading]=useState(true);
@@ -13,29 +20,31 @@ export default function BillingPage() {
   const [notice,setNotice]=useState('');
   const active=useRef(false);
   const attempt=useRef<{credits:number;purchaseId:string}|null>(null);
-  const refresh=useCallback(async(signal?:AbortSignal)=>{
-    try {
-      const res=await fetch('/api/billing',{cache:'no-store',signal});
-      const data=await res.json();
-      if(!res.ok) throw new Error(data.error||'Не удалось загрузить баланс.');
-      if(!signal?.aborted) setWallet(data);
-    } catch(e) {
-      if(!signal?.aborted) {
-        setWallet(null);
-        setError(e instanceof Error?e.message:'Не удалось загрузить баланс.');
-      }
-    } finally { if(!signal?.aborted) setLoading(false); }
+  const refresh=useCallback(()=>{
+    setError('');
+    setLoading(true);
+    void loadBalance().then(setWallet).catch(e=>{
+      setWallet(null);
+      setError(e instanceof Error?e.message:'Не удалось загрузить баланс.');
+    }).finally(()=>setLoading(false));
   },[]);
   useEffect(()=>{
     const controller=new AbortController();
     const status=new URLSearchParams(window.location.search).get('checkout');
-    void refresh(controller.signal).then(()=>{
+    void loadBalance(controller.signal).then(data=>{
       if(controller.signal.aborted) return;
+      setWallet(data);
       if(status==='success') setNotice('Оплата отправлена. Кредиты появятся после подтверждения Stripe. Обнови баланс, если начисление ещё не отображается.');
       else if(status==='cancelled') setNotice('Оплата отменена. Кредиты не списаны.');
+    }).catch(e=>{
+      if(controller.signal.aborted) return;
+      setWallet(null);
+      setError(e instanceof Error?e.message:'Не удалось загрузить баланс.');
+    }).finally(()=>{
+      if(!controller.signal.aborted) setLoading(false);
     });
     return ()=>controller.abort();
-  },[refresh]);
+  },[]);
   async function buy(credits:number) {
     if(active.current)return;
     active.current=true;
@@ -67,7 +76,7 @@ export default function BillingPage() {
         <p>Доступно: <strong>{wallet.balance} кредитов</strong></p>
         <div className="stack">{CREDIT_PACKS.map(pack=><button type="button" className="secondary" disabled={busy||loading} key={pack.credits} onClick={()=>void buy(pack.credits)}>{pack.credits} кредитов · ${pack.cents/100}</button>)}</div>
       </>}
-      <button type="button" className="secondary" disabled={busy||loading} onClick={()=>{setError('');setLoading(true);void refresh();}}>Обновить баланс</button>
+      <button type="button" className="secondary" disabled={busy||loading} onClick={refresh}>Обновить баланс</button>
     </section>
   </main>;
 }
