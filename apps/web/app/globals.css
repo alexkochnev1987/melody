@@ -800,3 +800,24 @@ button, a, input, select, textarea { touch-action: manipulation; }
 @media (max-width:380px) {
   .game-top .connection-status { flex-basis:72px; font-size:10px; }
 }
+
+
+/* Global feedback: never displace the page or cover bottom game controls. */
+.toast-viewport {
+  position: fixed; z-index: 1100;
+  top: max(12px, env(safe-area-inset-top)); right: 16px;
+  width: min(390px, calc(100% - 32px));
+  display: grid; gap: 8px; pointer-events: none;
+  max-height: 65dvh; overflow-y: auto;
+}
+.toast-error {
+  pointer-events: auto; display: grid; grid-template-columns: 24px minmax(0, 1fr) 44px;
+  align-items: start; gap: 8px; padding: 10px 8px 10px 12px;
+  background: #302129; color: #f6f4ff; border: 1px solid #a85867;
+  border-radius: 12px; box-shadow: 0 8px 24px #0007;
+}
+.toast-error p { margin: 8px 0; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+.toast-error-icon { display: grid; place-items: center; border: 1px solid #ff9c9c; color: #ff9c9c; border-radius: 50%; width: 22px; height: 22px; margin-top: 6px; font-weight: bold; }
+button.toast-dismiss { background: transparent; color: #f6f4ff; padding: 0; width: 44px; min-height: 44px; font-size: 24px; }
+.toast-dismiss:focus-visible { outline: 2px solid #c7f763; outline-offset: -2px; }
+@media (max-width: 750px) { .toast-viewport { left: 12px; right: 12px; width: auto; } }
