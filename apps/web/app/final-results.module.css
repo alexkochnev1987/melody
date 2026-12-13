@@ -1,0 +1,37 @@
+.results {
+  width: 100%;
+  max-width: 760px;
+  min-height: 0;
+  margin: 0 auto;
+  padding: clamp(12px, 3vw, 32px) 2px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.meta { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.hero, .table { background: #1a1b29; border: 1px solid #303141; border-radius: 20px; padding: clamp(16px, 4vw, 32px); }
+.hero { text-align: center; }
+.trophy { display: block; font-size: clamp(32px, 8vw, 64px); }
+.hero h1 { font-size: clamp(30px, 6vw, 56px); letter-spacing: -1px; margin: 10px 0 6px; }
+.hero p { margin: 8px 0; }
+.winner { display: grid; gap: 8px; padding: 18px 10px 4px; overflow-wrap: anywhere; }
+.winner strong { font-size: clamp(24px, 5vw, 40px); color: #c7f763; }
+.winner b { font-size: 20px; }
+.personal { padding-top: 12px; color: #e4e0ff; }
+.table h2 { margin: 0 0 12px; font-size: clamp(20px, 4vw, 28px); }
+.table ol { list-style: none; padding: 0; margin: 0; }
+.table li { display: grid; grid-template-columns: 2rem minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 12px 8px; border-bottom: 1px solid #303141; }
+.table li:last-child { border-bottom: 0; }
+.table li strong { overflow-wrap: anywhere; }
+.table li b { color: #c7f763; font-variant-numeric: tabular-nums; }
+.rank { color: #a7a7b9; }
+.table .self { background: #303c25; border-radius: 10px; }
+.details { border: 1px solid #303141; border-radius: 12px; padding: 14px; }
+.details summary { cursor: pointer; color: #d7d4ee; }
+.details[open] summary { margin-bottom: 12px; }
+@media (max-width: 560px) {
+  .results { flex: 1; }
+  .meta { font-size: 12px; }
+}
