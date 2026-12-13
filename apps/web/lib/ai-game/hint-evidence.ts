@@ -34,15 +34,16 @@ type Services = {
 };
 
 export function createGroundedReviewer({ search, fetchContext, write, verify }: Services) {
-  // The two batch workers share this request-scoped cache. Never retry a
-  // failed evidence lookup because wording can be retried downstream.
+  // Successful searches are cached for this request, including searches with
+  // no verified evidence. A transient provider failure is not a negative hit.
   const lookedUp = new Map<number, VerifiedEvidence | null>();
   return async (pending: Pending[], signal: AbortSignal): Promise<(Draft & {sourceUrl: string})[]> => {
     const missing = pending.filter(song => !lookedUp.has(song.index));
     if (missing.length && !signal.aborted) {
-      for (const song of missing) lookedUp.set(song.index, null);
       const identities = missing.map(({ index, title, artist }) => ({ index, title, artist }));
       const { candidates, sourceUrls } = await search(identities, signal);
+      if (signal.aborted) return [];
+      for (const song of missing) lookedUp.set(song.index, null);
       const evidence = evidenceFromSearch(identities, candidates, sourceUrls);
       await Promise.all([...evidence].map(async ([index, item]) => {
         if (signal.aborted) return;
