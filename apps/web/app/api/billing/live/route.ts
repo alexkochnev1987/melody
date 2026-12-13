@@ -17,6 +17,7 @@ async function customer(req:Request){
 }
 export async function GET(req:Request){
   try{
+    if(liveBillingMode()==='broken')return json({error:'Оплата временно недоступна.'},503);
     const user=await customer(req);
     if(!user)return json({error:'Оплата пока недоступна.'},403);
     const db=await database();
@@ -42,6 +43,7 @@ export async function GET(req:Request){
 }
 export async function POST(req:Request){
   try{
+    if(liveBillingMode()==='broken')return json({error:'Оплата временно недоступна.'},503);
     const user=await customer(req);
     if(!user)return json({error:'Оплата пока недоступна.'},403);
     const origin=checkoutOrigin(process.env.BILLING_ORIGIN);
