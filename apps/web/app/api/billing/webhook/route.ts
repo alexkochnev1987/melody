@@ -1,7 +1,6 @@
 import { database } from '@/lib/db';
 import { fulfillSandboxPurchase } from '@/lib/billing/store';
 import { readPaidEvent, verifyStripeSignature } from '@/lib/billing/stripe';
-export const runtime='nodejs';
 
 export async function POST(req:Request) {
   const secret=process.env.STRIPE_WEBHOOK_SECRET;
