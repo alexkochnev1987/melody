@@ -6,6 +6,7 @@ import {
   categorySuggestionInputSchema,
   generatedCategoriesSchema,
 } from './categories';
+import { recordModelUsage } from './model-usage';
 
 export async function suggestCategories(
   rawInput: unknown,
@@ -31,5 +32,6 @@ export async function suggestCategories(
     maxRetries: 0,
     abortSignal: AbortSignal.any([signal, AbortSignal.timeout(45000)]),
   });
+  await recordModelUsage('category_suggest',result);
   return acceptCategorySuggestions(result.output, input);
 }

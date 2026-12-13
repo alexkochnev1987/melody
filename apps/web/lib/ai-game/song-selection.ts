@@ -14,6 +14,7 @@ export const songSelectionSchema = z.object({
   categoryBrief: categoryBriefSchema.default(''),
   existingSongs: z.array(identitySchema).max(100).default([]),
   workflowId: z.string().uuid().optional(),
+  operationId: z.string().uuid().optional(),
 }).refine(value => !value.workflowId || Boolean(value.category), { message: 'Выберите категорию' });
 export type SongSelection = z.infer<typeof songSelectionSchema>;
 export type SongIdentity = z.infer<typeof identitySchema>;

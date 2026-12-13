@@ -6,6 +6,7 @@ import { generatedSongsSchema } from '@/lib/generated-songs';
 import { youtubeId, titleLooksRelevant, suitableVideoDuration } from '@/lib/youtube';
 import { pointsForDifficulty } from './difficulty';
 import { selectDistinctSongs, type SongSelection } from './song-selection';
+import { recordModelUsage } from './model-usage';
 
 export async function generateSongs(input: SongSelection, key: string, youtubeKey: string, signal: AbortSignal) {
     const { prompt, count } = input;
@@ -21,6 +22,7 @@ export async function generateSongs(input: SongSelection, key: string, youtubeKe
       maxRetries: 0,
       abortSignal: AbortSignal.any([signal, AbortSignal.timeout(90000)]),
     });
+    await recordModelUsage('song_search',result);
     const sourceIds = new Set(result.sources.filter(s => s.sourceType === 'url').map(s => youtubeId(s.url)).filter(Boolean));
     const drafts = selectDistinctSongs(result.output.songs, input).map(song => {
       const id = song.youtubeUrl ? youtubeId(song.youtubeUrl) : null;
@@ -40,6 +42,7 @@ export async function generateSongs(input: SongSelection, key: string, youtubeKe
           maxRetries: 0,
           abortSignal: AbortSignal.any([signal, AbortSignal.timeout(60000)]),
         });
+        await recordModelUsage('song_search_retry',retry);
         const retryIds = new Set(retry.sources.filter(s => s.sourceType === 'url').map(s => youtubeId(s.url)).filter(Boolean));
         for (const item of retry.output.results) {
           if (item.index < 0 || item.index >= drafts.length || drafts[item.index].candidate) continue;

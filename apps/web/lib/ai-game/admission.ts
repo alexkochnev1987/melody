@@ -4,6 +4,8 @@ import { database } from '@/lib/db';
 import { wizardEnabled } from './wizard-feature';
 import { lockWizardOwner, readDraft } from './wizard-store';
 import { AI_HOURLY_REQUEST_LIMIT, reserveLeaseSql, reserveQuotaSql, releaseWorkflowStepSql, finishWorkflowSql, deleteClosedWorkflowSql, releaseStandaloneSql, releaseWizardStepSql } from './admission-queries';
+import { liveBillingMode } from '../billing/live-config';
+import { reserveProviderBudget } from './provider-budget';
 
 export class AIAdmissionError extends Error {
   constructor(message: string, public readonly status: number) { super(message); }
@@ -15,6 +17,15 @@ export async function acquireAI(userId: string, workflowId?: string, options: { 
   const db = await database();
   const token = randomUUID();
   await db.transaction(async tx => {
+    if(liveBillingMode()==='ready'){
+      const monthlyCents=Number(process.env.AI_MONTHLY_BUDGET_CENTS??'1000');
+      const dailyLimit=Number(process.env.AI_GLOBAL_DAILY_LIMIT??'20');
+      let blocked;
+      try{blocked=await reserveProviderBudget(tx,monthlyCents,dailyLimit);}
+      catch{throw new AIAdmissionError('Лимит расходов AI настроен неверно.',503);}
+      if(blocked==='monthly')throw new AIAdmissionError('Лимит расходов на AI в этом месяце достигнут.',503);
+      if(blocked==='daily')throw new AIAdmissionError('Дневной лимит AI-запросов достигнут. Попробуйте завтра.',429);
+    }
     if (wizardEnabled() || options.wizard) {
       await lockWizardOwner(tx, userId);
       const draft = await readDraft(tx, userId);

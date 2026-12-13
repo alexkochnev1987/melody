@@ -4,10 +4,12 @@ export type HintResult = { index: number; hints: string[]; needsReview: boolean;
 export type HintStreamEvent = { type: 'batch'; songs: HintResult[] } | { type: 'done' } | { type: 'error'; error: string };
 type HintRequest = {
   workflowId?: string;
+  operationId?: string;
   songs: { title: string; artist: string; category: string }[];
   style?: HumorStyle;
   humorBrief?: string;
 };
+const pendingHintAttempts=new Map<string,string>();
 
 export async function consumeHintStream(
   body: ReadableStream<Uint8Array>,
@@ -47,15 +49,20 @@ export async function requestHints(
   input: HintRequest,
   onBatch: (songs: HintResult[]) => void,
 ): Promise<void> {
+  const fingerprint=JSON.stringify({...input,operationId:undefined});
+  const operationId=input.operationId??pendingHintAttempts.get(fingerprint)??crypto.randomUUID();
+  pendingHintAttempts.set(fingerprint,operationId);
   const res = await fetch('/api/hints', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(input),
+    body: JSON.stringify({ ...input, operationId }),
   });
   if (!res.ok) {
+    if(res.status!==409)pendingHintAttempts.delete(fingerprint);
     const data = await res.json().catch(() => null);
     throw new Error(data?.error || 'Не удалось создать подсказки');
   }
   if (!res.body) throw new Error('Сервер не вернул подсказки');
   await consumeHintStream(res.body, onBatch);
+  pendingHintAttempts.delete(fingerprint);
 }

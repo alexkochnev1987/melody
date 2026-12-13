@@ -381,7 +381,7 @@ export default function Admin() {
     return { ...g, songs: next };
   });
   return <main className="shell admin-shell">
-    <header><Link className="brand" href="/">♫ melody<span className="brand-dot">.</span></Link><span className="tag">ИГРЫ И ПОДБОРКИ</span><div className="header-actions">{catalog?.user ? <><span>{catalog.user.name}</span><button className="text-button" disabled={busy || anyHintBusy} onClick={() => perform(async () => { await authClient.signOut(); setEditing(null); await refresh(); })}>Выйти</button></> : <button className="secondary" onClick={login}>Войти через Google</button>}</div></header>
+    <header><Link className="brand" href="/">♫ melody<span className="brand-dot">.</span></Link><span className="tag">ИГРЫ И ПОДБОРКИ</span><div className="header-actions">{catalog?.user ? <><span>{catalog.user.name}</span><Link className="admin-link" href="/billing" target="_blank" rel="noopener noreferrer">AI-кредиты</Link><button className="text-button" disabled={busy || anyHintBusy} onClick={() => perform(async () => { await authClient.signOut(); setEditing(null); await refresh(); })}>Выйти</button></> : <button className="secondary" onClick={login}>Войти через Google</button>}</div></header>
     <ErrorToast message={error} />
     {catalog?.user && <section className="panel starting-points-panel">
       <label>Стартовый баланс участников

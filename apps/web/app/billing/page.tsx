@@ -4,10 +4,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { CREDIT_PACKS } from '@/lib/billing/catalog';
 import { ErrorToast } from '../components/toast-provider';
 
-type Balance = { mode: 'sandbox'; balance:number };
+type Balance = { mode: 'sandbox'|'live'; balance:number };
 
 async function loadBalance(signal?: AbortSignal): Promise<Balance> {
-  const res = await fetch('/api/billing', { cache: 'no-store', signal });
+  let res = await fetch('/api/billing/live', { cache: 'no-store', signal });
+  if(res.status===403)res=await fetch('/api/billing', { cache: 'no-store', signal });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || 'Не удалось загрузить баланс.');
   return data;
@@ -51,7 +52,8 @@ export default function BillingPage() {
     setBusy(true);setError('');setNotice('');
     if(attempt.current?.credits!==credits) attempt.current={credits,purchaseId:crypto.randomUUID()};
     try {
-      const res=await fetch('/api/billing',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(attempt.current)});
+      const endpoint=wallet?.mode==='live'?'/api/billing/live':'/api/billing';
+      const res=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(attempt.current)});
       const data=await res.json();
       if(res.status===409)attempt.current=null;
       if(!res.ok)throw new Error(data.error||'Не удалось открыть оплату.');
@@ -66,12 +68,14 @@ export default function BillingPage() {
   return <main className="shell admin-shell">
     <header><Link className="brand" href="/">♫ melody<span className="brand-dot">.</span></Link><Link className="admin-link" href="/admin">Все игры</Link></header>
     <section className="panel" style={{maxWidth:560,margin:'0 auto'}}>
-      <span className="eyebrow">STRIPE SANDBOX</span><h2>Тестовые AI-кредиты</h2>
-      <p className="muted">Только тестовые платежи. Реальные деньги не списываются. Этот баланс пока не связан с генерацией игр.</p>
+      <span className="eyebrow">{wallet?.mode==='live'?'STRIPE CHECKOUT':'STRIPE SANDBOX'}</span><h2>{wallet?.mode==='live'?'AI-кредиты':'Тестовые AI-кредиты'}</h2>
+      <p className="muted">{wallet?.mode==='live'
+        ?'Оплата настоящими деньгами через Stripe. Кредиты используются для AI-песен и проверенных подсказок.'
+        :'Только тестовые платежи. Реальные деньги не списываются. Этот баланс пока не связан с генерацией игр.'}</p>
       <ErrorToast message={error}/>
       {notice&&<p role="status">{notice}</p>}
       {loading&&<p role="status">Загружаем баланс…</p>}
-      {!loading&&!wallet&&<p>Тестовый кошелёк недоступен. <Link className="search-link" href="/admin">Войти в Melody</Link></p>}
+      {!loading&&!wallet&&<p>Кошелёк недоступен. <Link className="search-link" href="/admin">Войти в Melody</Link></p>}
       {wallet&&<>
         <p>Доступно: <strong>{wallet.balance} кредитов</strong></p>
         <div className="stack">{CREDIT_PACKS.map(pack=><button type="button" className="secondary" disabled={busy||loading} key={pack.credits} onClick={()=>void buy(pack.credits)}>{pack.credits} кредитов · ${pack.cents/100}</button>)}</div>

@@ -88,6 +88,7 @@ export default function Home() {
   const [recoveryBusy, setRecoveryBusy] = useState(false);
   const [busy, setBusy] = useState(false);
   const hintInFlight = useRef(false);
+  const generationAttempt = useRef<{fingerprint:string;id:string}|null>(null);
   const [hintRun, setHintRun] = useState<{ targets: Map<number, number>; finished: boolean; error?: string } | null>(null);
   const [awardTo, setAwardTo] = useState('');
   const [adjustment, setAdjustment] = useState(0);
@@ -375,10 +376,14 @@ export default function Home() {
 
   async function generate() {
     setBusy(true); setError(''); setGenerationError(null);
+    const fingerprint=JSON.stringify([aiPrompt,aiCount]);
+    if(generationAttempt.current?.fingerprint!==fingerprint)
+      generationAttempt.current={fingerprint,id:crypto.randomUUID()};
     try {
-      const res = await fetch('/api/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt: aiPrompt, count: aiCount }) });
+      const res = await fetch('/api/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt: aiPrompt, count: aiCount, operationId: generationAttempt.current.id }) });
       const data = await res.json().catch(() => null);
       if (!res.ok) {
+        if(res.status!==409)generationAttempt.current=null;
         setGenerationError({ message: typeof data?.error === 'string' ? data.error : 'Сервер не смог завершить генерацию. Попробуйте позже.' });
         return;
       }
@@ -391,6 +396,7 @@ export default function Home() {
         youtubeId: '', points: generatedSongPoints(song.points), category: song.category || 'Разное', hints: [],
       }));
       setSongs(generated);
+      generationAttempt.current=null;
       setPreviewId('');
       void generateHints(generated);
     } catch { setGenerationError({ message: 'Не удалось получить подборку. Проверьте подключение и попробуйте ещё раз.' }); }
@@ -586,6 +592,8 @@ export default function Home() {
       <section className="panel"><span className="eyebrow">ДЛЯ ВЕДУЩЕГО</span><h2>Создать игру</h2><p className="muted">Добавь песни и назначь баллы за правильный ответ.</p>
       <div className="ai-box"><div className="ai-heading">✦ Подборка с AI</div><p className="muted">Опиши вечеринку — AI найдёт песни и ссылки, а YouTube проверит видео одним запросом.</p><label>Какую музыку подбираем?<textarea value={aiPrompt} onChange={e => setAiPrompt(e.target.value)} maxLength={500} placeholder="Например: танцевальные хиты 2000-х для вечеринки" /></label><label>Количество песен<input type="number" min="1" max="30" value={aiCount || ''} aria-invalid={invalidAiCount} aria-describedby={invalidAiCount ? 'ai-count-error' : undefined} onChange={e => setAiCount(Number(e.target.value))} /></label>{invalidAiCount && <p id="ai-count-error" className="field-error" role="alert">Можно выбрать от 1 до 30 песен.</p>}<button className="secondary" disabled={busy || hintBusy || aiPrompt.trim().length < 5 || invalidAiCount} onClick={generate}>{busy ? 'Ищем и проверяем…' : '✦ Сгенерировать подборку'}</button><ErrorToast message={generationError ? "Не удалось создать подборку. " + generationError.message : null} /><p className="hint">Генерация заменит текущий список. Проверь каждую песню и выбери видео перед игрой.</p>
         <ErrorToast message={hintRun?.error ? hintRun.error + (hintReady > 0 && !hintRun.error.includes('Готовые подсказки сохранены') ? ' Готовые подсказки сохранены.' : '') : null} />
+        {(generationError?.message.includes('Недостаточно кредитов')||hintRun?.error?.includes('Недостаточно кредитов'))&&
+          <p><Link className="search-link" href="/billing" target="_blank" rel="noopener noreferrer">Пополнить AI-кредиты</Link></p>}
         {hintRun && !hintRun.error && trackedSongs.length > 0 && <p role="status">{hintBusy
           ? `Подбираем подсказки: ${hintReady} из ${trackedSongs.length}`
           : hintReady === trackedSongs.length
