@@ -7,6 +7,7 @@ import { humanHumorGuide, type HumorStyle } from '@/lib/humor-style';
 import type { runHintBatches } from '@/lib/hint-pipeline';
 import { createGroundedReviewer } from './hint-evidence';
 import { fetchEvidenceContext, HINT_PUBLISHER_HOSTS } from './hint-evidence-fetch';
+import { recordModelUsage } from './model-usage';
 
 const verdictSchema = z.object({ songs: z.array(z.object({ index: z.number().int(), supported: z.boolean() })) });
 
@@ -29,6 +30,7 @@ export function createHintReviewer(apiKey: string, style: HumorStyle, humorBrief
         maxRetries: 0,
         abortSignal: AbortSignal.any([batchSignal, AbortSignal.timeout(45000)]),
       });
+      await recordModelUsage('hint_search',search);
       return {
         candidates: search.output.songs,
         sourceUrls: search.sources.flatMap(source => source.sourceType === 'url' ? [source.url] : []),
@@ -47,6 +49,7 @@ ${humanHumorGuide(style)}
         maxRetries: 0,
         abortSignal: AbortSignal.any([batchSignal, AbortSignal.timeout(30000)]),
       });
+      await recordModelUsage('hint_write',edited);
       return edited.output.songs;
     },
     verify: async (entries, batchSignal) => {
@@ -61,6 +64,7 @@ ${humanHumorGuide(style)}
         maxRetries: 0,
         abortSignal: AbortSignal.any([batchSignal, AbortSignal.timeout(25000)]),
       });
+      await recordModelUsage('hint_verify',reviewed);
       return reviewed.output.songs;
     },
   });

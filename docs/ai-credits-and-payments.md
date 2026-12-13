@@ -39,3 +39,15 @@ Deploy checklist:
 4. Log in through /admin, open /billing, purchase with test card 4242 4242 4242 4242, any future expiry and any 3-digit CVC. Refresh balance if necessary; verify duplicate event delivery does not grant again. Cancellation and decline do not credit. Disable access after testing if needed.
 
 The sandbox ledger must never be copied into a future real wallet. No production AI debit, paid launch, or real payment is authorized by this milestone.
+
+## Live implementation in progress (disabled)
+
+The live code uses separate `ai_credit_*` tables and separate Stripe credentials. Nothing becomes chargeable until `BILLING_LIVE_ENABLED=true` is set in Production. The sandbox keys and wallet remain separate. A verified account receives 100 real free credits once; only verified generated songs and verified hints debit that wallet. Reservations, idempotent purchases, refund/dispute reversals, and expired-reservation recovery are implemented. The live Checkout uses immediate card payments; Stripe-hosted Checkout presents Apple Pay on eligible devices without separate domain registration.
+
+Before enabling:
+
+1. Review the prices against measured `ai_model_usage` and Stripe fees. Current packs remain 100/$1, 500/$5, 1000/$10. Each web search alone costs about USD 0.01 at the checked 2026-12-13 [OpenAI rate](https://developers.openai.com/api/docs/pricing), so the smallest pack can lose money for one-song requests. The server defaults to an estimated OpenAI budget of USD 10/month (`AI_MONTHLY_BUDGET_CENTS=1000`) and 20 AI requests/day for the whole site (`AI_GLOBAL_DAILY_LIMIT=20`). Telemetry can miss provider failures; these are protective limits, not exact invoices.
+2. Apply `node --import tsx scripts/migrate-live-billing.ts` from `apps/web` against the intended Production database. This creates only new tables. Do not copy sandbox rows.
+3. Configure Production Secrets `STRIPE_LIVE_SECRET_KEY` and `STRIPE_LIVE_WEBHOOK_SECRET` from the activated Melody live account. Create a live Stripe event destination at `https://melody-sigma-seven.vercel.app/api/billing/live/webhook` for `checkout.session.completed`, `charge.refunded`, and `charge.dispute.created`. Keep `BILLING_ORIGIN` as the canonical HTTPS origin. Set `BILLING_LIVE_ENABLED=true` only after all checks pass and redeploy.
+4. Verify Stripe live payment capability, tax and consumer disclosures, refund policy, support contact, and commercial hosting eligibility. The Vercel project was on Hobby when last checked; Vercel's current terms limit Hobby to personal or non-commercial use.
+5. Complete a real purchase from an eligible Apple Pay device or card, verify exactly one ledger credit, refresh the balance, and verify a refund removes the purchased credits. The payer must perform the actual payment. Check logs and webhook deliveries. Then test all generation paths, low balance, failures, retries, and interruption with the live flag active before inviting other users.

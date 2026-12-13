@@ -1,4 +1,5 @@
 import { sandboxBillingSchemaSql } from './billing/schema';
+import { liveBillingSchemaSql } from './billing/live-schema';
 
 export const manualEditorSchemaSql = `ALTER TABLE game_sets ADD COLUMN IF NOT EXISTS music_brief text NOT NULL DEFAULT '';
 ALTER TABLE game_sets ADD COLUMN IF NOT EXISTS categories jsonb NOT NULL DEFAULT '[]';
@@ -45,6 +46,7 @@ CREATE TABLE IF NOT EXISTS ai_usage (user_id text NOT NULL REFERENCES "user"(id)
 ${manualEditorSchemaSql}
 ${aiWizardSchemaSql}
 ${sandboxBillingSchemaSql}
+${liveBillingSchemaSql}
 INSERT INTO game_sets (id, owner_id, title, description, songs) VALUES
   ('starter-hits', NULL, 'Хиты 2000-х', 'Знакомые песни для начала вечеринки', '[{"title":"Hung Up","artist":"Madonna","youtubeId":"EDwb9jOVRtU","points":10},{"title":"Poker Face","artist":"Lady Gaga","youtubeId":"bESGLojNYSo","points":10}]'::jsonb)
 ON CONFLICT (id) DO NOTHING;`;

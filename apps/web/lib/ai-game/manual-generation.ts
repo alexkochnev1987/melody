@@ -10,10 +10,10 @@ export type CategoryJob = { category: EditableCategory; count: number; points: n
 export type GenerationSummary = { requested: number; added: number; missingVideos: number; hintsReady: number; errors: string[] };
 export type SearchRequest = {
   prompt: string; category: string; categoryBrief: string; count: number;
-  existingSongs: { title: string; artist: string; youtubeId?: string }[]; workflowId: string;
+  existingSongs: { title: string; artist: string; youtubeId?: string }[]; workflowId: string; operationId: string;
 };
 type SearchSong = { title: string; artist: string; youtubeId: string; points?: number | null };
-type HintRequest = { songs: { title: string; artist: string; category: string }[]; style: HumorStyle; humorBrief: string; workflowId: string };
+type HintRequest = { songs: { title: string; artist: string; category: string }[]; style: HumorStyle; humorBrief: string; workflowId: string; operationId?: string };
 type Services = {
   search: (input: SearchRequest) => Promise<{ songs: SearchSong[] }>;
   hints: (input: HintRequest, onBatch: (results: HintResult[]) => void) => Promise<void>;
@@ -51,7 +51,7 @@ export async function runManualGeneration(
       callbacks.onProgress('Подбор песен: ' + job.category.title + ' (' + (i + 1) + ' из ' + jobs.length + ')');
       try {
         const response = await services.search({
-          prompt, category: job.category.title, categoryBrief: job.category.musicBrief, count: job.count, workflowId,
+          prompt, category: job.category.title, categoryBrief: job.category.musicBrief, count: job.count, workflowId, operationId: crypto.randomUUID(),
           existingSongs: tracks.filter(song => song.title.trim() && song.artist.trim() && song.title.trim().length <= 120 && song.artist.trim().length <= 120)
             .map(song => ({ title: song.title.trim(), artist: song.artist.trim(), ...(videoId.test(song.youtubeId) ? { youtubeId: song.youtubeId } : {}) })),
         });
