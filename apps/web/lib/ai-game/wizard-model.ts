@@ -174,3 +174,13 @@ export function generationProblems(state:WizardState):string[] {
   if(state.tracks.some(t=>!state.categories.some(c=>c.id===t.categoryId))) problems.push('Есть песни без категории.');
   return problems;
 }
+
+// Saving is not a quality gate: only reject data that cannot be preserved.
+export function wizardSaveProblems(state: WizardState): string[] {
+  const problems: string[] = [];
+  if (!state.title.trim()) problems.push('Укажи название игры.');
+  if (state.tracks.some(t => !state.categories.some(c => c.id === t.categoryId))) {
+    problems.push('Есть песни без категории.');
+  }
+  return problems;
+}

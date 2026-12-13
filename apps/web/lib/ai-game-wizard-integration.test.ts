@@ -7,6 +7,7 @@ import { normalizeSuggestions, type WizardTrack } from './ai-game/wizard-model.t
 import { createDraft, writeDraft, readDraft, deleteDraft, WizardConflict } from './ai-game/wizard-store.ts';
 import { runWizardStepCore, refreshWizardTrackCore, type WizardProviders } from './ai-game/wizard-step-core.ts';
 import { publishWizard, latestWizardPublication } from './ai-game/wizard-publication.ts';
+import { saveGameActionSchema, saveAndStartActionSchema } from './ai-game/game-set-store.ts';
 import { reserveLeaseSql, releaseWizardStepSql } from './ai-game/admission-queries.ts';
 
 function adapter(pg:PGlite):DatabaseClient{
@@ -121,4 +122,34 @@ test('a provider returning no candidates after draft deletion must not return a 
     await assert.rejects(runWizardStepCore(db,'a',draft,'mock','mock',new AbortController().signal,deleting),WizardConflict);
     assert.equal(await readDraft(db,'a'),null);
   }finally{await pg.close();}
+});
+
+
+test('partial wizard publication preserves unfinished songs and empty categories without review', async () => {
+  const pg=await PGlite.create(); const db=adapter(pg);
+  try {
+    await pg.exec(schemaSql);
+    await pg.exec("INSERT INTO \"user\"(id,name,email) VALUES ('a','A','a@example.test')");
+    const created=await createDraft(db,'a');
+    let draft=await writeDraft(db,'a',created.id,0,{...normalizeSuggestions({...created.state,title:'Partial game',musicBrief:'Хиты 2000-х'},[{title:'Рок',musicBrief:'Рок-хиты'},{title:'Поп',musicBrief:'Поп-хиты'}]),confirmed:true});
+    const track:WizardTrack={id:crypto.randomUUID(),categoryId:draft.state.categories[0].id!,title:'Song A',artist:'Band',points:10,startSeconds:0,youtubeId:'',hints:[],introHint:'',verification:'missing',hintAttempts:0};
+    draft=await writeDraft(db,'a',draft.id,draft.revision,{...draft.state,tracks:[track],review:null});
+    await assert.rejects(publishWizard(db,'a',draft.id,draft.revision,true),WizardConflict);
+    const published=await publishWizard(db,'a',draft.id,draft.revision,false);
+    const set=(await db.query<{songs:{youtubeId:string;introHint:string;title:string}[];categories:{title:string}[]}>('SELECT songs,categories FROM game_sets WHERE id=$1',[published.setId])).rows[0];
+    assert.equal(set.songs.length,1); assert.equal(set.songs[0].title,'Song A');
+    assert.equal(set.songs[0].youtubeId,''); assert.equal(set.songs[0].introHint,'');
+    assert.equal(set.categories.length,2); assert.equal(set.categories[1].title,'Поп');
+    assert.equal((await db.query('SELECT id FROM rooms')).rows.length,0);
+    assert.deepEqual(await publishWizard(db,'a',draft.id,draft.revision,false),published);
+  } finally { await pg.close(); }
+});
+
+
+test('manual save accepts unfinished songs but save-and-start rejects them', () => {
+  const fields={title:'Partial',description:'',songs:[{title:'',artist:'Band',youtubeId:'',points:10}]};
+  assert.equal(saveGameActionSchema.safeParse({...fields,action:'save'}).success,true);
+  assert.equal(saveAndStartActionSchema.safeParse({...fields,action:'saveAndStart',requestId:crypto.randomUUID()}).success,false);
+  const playable={...fields,songs:[{title:'Song',artist:'Band',youtubeId:'12345678901',points:10}]};
+  assert.equal(saveAndStartActionSchema.safeParse({...playable,action:'saveAndStart',requestId:crypto.randomUUID()}).success,true);
 });

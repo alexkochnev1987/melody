@@ -1,6 +1,6 @@
 import type { DatabaseClient } from '../db';
 import { saveGameActionSchema, saveAndStartActionSchema, saveGameSnapshotInTransaction } from './game-set-store';
-import { generationProblems, MAX_WIZARD_CALLS } from './wizard-model';
+import { generationProblems, wizardSaveProblems, MAX_WIZARD_CALLS } from './wizard-model';
 import { lockWizardOwner, requireDraft, WizardConflict } from './wizard-store';
 import { finishWorkflowSql, deleteClosedWorkflowSql } from './admission-queries';
 
@@ -18,9 +18,9 @@ export async function publishWizard(db:DatabaseClient,owner:string,id:string,rev
     }
     const draft=await requireDraft(tx,owner,id,revision);
     const state=draft.state;
-    const problems=generationProblems(state);
+    const problems=launch?generationProblems(state):wizardSaveProblems(state);
     if(problems.length)throw new WizardConflict(problems.join(' '),400);
-    if(!state.review&&state.calls<MAX_WIZARD_CALLS)throw new WizardConflict('Сначала выполни AI-проверку качества.',400);
+    if(launch&&!state.review&&state.calls<MAX_WIZARD_CALLS)throw new WizardConflict('Сначала выполни AI-проверку качества.',400);
     const tracks=state.categories.flatMap(c=>state.tracks.filter(t=>t.categoryId===c.id).map(t=>({...t,category:c.title})));
     const fields={title:state.title,description:state.musicBrief,music_brief:state.musicBrief,categories:state.categories,starting_points:state.startingPoints,songs:tracks};
     const body=launch?saveAndStartActionSchema.parse({...fields,action:'saveAndStart',startingPoints:state.startingPoints,requestId:id}):saveGameActionSchema.parse({...fields,action:'save'});
