@@ -27,3 +27,15 @@
 - Use a server-controlled USD catalog; no manual Stripe products required if using Checkout inline price_data. Keep checkout redirects on configured trusted origin.
 - Verify actual Stripe fees, tax/VAT obligations, terms, privacy, refund policy and Vercel commercial hosting eligibility before accepting live payments.
 - A USD 1 payment has a significant fixed fee; do not assume profitability until provider usage and fees are measured.
+
+## Sandbox checkout milestone
+
+The separate /billing page is for allowlisted, verified accounts only. It displays a sandbox wallet initialized with 100 credits, not the future generation balance. Checkout accepts test cards only and rejects live keys/events. Payment settlement is atomic and duplicate-safe. Generation billing and caching are not enabled by this milestone. No real sales are supported.
+
+Deploy checklist:
+1. Review and apply the additive sandbox migration with `node --import tsx scripts/migrate-sandbox-billing.ts` from apps/web against the intended DB. Do not run against production before review.
+2. Deploy reviewed code. In Stripe Sandbox create a webhook destination at the actual production origin + `/api/billing/webhook`, with snapshot events and `checkout.session.completed`.
+3. Set `STRIPE_WEBHOOK_SECRET` from that sandbox destination, `BILLING_ORIGIN` to the canonical HTTPS origin (no trailing slash), and `BILLING_TEST_EMAILS` to a comma-separated list of verified Melody login emails. Existing `STRIPE_SECRET_KEY` must start with sk_test_. Then set `BILLING_ENABLED=true` and redeploy. No live key is accepted.
+4. Log in through /admin, open /billing, purchase with test card 4242 4242 4242 4242, any future expiry and any 3-digit CVC. Refresh balance if necessary; verify duplicate event delivery does not grant again. Cancellation and decline do not credit. Disable access after testing if needed.
+
+The sandbox ledger must never be copied into a future real wallet. No production AI debit, paid launch, or real payment is authorized by this milestone.
