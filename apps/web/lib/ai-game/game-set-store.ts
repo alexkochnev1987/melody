@@ -2,14 +2,14 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { DatabaseClient } from '../db';
 import { createGame } from '../game';
-import { organizerSongInput, songInput } from '../song-input';
+import { draftSongInput, organizerSongInput, songInput } from '../song-input';
 import { gameMetadataSchema } from './game-metadata';
 
 const fields = gameMetadataSchema.extend({
   id: z.string().optional(), title: z.string().trim().min(1).max(100),
   description: z.string().max(500), songs: z.array(organizerSongInput).max(100),
 });
-export const saveGameActionSchema = fields.extend({ action: z.literal('save') });
+export const saveGameActionSchema = fields.extend({ action: z.literal('save'), songs: z.array(draftSongInput).max(100) });
 export const saveAndStartActionSchema = fields.extend({
   action: z.literal('saveAndStart'), requestId: z.string().uuid(),
   startingPoints: z.number().int().min(1).max(100000).default(300),

@@ -16,3 +16,10 @@ export const songInput = z.object({
 
 // The source belongs to the single generated hints[0], not to the editable introHint.
 export const organizerSongInput = songInput.extend({ hintSourceUrl: hintSourceUrlSchema });
+
+// Saved collections can contain unfinished songs. Rooms still require songInput.
+export const draftSongInput = organizerSongInput.extend({
+  title: z.string().trim().max(120),
+  artist: z.string().trim().max(120),
+  youtubeId: z.string().trim().max(40),
+});

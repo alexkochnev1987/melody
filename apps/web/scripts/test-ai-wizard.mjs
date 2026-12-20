@@ -81,7 +81,7 @@ try{
     await page.getByRole('button',{name:'Проверить качество игры с AI'}).click();
     await page.getByText('Подборка соответствует запросу.',{exact:true}).waitFor();
     await page.getByRole('checkbox',{name:/Я проверил песни/}).check();
-    await page.getByRole('button',{name:'Сохранить готовую игру'}).click();
+    await page.getByRole('button',{name:'Сохранить игру',exact:true}).click();
     await page.getByRole('heading',{name:'Игра сохранена'}).waitFor();
     await page.reload();
     await page.getByRole('heading',{name:'Игра сохранена'}).waitFor();
