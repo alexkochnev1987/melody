@@ -13,6 +13,7 @@ import PlayerMenu from './player-menu';
 import SongBoard from './song-board';
 import { AuctionSummary } from './auction-panel';
 import RoundResult from './round-result';
+import FinalResults from './final-results';
 import HostRanking from './host-ranking';
 import HintSourceLink from './components/hint-source-link';
 import { ErrorToast } from './components/toast-provider';
@@ -571,7 +572,7 @@ export default function Home() {
         <a className="display-link admin-link" href="/admin">Мои игры</a>
         {session?.role !== 'player' && <a className="display-link profile-link" href="/profile">Моя статистика</a>}
       </>}
-      {playerReadyToView && <button type="button" className="player-shell__view-toggle" onClick={() => setPlayerTableOpen(open => !open)}>
+      {playerReadyToView && state.status !== 'finished' && <button type="button" className="player-shell__view-toggle" onClick={() => setPlayerTableOpen(open => !open)}>
         {playerTableOpen ? '← К игре' : 'Таблица →'}
       </button>}
       {session?.role === 'player'
@@ -643,6 +644,31 @@ export default function Home() {
             Повторить подключение
           </button>
         </div>
+      : state.status === 'finished'
+        ? <FinalResults players={state.players} playerId={session.role === 'player' ? session.playerId : undefined}
+            room={session.room} totalRounds={state.totalRounds} song={state.song} result={state.roundResult}
+            connectionStatus={connectionStatus} onReconnect={refresh}
+            onExit={session.role === 'display' ? undefined : stop}
+            hostReplay={session.role === 'host' && state.hostSong?.youtubeId && playbackSongKey ? <>
+              <div hidden={playerFailed}>
+                <HostPlayer ref={player} key={`${playbackKey}:${activeReload?.attempt ?? 0}`}
+                  videoId={state.hostSong.youtubeId} songKey={playbackSongKey} savedPosition={savedPosition}
+                  fallbackPosition={fallbackPosition} startSeconds={state.hostSong.startSeconds ?? 0}
+                  onExpired={onClipExpired} onReady={setPlayerReady} onPlaybackChange={handlePlaybackChange}
+                  onPlaybackBlocked={playbackBlocked} onError={playbackError} />
+              </div>
+              {playerFailed ? <button className="secondary" disabled={busy || !connected} onClick={reloadPlayer}>Перезагрузить плеер</button> : <div className="actions">
+                <button disabled={!playerReady || busy} onClick={toggleMusic}>{playerIsPlaying ? '⏸ Пауза' : `▶ ${continuationLabel}`}</button>
+                <button className="secondary" disabled={!playerReady || busy} onClick={()=>replayMusic(0)}>↺ С начала песни</button>
+              </div>}
+              {playerMessage && <p className="muted" role="status">{playerMessage}</p>}
+            </> : undefined}
+            hostControls={session.role === 'host' ? <>
+              <label>Игрок<select value={awardTo} onChange={e=>setAwardTo(e.target.value)}><option value="">Выбрать игрока</option>{state.players.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+              <label>Изменение баллов<input type="number" value={adjustment} onChange={e=>setAdjustment(Number(e.target.value))}/></label>
+              <button className="secondary" disabled={busy || !connected || !awardTo} onClick={()=>command({type:'adjust',playerId:awardTo,delta:adjustment,reason:'Ручная корректировка ведущим'})}>Применить</button>
+              <Link className="display-link" href="/admin">Мои игры и комнаты</Link>
+            </> : undefined} />
       : session.role === 'player'
         ? <PlayerScreen showTable={playerTableOpen} onShowTable={setPlayerTableOpen} state={state} playerId={session.playerId ?? ''} room={session.room} connected={connected} connectionStatus={connectionStatus} onReconnect={refresh} busy={busy}
             onBuzz={() => command({ type: 'buzz', songId: state.song.id })}
@@ -657,7 +683,7 @@ export default function Home() {
           <button type="button" className={hostTableOpen ? 'secondary' : ''} aria-pressed={!hostTableOpen} onClick={() => setHostTableKey(null)}>Аукцион</button>
           <button type="button" className={hostTableOpen ? '' : 'secondary'} aria-pressed={hostTableOpen} onClick={() => setHostTableKey(tableKey)}>Таблица</button>
         </nav>}
-        {session.role === 'host' && state.auctionEnabled && state.status !== 'finished' &&
+        {session.role === 'host' && state.auctionEnabled &&
           <label className="host-auction-setting">
             <input type="checkbox" aria-label="Играть без аукциона" checked={state.skipAuction === true} disabled={busy || !connected}
               onChange={e => { setHostTableKey(null); void command({ type: 'setSkipAuction', enabled: e.target.checked }); }} />
@@ -695,7 +721,7 @@ export default function Home() {
             : state.status === 'openAnswer' ? (state.currentBid ? 'Второй шанс: другие участники могут остановить мелодию, пока она звучит' : 'Раунд без торгов: кто первым нажмёт «Ответить», пока звучит музыка')
             : state.status === 'secondBuzzed' ? `${winner?.name ?? 'Игрок'} отвечает`
             : state.status === 'buzzed' ? `${winner?.name ?? 'Игрок'} нажал первым!`
-            : state.status === 'revealed' || state.status === 'finished'
+            : state.status === 'revealed'
               ? `${state.song.artist} — ${state.song.title}` : 'Игра завершена'}
         </div>
         {['revealed','finished'].includes(state.status) &&
