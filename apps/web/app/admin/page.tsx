@@ -85,7 +85,8 @@ export default function Admin() {
   }
   async function login() {
     if (!catalog?.googleConfigured) { setError('Вход через Google пока не настроен: добавьте GOOGLE_CLIENT_ID и GOOGLE_CLIENT_SECRET в apps/web/.env.'); return; }
-    const result = await authClient.signIn.social({ provider: 'google', callbackURL: '/admin' });
+    const callbackURL = window.location.hash === '#my-rooms' ? '/admin#my-rooms' : '/admin';
+    const result = await authClient.signIn.social({ provider: 'google', callbackURL });
     if (result.error) setError(result.error.message || 'Не удалось войти');
   }
   async function save() {
@@ -393,8 +394,8 @@ export default function Admin() {
     </section>}
     {!catalog ? <div className="panel">Загружаем игры…</div> : !editing ? <>
       <div className="catalog-head"><div><span className="eyebrow">ТВОЯ МУЗЫКАЛЬНАЯ КОЛЛЕКЦИЯ</span><h1>Игры для любой компании</h1><p className="muted">Выбери готовый набор или создай свой. Комнату для игроков можно открыть в любой момент.</p></div><div className="editor-actions"><button className="new-game" disabled={!catalog.user} onClick={() => openEditing({ ...emptyGame(), starting_points: startingPoints })}>+ Создать игру</button>{catalog.aiWizardEnabled && catalog.user && <Link className="ai-wizard-entry" href="/admin/ai-game">✦ Создать игру с AI</Link>}</div></div>
-      {!catalog.user && <div className="login-hint">{catalog.googleConfigured ? 'Войди через Google, чтобы копировать и создавать игры.' : 'Для создания своих игр нужно подключить вход через Google.'}</div>}
-      {catalog.user && <section className="panel history-results">
+      {!catalog.user && <div id="my-rooms" className="login-hint">{catalog.googleConfigured ? 'Войди через Google, чтобы открыть свои комнаты, создавать и копировать игры.' : 'Для доступа к сохранённым комнатам и наборам нужно подключить вход через Google.'}</div>}
+      {catalog.user && <section id="my-rooms" className="panel history-results">
         <h2>Мои комнаты</h2>
         <p className="muted">Продолжай сохранённую игру с любого устройства или создай новую из музыкальной подборки.</p>
         <a className="display-link" href="#my-game-sets">+ Создать новую комнату из подборки</a>
@@ -405,7 +406,7 @@ export default function Admin() {
             <strong>Комната {game.id} · {game.status === 'finished' ? 'Завершена' : game.status === 'lobby' ? 'Ожидает игроков' : 'В процессе'}</strong>
             <div><time>{game.startedAt ? new Date(game.startedAt).toLocaleString('ru-RU') : 'Игра ещё не началась'}</time><span className="muted"> · {game.roundsPlayed} из {game.totalRounds} песен · {game.players.length} участников</span></div>
             <div className="room-management-actions">
-              <button disabled={busy} onClick={() => roomAction('resume', game.id)}>{game.status === 'finished' ? 'Открыть результаты' : 'Вернуться в комнату'}</button>
+              <button disabled={busy} onClick={() => roomAction('resume', game.id)}>{game.status === 'finished' ? 'Открыть результаты' : 'Открыть пульт'}</button>
               <button className="secondary room-delete" disabled={busy} onClick={() => roomAction('delete', game.id)}>Удалить</button>
             </div>
             {game.players.length > 0 && <details><summary>Результаты игроков</summary><ol>{game.players.map(p => <li key={p.id}>{p.name} — <strong>{p.score}</strong> очков</li>)}</ol></details>}

@@ -109,8 +109,9 @@ export function useRoomTransport(session: Session | null) {
       const result = applyRoomMessage(snapshot, event);
       if (result.kind === 'ignored') return true;
       if (result.kind !== 'applied') return false;
-      // The private song is fetched only by the authenticated host.
-      if (role === 'host' && result.state.hostSong?.id !== result.state.song.id) return false;
+      // Clients controlling playback need the private song from authenticated REST.
+      if ((role === 'host' || (role === 'display' && token)) &&
+          result.state.hostSong?.id !== result.state.song.id) return false;
       accept(result.state);
       return true;
     }

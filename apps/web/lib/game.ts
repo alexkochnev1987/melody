@@ -22,6 +22,7 @@ export type Game = {
   chooserId?: string | null;
   hintLevel?: number;
   playbackActive?: boolean;
+  playbackController?: string;
   playbackConfirmedAt?: string;
   playbackElapsedMs?: number;
   playbackSegmentStartedAt?: string;
@@ -57,7 +58,7 @@ export type Command =
   | { type: 'setSkipAuction'; id: string; enabled: boolean }
   | { type: 'allowChoice'; id: string }
   | { type: 'expire'; id: string; songId: string }
-  | { type: 'playback'; id: string; songId: string; active: boolean }
+  | { type: 'playback'; id: string; songId: string; active: boolean; controller?: string }
   | { type: 'skip'; id: string; songId?: string; expectedStatus?: Game['status'] }
   | { type: 'next'; id: string }
   /** Compatibility with existing rooms created before the new single-hint rules. */
@@ -163,6 +164,7 @@ export function applyCommand(game: Game, command: Command): Game {
   };
   const resetClip = () => {
     next.playbackActive = false;
+    next.playbackController = undefined;
     next.playbackConfirmedAt = undefined;
     next.playbackSegmentStartedAt = undefined;
     next.playbackElapsedMs = 0;
@@ -307,16 +309,22 @@ export function applyCommand(game: Game, command: Command): Game {
       if (command.active && next.status !== 'playing' && next.status !== 'openAnswer') {
         throw new Error('Воспроизведение доступно только во время раунда или второго шанса');
       }
+      const sameController = game.playbackController === command.controller;
+      if (!sameController && hasActivePlayback(game)) {
+        if (!command.active) return game;
+        throw new Error('Музыка уже играет на другом экране');
+      }
       if (next.playbackActive) {
         next.playbackElapsedMs = playbackUsedMs(next);
         next.playbackSegmentStartedAt = undefined;
       }
       next.playbackActive = command.active &&
         (next.status === 'playing' || next.status === 'openAnswer');
+      next.playbackController = next.playbackActive ? command.controller : undefined;
       next.playbackConfirmedAt = next.playbackActive ? new Date().toISOString() : undefined;
       if (next.playbackActive) {
         // Heartbeats may not reset the timer while playback is continuous.
-        if (game.playbackActive && game.playbackSegmentStartedAt) {
+        if (sameController && game.playbackActive && game.playbackSegmentStartedAt) {
           next.playbackSegmentStartedAt = game.playbackSegmentStartedAt;
           next.playbackElapsedMs = game.playbackElapsedMs ?? 0;
         } else next.playbackSegmentStartedAt = new Date().toISOString();
@@ -483,6 +491,7 @@ export function publicGame(game: Game) {
     round: Math.min(game.songs.length, Math.max(1, currentRound)), totalRounds: game.songs.length,
     players: game.players, winnerId: game.winnerId, chooserId: game.chooserId ?? null,
     blockedPlayerIds: game.blockedPlayerIds, playbackActive: hasActivePlayback(game),
+    playbackController: game.playbackController ?? null,
     remainingSeconds: game.auctionEnabled && game.currentBid ?
       Math.max(0, game.currentBid.seconds - playbackUsedMs(game) / 1000) : null,
     board: game.songs.map(s => ({
