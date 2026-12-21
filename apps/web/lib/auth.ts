@@ -3,8 +3,10 @@ import { betterAuth } from 'better-auth';
 import { nextCookies } from 'better-auth/next-js';
 import { drizzleAdapter } from '@better-auth/drizzle-adapter';
 import { drizzle as drizzleNeon } from 'drizzle-orm/neon-serverless';
+import { drizzle as drizzlePostgres } from 'drizzle-orm/node-postgres';
+import { Pool as PostgresPool } from 'pg';
 import * as schema from './auth-schema';
-import { remotePool } from './db';
+import { databasePool } from './db';
 
 async function createAuth() {
   if (process.env.NODE_ENV === 'production' && !process.env.BETTER_AUTH_SECRET) throw new Error('BETTER_AUTH_SECRET required');
@@ -16,7 +18,9 @@ async function createAuth() {
     || (deploymentHost ? `https://${deploymentHost}` : undefined)
     || (process.env.NODE_ENV === 'development' ? 'http://localhost:3000' : undefined);
   if (!baseURL) throw new Error('BETTER_AUTH_URL or Vercel deployment URL required');
-  const adapter = drizzleAdapter(drizzleNeon(remotePool(), { schema }), { provider: 'pg', schema });
+  const pool = databasePool();
+  const db = pool instanceof PostgresPool ? drizzlePostgres(pool, { schema }) : drizzleNeon(pool, { schema });
+  const adapter = drizzleAdapter(db, { provider: 'pg', schema });
   return betterAuth({
     database: adapter,
     secret: process.env.BETTER_AUTH_SECRET || 'local-development-only-melody-secret-change-before-deployment',
