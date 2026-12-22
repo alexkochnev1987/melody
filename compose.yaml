@@ -21,11 +21,13 @@ services:
       NODE_ENV: development
       LOCAL_DATABASE_URL: postgresql://melody_dev:melody_dev@db:5432/melody_dev
       BETTER_AUTH_URL: http://localhost:3000
+      MELODY_DOCKER_DEV: "1"
+      MELODY_PUBLIC_ORIGIN: "${MELODY_PUBLIC_ORIGIN:-}"
     depends_on:
       db:
         condition: service_healthy
     ports:
-      - "127.0.0.1:3000:3000"
+      - "${MELODY_WEB_BIND:-127.0.0.1}:3000:3000"
     volumes:
       - ./apps/web:/app
       - web_node_modules:/app/node_modules

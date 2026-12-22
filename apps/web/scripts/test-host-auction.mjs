@@ -49,14 +49,14 @@ const take = (page, name) => process.env.MELODY_HOST_SHOTS
   ? page.screenshot({path:join(process.env.MELODY_HOST_SHOTS, name)}) : Promise.resolve();
 
 export async function testHostAuction(browser, origin) {
-  function auction(withBid, playerCount = players.length) {
+  function auction(withBid, playerCount = players.length, seconds = 3) {
     let game = createGame(room, [firstSong, { ...firstSong, id: '9c6054c3-7973-45a3-9766-c158550ffaf1', title: 'Другая песня' }]);
     players.slice(0, playerCount).forEach((name, i) => {
       game = applyCommand(game, { type: 'join', id: randomUUID(), playerId: 'player-' + i, name });
       if (i > 0) game = applyCommand(game, { type: 'adjust', id: randomUUID(), playerId: 'player-' + i, delta: -10 * i, reason: 'fixture' });
     });
     game = applyCommand(game, { type: 'choose', id: randomUUID(), songId: firstSong.id });
-    if (withBid) game = applyCommand(game, { type: 'bid', id: randomUUID(), songId: firstSong.id, playerId: 'player-0', points: 40, seconds: 3 });
+    if (withBid) game = applyCommand(game, { type: 'bid', id: randomUUID(), songId: firstSong.id, playerId: 'player-0', points: 40, seconds });
     return game;
   }
 
@@ -357,6 +357,7 @@ export async function testHostAuction(browser, origin) {
     }
     await tv.getByRole('button', { name: /Пауза/ }).click();
     await tv.getByRole('button', { name: /Продолжить/ }).click();
+    await waitEnabled(firstPlayer.getByRole('button', { name: 'ОТВЕТИТЬ', exact: true }));
     await firstPlayer.getByRole('button', { name: 'ОТВЕТИТЬ', exact: true }).click();
     await tv.getByText('STOP · Марина отвечает', { exact: true }).waitFor();
     await audience.getByText('STOP · Марина отвечает', { exact: true }).waitFor();
@@ -392,6 +393,7 @@ export async function testHostAuction(browser, origin) {
     await scoreDialog.getByRole('button', { name: 'Закрыть' }).click();
 
     await tv.getByRole('button', { name: /Продолжить/ }).click();
+    await waitEnabled(secondPlayer.getByRole('button', { name: 'ОТВЕТИТЬ', exact: true }));
     await secondPlayer.getByRole('button', { name: 'ОТВЕТИТЬ', exact: true }).click();
     await audience.getByText('STOP · Саша отвечает', { exact: true }).waitFor();
     assert.equal(await audience.getByText(hostTitle, { exact: true }).count(), 0);
@@ -409,6 +411,7 @@ export async function testHostAuction(browser, origin) {
     tv.once('dialog', dialog => dialog.accept());
     await tv.getByRole('button', { name: 'Пропустить без начисления' }).click();
     await tv.getByRole('heading', { name: 'Другая песня', exact: true }).waitFor();
+    await tv.locator('.host-video:not(.host-video--concealed) .video').waitFor();
     assert.deepEqual(sharedPlayback.getGame().players.slice(0, 2).map(player => player.score), [290, 295]);
   } finally { await Promise.all([controlHost.close(), tv.close(), audience.close(), firstPlayer.close(), secondPlayer.close()]); }
 
@@ -425,6 +428,46 @@ export async function testHostAuction(browser, origin) {
     assert.equal(await wagerTv.evaluate(() => window.testPlayerInstances), instanceCount);
     assert.equal(tvClip.getGame().status, 'awaitingJudgment');
   } finally { await wagerTv.close(); }
+
+  // Two independently mounted players must consume one shared wager budget.
+  // Transfer after a pause instead of replaying the full clip on the TV.
+  const handoff = await setup(auction(true, 2, 7), false, false, true);
+  const primary = await handoff.add('host', 1280, 800);
+  const otherHost = await handoff.add('host', 1280, 800);
+  const handoffTv = await handoff.add('display', 1280, 800);
+  try {
+    await handoffTv.getByRole('button', { name: 'Включить управление на ТВ' }).click();
+    await primary.getByRole('button', { name: 'Закрыть торги и включить фрагмент' }).click();
+    const hostPause = primary.getByRole('button', { name: /Пауза/ });
+    await waitEnabled(hostPause);
+    await primary.waitForFunction(() => window.testPosition >= 12);
+    const firstOwner = handoff.getGame().playbackController;
+    assert.ok(firstOwner);
+    await hostPause.click();
+    const hostPlay = otherHost.getByRole('button', { name: /Включить фрагмент/ });
+    await waitEnabled(hostPlay);
+    await hostPlay.click();
+    await otherHost.waitForFunction(() => window.testIsPlaying && window.testSeekCount >= 1);
+    assert.ok(await otherHost.evaluate(() => window.testPosition >= 11.5), 'A second host tab must resume at the consumed offset');
+    const secondPause = otherHost.getByRole('button', { name: /Пауза/ });
+    await waitEnabled(secondPause);
+    await otherHost.waitForFunction(() => window.testPosition >= 13);
+    const secondOwner = handoff.getGame().playbackController;
+    assert.ok(secondOwner && secondOwner !== firstOwner);
+    await secondPause.click();
+    const tvPlay = handoffTv.getByRole('button', { name: /Включить фрагмент/ });
+    await waitEnabled(tvPlay);
+    await tvPlay.click();
+    await handoffTv.waitForFunction(() => window.testIsPlaying && window.testSeekCount >= 1);
+    assert.ok(await handoffTv.evaluate(() => window.testPosition >= 12.5), 'TV must not replay the already consumed wager');
+    await handoffTv.getByText('Марина отвечает', { exact: true }).waitFor();
+    assert.notEqual(handoff.getGame().status, 'playing');
+    const claims = handoff.commands.filter(command => command.type === 'claimPlayback');
+    assert.equal(new Set(claims.map(command => command.controller)).size, 3);
+    const expiry = handoff.commands.filter(command => command.type === 'expire');
+    assert.equal(expiry.length, 1);
+    assert.equal(expiry[0].claimId, claims.at(-1).id);
+  } finally { await Promise.all([primary.close(), otherHost.close(), handoffTv.close()]); }
 
   const selected = auction(true);
   const old = await setup(applyCommand(selected, {type:'closeBidding', id:randomUUID()}));
@@ -446,5 +489,5 @@ export async function testHostAuction(browser, origin) {
     await emptyHost.getByText('Выберите песню для аукциона').waitFor();
     assert.deepEqual(empty.getGame().playedSongIds, []);
   } finally { await emptyHost.close(); }
-  console.log('Host auction browser smoke passed: mobile table, no-bid buzzer, isolated player reload, idempotent clip recovery and safe skips.');
+  console.log('Host auction browser smoke passed: mobile table, no-bid buzzer, isolated player reload, idempotent clip recovery, controller handoff and safe skips.');
 }

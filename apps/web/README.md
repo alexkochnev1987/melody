@@ -16,6 +16,14 @@ For local Google sign-in, register `http://localhost:3000/api/auth/callback/goog
 
 From the repository root, run `docker compose up -d` and open [localhost:3000](http://localhost:3000). Run `docker compose logs -f web` to follow startup. Use `docker compose down` to stop the services. The PostgreSQL volume persists across restarts.
 
+By default both ports are bound to loopback. For optional multi-device testing on a trusted local network, set the computer's actual LAN IP (example below) before starting Compose:
+
+```bash
+MELODY_WEB_BIND=0.0.0.0 MELODY_PUBLIC_ORIGIN=http://192.168.1.10:3000 docker compose up -d
+```
+
+Sign in on the host at localhost, then share the player or TV link using the configured LAN origin. The database port remains bound to loopback. Google sign-in from a different LAN address may require separate OAuth configuration; production testing still uses Vercel.
+
 To run Next.js on the host with PostgreSQL in Docker, start only the database with `docker compose up -d --wait db`. Then run these commands from `apps/web`:
 
 ```bash

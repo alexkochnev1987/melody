@@ -426,3 +426,51 @@ test('the preference can be set in the lobby and does not rewrite an in-progress
   const legacy = { ...waiting, auctionEnabled: undefined };
   assert.throws(() => exec(legacy, { type: 'setSkipAuction', id: 'legacy', enabled: true }), /недоступна/);
 });
+
+test('playback claims isolate host and TV, retain the wager budget, and reject stale signals', () => {
+  let g = auction();
+  g = exec(g, { type: 'bid', id: 'wager', songId: 'a', playerId: 'one', points: 50, seconds: 7 });
+  g = exec(g, { type: 'beginAuctionRound', id: 'round', songId: 'a', bidCommandId: 'wager' });
+  const a = 'host-screen', b = 'tv-screen';
+  g = exec(g, { type: 'claimPlayback', id: 'claim-a', songId: 'a', controller: a });
+  assert.equal(g.playbackController, a);
+  assert.equal(hasActivePlayback(g), false, 'A reservation must not arm STOP or start the clock');
+  assert.equal(playbackUsedMs(g), 0);
+  assert.throws(() => exec(g, { type: 'claimPlayback', id: 'race', songId: 'a', controller: b }), /другом экране/);
+  assert.throws(() => exec(g, { type: 'playback', id: 'unclaimed', songId: 'a', active: true, controller: b, claimId: 'claim-b' }), /другому экрану/);
+
+  g = exec(g, { type: 'playback', id: 'start-a', songId: 'a', active: true, controller: a, claimId: 'claim-a' });
+  g.playbackSegmentStartedAt = new Date(Date.now() - 4000).toISOString();
+  assert.throws(() => exec(g, { type: 'claimPlayback', id: 'race-while-playing', songId: 'a', controller: b }), /другом экране/);
+  assert.equal(exec(g, { type: 'playback', id: 'stale-pause', songId: 'a', active: false, controller: b, claimId: 'claim-b' }), g);
+  g = exec(g, { type: 'playback', id: 'pause-a', songId: 'a', active: false, controller: a, claimId: 'claim-a' });
+  assert.equal(g.playbackController, a);
+  assert.ok(playbackUsedMs(g) >= 4000);
+
+  g = exec(g, { type: 'claimPlayback', id: 'claim-b', songId: 'a', controller: b });
+  assert.equal(g.playbackController, b);
+  assert.ok((publicGame(g).remainingSeconds ?? 7) <= 3);
+  assert.equal(exec(g, { type: 'playback', id: 'late-pause-a', songId: 'a', active: false, controller: a, claimId: 'claim-a' }), g);
+  assert.throws(() => exec(g, { type: 'expire', id: 'late-expire-a', songId: 'a', controller: a, claimId: 'claim-a' }), /другому экрану/);
+  g = exec(g, { type: 'playback', id: 'start-b', songId: 'a', active: true, controller: b, claimId: 'claim-b' });
+  assert.ok(playbackUsedMs(g) >= 4000);
+  g = exec(g, { type: 'playback', id: 'pause-b', songId: 'a', active: false, controller: b, claimId: 'claim-b' });
+  g = exec(g, { type: 'claimPlayback', id: 'claim-a-again', songId: 'a', controller: a });
+  assert.throws(() => exec(g, { type: 'expire', id: 'late-expire-reclaimed', songId: 'a', controller: a, claimId: 'claim-a' }), /другому экрану/);
+  assert.equal(exec(g, { type: 'playback', id: 'late-pause-reclaimed', songId: 'a', active: false, controller: a, claimId: 'claim-a' }), g);
+  g = exec(g, { type: 'expire', id: 'expire-current', songId: 'a', controller: a, claimId: 'claim-a-again' });
+  assert.equal(g.status, 'awaitingJudgment');
+  assert.equal(g.playbackController, undefined);
+});
+
+test('an abandoned playback reservation can be recovered without starting the clock', () => {
+  let g = room();
+  g = exec(g, { type: 'choose', id: 'pick', songId: 'a' });
+  g = exec(g, { type: 'beginAuctionRound', id: 'round', songId: 'a', bidCommandId: null });
+  g = exec(g, { type: 'claimPlayback', id: 'claim', songId: 'a', controller: 'first' });
+  g.playbackClaimedAt = new Date(Date.now() - 9000).toISOString();
+  g = exec(g, { type: 'claimPlayback', id: 'recover', songId: 'a', controller: 'second' });
+  assert.equal(g.playbackController, 'second');
+  assert.equal(hasActivePlayback(g), false);
+  assert.equal(playbackUsedMs(g), 0);
+});
