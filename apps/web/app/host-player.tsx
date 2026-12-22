@@ -4,7 +4,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, type RefObject } fr
 
 declare global { interface Window { onYouTubeIframeAPIReady?: () => void } }
 
-export type HostPlayerHandle = { play: (remainingSeconds?: number | null) => boolean; pause: () => void; replay: (fromSeconds?: number) => boolean; remainingSeconds: () => number | null };
+export type HostPlayerHandle = { play: () => boolean; pause: () => void; replay: (fromSeconds?: number) => boolean; remainingSeconds: () => number | null };
 export type PlaybackPosition = { songKey: string; seconds: number };
 type Props = {
   songKey: string;
@@ -72,15 +72,10 @@ const HostPlayer = forwardRef<HostPlayerHandle, Props>(function HostPlayer({
   const initialFallback = useRef(fallbackPosition);
   const pendingSeek = useRef<number | null>(null);
   const expiredClip = useRef(false);
-  const reconcileBudget = useRef<(seconds: number) => void>(() => {});
   useImperativeHandle(ref, () => ({
     remainingSeconds: () => remaining.current,
-    play: (remainingSeconds) => {
+    play: () => {
       if (!ready.current || !player.current || expiredClip.current) return false;
-      if (remainingSeconds != null && listenSeconds) {
-        reconcileBudget.current(remainingSeconds);
-        if (expiredClip.current) return true;
-      }
       if (pendingSeek.current !== null) {
         player.current.seekTo(pendingSeek.current, true);
         pendingSeek.current = null;
@@ -153,21 +148,6 @@ const HostPlayer = forwardRef<HostPlayerHandle, Props>(function HostPlayer({
       onExpired?.();
     };
 
-    // A different screen may have already consumed part of this clip while
-    // this player was mounted and idle. Seek to the remaining wager boundary
-    // before playback instead of replaying the original full fragment.
-    reconcileBudget.current = (seconds) => {
-      if (!listenSeconds || expired || !player.current) return;
-      const used = Math.max(playedSeconds, listenSeconds - Math.max(0, seconds));
-      if (used >= listenSeconds) { finish(); return; }
-      if (used > playedSeconds) {
-        playedSeconds = used;
-        remaining.current = Math.max(0, listenSeconds - playedSeconds);
-        lastPosition = null;
-        player.current.seekTo(startSeconds + playedSeconds, true);
-      }
-    };
-
     // Measure the playback position: STOP cannot remain armed past the clip
     // even if a pause event or an async server request arrives late.
     const timer = window.setInterval(() => {
@@ -236,7 +216,6 @@ const HostPlayer = forwardRef<HostPlayerHandle, Props>(function HostPlayer({
 
     return () => {
       active = false;
-      reconcileBudget.current = () => {};
       window.clearInterval(timer);
       window.clearTimeout(readyTimer);
       ready.current = false;

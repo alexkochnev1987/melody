@@ -23,9 +23,6 @@ export type Game = {
   hintLevel?: number;
   playbackActive?: boolean;
   playbackController?: string;
-  /** Short reservation before the player reports real playback. */
-  playbackClaimedAt?: string;
-  playbackClaimId?: string;
   playbackConfirmedAt?: string;
   playbackElapsedMs?: number;
   playbackSegmentStartedAt?: string;
@@ -60,16 +57,14 @@ export type Command =
   | { type: 'cancelBidding'; id: string; songId: string }
   | { type: 'setSkipAuction'; id: string; enabled: boolean }
   | { type: 'allowChoice'; id: string }
-  | { type: 'expire'; id: string; songId: string; controller?: string; claimId?: string }
-  | { type: 'claimPlayback'; id: string; songId: string; controller: string }
-  | { type: 'playback'; id: string; songId: string; active: boolean; controller?: string; claimId?: string }
+  | { type: 'expire'; id: string; songId: string }
+  | { type: 'playback'; id: string; songId: string; active: boolean; controller?: string }
   | { type: 'skip'; id: string; songId?: string; expectedStatus?: Game['status'] }
   | { type: 'next'; id: string }
   /** Compatibility with existing rooms created before the new single-hint rules. */
   | { type: 'hint'; id: string };
 
 export const PLAYBACK_LEASE_MS = 12000;
-export const PLAYBACK_CLAIM_MS = 8000;
 export const MIN_BID_SECONDS = 2;
 export const DEFAULT_BID_SECONDS = 7;
 export const MAX_BID_POINTS = 100000;
@@ -170,8 +165,6 @@ export function applyCommand(game: Game, command: Command): Game {
   const resetClip = () => {
     next.playbackActive = false;
     next.playbackController = undefined;
-    next.playbackClaimedAt = undefined;
-    next.playbackClaimId = undefined;
     next.playbackConfirmedAt = undefined;
     next.playbackSegmentStartedAt = undefined;
     next.playbackElapsedMs = 0;
@@ -311,48 +304,23 @@ export function applyCommand(game: Game, command: Command): Game {
       resetClip();
       next.startedAt ??= new Date().toISOString();
       break;
-    case 'claimPlayback': {
-      if (command.songId !== song.id || !['playing', 'openAnswer'].includes(next.status)) {
-        throw new Error('Воспроизведение недоступно для этого раунда');
-      }
-      const claimTime = Date.parse(game.playbackClaimedAt ?? '');
-      const claimValid = Number.isFinite(claimTime) && Date.now() - claimTime < PLAYBACK_CLAIM_MS;
-      // The short reservation prevents two screens from starting simultaneously,
-      // but does not arm STOP or start the wager clock until actual playback.
-      if (game.playbackController !== command.controller && (hasActivePlayback(game) || claimValid)) {
-        throw new Error('Музыка уже играет или запускается на другом экране');
-      }
-      next.playbackElapsedMs = playbackUsedMs(game);
-      next.playbackActive = false;
-      next.playbackController = command.controller;
-      next.playbackClaimId = command.id;
-      next.playbackClaimedAt = new Date().toISOString();
-      next.playbackConfirmedAt = undefined;
-      next.playbackSegmentStartedAt = undefined;
-      break;
-    }
     case 'playback': {
       if (command.songId !== song.id) throw new Error('Сигнал воспроизведения относится к другой песне');
       if (command.active && next.status !== 'playing' && next.status !== 'openAnswer') {
         throw new Error('Воспроизведение доступно только во время раунда или второго шанса');
       }
-      const sameController = game.playbackController === command.controller && game.playbackClaimId === command.claimId;
-      if (!sameController) {
+      const sameController = game.playbackController === command.controller;
+      if (!sameController && hasActivePlayback(game)) {
         if (!command.active) return game;
-        // New screens must reserve playback first. Older clients without a
-        // controller still work with rooms that do not have a controller.
-        throw new Error('Управление воспроизведением принадлежит другому экрану');
+        throw new Error('Музыка уже играет на другом экране');
       }
-      next.playbackClaimedAt = undefined;
       if (next.playbackActive) {
         next.playbackElapsedMs = playbackUsedMs(next);
         next.playbackSegmentStartedAt = undefined;
       }
       next.playbackActive = command.active &&
         (next.status === 'playing' || next.status === 'openAnswer');
-      // Retain the owner while paused so delayed pause/expire signals cannot
-      // affect the next controller after a handoff.
-      next.playbackController = command.controller;
+      next.playbackController = next.playbackActive ? command.controller : undefined;
       next.playbackConfirmedAt = next.playbackActive ? new Date().toISOString() : undefined;
       if (next.playbackActive) {
         // Heartbeats may not reset the timer while playback is continuous.
@@ -379,7 +347,6 @@ export function applyCommand(game: Game, command: Command): Game {
         next.status = 'secondBuzzed';
         next.winnerId = command.playerId;
         next.playbackActive = false;
-        next.playbackClaimedAt = undefined;
         break;
       }
       if (next.status !== 'playing' || !hasActivePlayback(next)) {
@@ -388,7 +355,6 @@ export function applyCommand(game: Game, command: Command): Game {
       next.status = 'buzzed';
       next.winnerId = command.playerId;
       next.playbackActive = false;
-      next.playbackClaimedAt = undefined;
       break;
     case 'judge':
       if (!['awaitingJudgment', 'buzzed', 'secondBuzzed'].includes(next.status) ||
@@ -443,9 +409,6 @@ export function applyCommand(game: Game, command: Command): Game {
     case 'expire':
       if (!next.auctionEnabled || next.status !== 'playing' || command.songId !== song.id ||
         !next.currentBid) throw new Error('Сейчас нельзя завершить прослушивание');
-      if (game.playbackController !== command.controller || game.playbackClaimId !== command.claimId) {
-        throw new Error('Фрагмент принадлежит другому экрану');
-      }
       // The wager does NOT fail because the scheduled clip ended. The host
       // now hears the bidder's answer and explicitly chooses correct/wrong.
       next.status = 'awaitingJudgment';
@@ -457,7 +420,6 @@ export function applyCommand(game: Game, command: Command): Game {
       next.winnerId = null;
       next.status = 'playing';
       next.playbackActive = false;
-      next.playbackClaimedAt = undefined;
       break;
     case 'adjust':
       if (!command.reason.trim() || command.reason.length > 200) throw new Error('Укажите причину изменения баллов');
@@ -530,7 +492,6 @@ export function publicGame(game: Game) {
     players: game.players, winnerId: game.winnerId, chooserId: game.chooserId ?? null,
     blockedPlayerIds: game.blockedPlayerIds, playbackActive: hasActivePlayback(game),
     playbackController: game.playbackController ?? null,
-    playbackClaimId: game.playbackClaimId ?? null,
     remainingSeconds: game.auctionEnabled && game.currentBid ?
       Math.max(0, game.currentBid.seconds - playbackUsedMs(game) / 1000) : null,
     board: game.songs.map(s => ({

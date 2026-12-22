@@ -20,9 +20,8 @@ import { ErrorToast } from './components/toast-provider';
 
 type DraftSong = { draftId: number; hintRevision: number; hintEdited?: boolean; hintSourceUrl?: string; title: string; artist: string; youtubeId: string; points: number; category: string; hints: string[]; introHint?: string; candidateId?: string; videoTitle?: string; channel?: string; verification?: 'verified' | 'unavailable' | 'missing' };
 type Session = { room: string; token: string; playerId?: string; role: 'host' | 'player' | 'display'; recoveryCode?: string };
-type PendingClip = { id: string; songId: string; room: string; controller?: string; claimId?: string };
+type PendingClip = { id: string; songId: string; room: string };
 const pendingClipKey = 'melody-pending-clip';
-const playbackControllerKey = 'melody-playback-controller';
 type RecoverablePlayer = { room: string; token: string; playerId: string; name: string; score: number; restored: true };
 
 class GameRequestError extends Error {}
@@ -54,25 +53,18 @@ export default function Home() {
   const [failedClipId, setFailedClipId] = useState<string | null>(null);
   const clipInFlight = useRef(false);
   const [session, setSession] = useState<Session | null>(null);
-  const [screenController, setScreenController] = useState<string>();
-  const controllerInitialized = useRef(false);
-  const playbackStarting = useRef(false);
-  const activeClaim = useRef<string | undefined>(undefined);
-  const claimReadyUntil = useRef(0);
-  const claimBudget = useRef<number | null | undefined>(undefined);
+  const [displayController, setDisplayController] = useState<string>();
   const { state, connected, connectionStatus, latestRoom, refresh, reset: resetRoom, roomMissing } = useRoomTransport(session);
-  const controlsDisplay = session?.role === 'display' && !!session.token && !!screenController;
-  const controlsPlayback = !!screenController && (session?.role === 'host' || controlsDisplay);
+  const controlsDisplay = session?.role === 'display' && !!session.token && !!displayController;
+  const controlsPlayback = session?.role === 'host' || controlsDisplay;
   const otherScreenPlaying = state?.playbackActive === true &&
-    (state.playbackController ?? undefined) !== screenController;
+    (state.playbackController ?? undefined) !== displayController;
   const managesAuction = controlsPlayback && state?.auctionEnabled && state.status === 'bidding';
   const hostAuction = session?.role === 'host' && managesAuction;
   const tableKey = state ? `${state.id}:${state.round}:${state.song.id}` : null;
   const hostTableOpen = hostAuction && tableKey === hostTableKey;
   const clipPending = controlsPlayback && state?.status === 'playing' && !!state.currentBid &&
-    pendingClip?.room === state.id && pendingClip?.songId === state.song.id &&
-    (pendingClip.controller ?? null) === (state.playbackController ?? null) &&
-    (pendingClip.claimId ?? null) === (state.playbackClaimId ?? null);
+    pendingClip?.room === state.id && pendingClip?.songId === state.song.id;
   const tvAwaitingJudgment = controlsDisplay && state?.status === 'awaitingJudgment';
   const unlimitedPlayback = state?.auctionEnabled && (
     ['openAnswer','secondBuzzed','revealed','finished'].includes(state.status) ||
@@ -122,10 +114,7 @@ export default function Home() {
   const handlePlaybackChange = useCallback((playing: boolean) => {
     currentPlayback.current = playing;
     setPlayerIsPlaying(playing);
-    if (playing) {
-      claimReadyUntil.current = 0;
-      setPlayedSongKey(playbackSongKey);
-    }
+    if (playing) setPlayedSongKey(playbackSongKey);
   }, [playbackSongKey]);
   const hasPlayed = !!playbackSongKey && playedSongKey === playbackSongKey;
   // A reloaded host tab can recover the known wager boundary, but not an
@@ -145,18 +134,6 @@ export default function Home() {
   }, [playbackKey]);
   useEffect(() => {
     queueMicrotask(() => {
-      if (!controllerInitialized.current) {
-        controllerInitialized.current = true;
-        // A refresh of this tab retains ownership, but a newly opened tab
-        // gets a fresh ID even if the browser copied its session storage.
-        let id = commandId();
-        try {
-          const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
-          if (navigation?.type === 'reload') id = sessionStorage.getItem(playbackControllerKey) || id;
-          sessionStorage.setItem(playbackControllerKey, id);
-        } catch { /* An in-memory ID still isolates the current screen. */ }
-        setScreenController(id);
-      }
       try {
         const clip = JSON.parse(sessionStorage.getItem(pendingClipKey) ?? 'null') as PendingClip | null;
         if (clip?.id && clip.songId && clip.room) setPendingClip(clip);
@@ -211,29 +188,16 @@ export default function Home() {
     playbackSync.current = playbackSync.current.catch(() => {}).then(async () => {
       const latest = latestRoom.current;
       if (!latest || latest.id !== session.room || !['playing', 'openAnswer'].includes(latest.status)) return;
+      if (latest.playbackActive && (latest.playbackController ?? undefined) !== displayController) return;
       const active = currentPlayback.current;
-      if ((latest.playbackController ?? undefined) !== screenController) {
-        if (active) {
-          player.current?.pause();
-          setPlayerMessage('Включите музыку кнопкой управления раундом.');
-        }
-        return;
-      }
-      const claimId = activeClaim.current ?? (!active ? latest.playbackClaimId ?? undefined : undefined);
-      if ((latest.playbackClaimId ?? undefined) !== claimId) {
-        if (active) player.current?.pause();
-        return;
-      }
       if (!force && latest.playbackActive === active) return;
       await api({ action: 'command', room: session.room,
-        command: { type: 'playback', id: commandId(), songId: latest.song.id, active, controller: screenController, claimId } }, session.token, true);
+        command: { type: 'playback', id: commandId(), songId: latest.song.id, active, controller: displayController } }, session.token, true);
       await refresh();
     }).catch(err => {
-      if (currentPlayback.current) player.current?.pause();
       setPlayerMessage(err instanceof Error ? err.message : 'Не удалось синхронизировать воспроизведение');
-      void refresh().catch(() => {});
     });
-  }, [session, controlsPlayback, screenController, refresh, latestRoom]);
+  }, [session, controlsPlayback, displayController, refresh, latestRoom]);
   useEffect(() => {
     if (!controlsPlayback || !activeStatus || !['playing', 'openAnswer'].includes(activeStatus) ||
       serverPlaying === playerIsPlaying) return;
@@ -257,58 +221,15 @@ export default function Home() {
     }
     lastStatus.current = state?.status ?? '';
   }, [state?.status, controlsPlayback]);
-  const requestRoundPlayback = useCallback(async (replay = false, fromSeconds?: number) => {
-    const before = latestRoom.current;
-    if (!session || !controlsPlayback || !screenController || !before ||
-      !['playing', 'openAnswer'].includes(before.status) || playbackStarting.current) return;
-    if (before.playbackActive && before.playbackController !== screenController) {
-      setPlayerMessage('Музыка уже играет на другом экране.');
-      return;
-    }
-    setPlayerMessage('');
-    // If autoplay was blocked, retain the short server reservation so the
-    // next explicit click can invoke YouTube synchronously with a user gesture.
-    if (!before.playbackActive && before.playbackController === screenController &&
-      activeClaim.current && before.playbackClaimId === activeClaim.current &&
-      performance.now() < claimReadyUntil.current) {
-      const started = replay ? player.current?.replay(fromSeconds) : player.current?.play(claimBudget.current);
-      if (!started) setPlayerMessage('Плеер ещё загружается. Попробуйте через несколько секунд.');
-      return;
-    }
-    playbackStarting.current = true;
-    try {
-      const reconcile = before.playbackController !== screenController ||
-        before.playbackClaimId !== activeClaim.current;
-      const claimId = commandId();
-      const requestedAt = performance.now();
-      await api({ action: 'command', room: session.room, command: {
-        type: 'claimPlayback', id: claimId, songId: before.song.id, controller: screenController,
-      } }, session.token, true);
-      await refresh();
-      const latest = latestRoom.current;
-      if (!latest || latest.id !== before.id || latest.song.id !== before.song.id ||
-        latest.status !== before.status || latest.playbackController !== screenController ||
-        latest.playbackClaimId !== claimId) return;
-      activeClaim.current = claimId;
-      // Use a conservative client deadline measured from request start.
-      claimReadyUntil.current = requestedAt + 7000;
-      claimBudget.current = reconcile ? latest.remainingSeconds : undefined;
-      const started = replay
-        ? player.current?.replay(fromSeconds)
-        : player.current?.play(claimBudget.current);
-      if (!started) setPlayerMessage('Плеер ещё загружается. Попробуйте через несколько секунд.');
-    } catch (error) {
-      setPlayerMessage(error instanceof Error ? error.message : 'Не удалось включить музыку');
-      await refresh().catch(() => {});
-    } finally { playbackStarting.current = false; }
-  }, [session, controlsPlayback, screenController, latestRoom, refresh]);
   useEffect(() => {
     if (!controlsPlayback || otherScreenPlaying || !activeStatus || !['playing', 'openAnswer'].includes(activeStatus) ||
       clipPending || autoPlaySong.current !== `${activeRoomId}:${activeSongId}` || !playerReady) return;
     autoPlaySong.current = null;
     setPlayerMessage('');
-    void requestRoundPlayback();
-  }, [controlsPlayback, otherScreenPlaying, activeRoomId, activeStatus, activeSongId, playerReady, clipPending, requestRoundPlayback]);
+    if (!player.current?.play()) {
+      setPlayerMessage('Автозапуск заблокирован. Нажмите «Включить фрагмент».');
+    }
+  }, [controlsPlayback, otherScreenPlaying, activeRoomId, activeStatus, activeSongId, playerReady, clipPending]);
 
   async function beginAuctionRound() {
     if (!controlsPlayback || !state || !state.players.length || busy ||
@@ -327,7 +248,7 @@ export default function Home() {
       await refresh();
     } catch (err) {
       if (pauseOnFailure) player.current?.pause();
-      if (err instanceof GameRequestError && ['beginAuctionRound','start','resume'].includes(String(command.type))) autoPlaySong.current = null;
+      if (err instanceof GameRequestError && ['beginAuctionRound','start'].includes(String(command.type))) autoPlaySong.current = null;
       setError(err instanceof Error && err.name !== 'AbortError' ? err.message : 'Не получили ответ. Проверяем состояние комнаты.');
       await refresh().catch(() => {});
     } finally { setBusy(false); }
@@ -364,6 +285,8 @@ export default function Home() {
         ({ token } = await response.json() as { token: string });
         if (!token) throw new Error('Не удалось получить доступ к управлению.');
       }
+      const controller = commandId();
+      setDisplayController(controller);
       setSession({ ...session, token });
     } catch (error) {
       setError(error instanceof Error ? error.message : 'Не удалось включить управление.');
@@ -392,11 +315,7 @@ export default function Home() {
   function playMusic() {
     if (otherScreenPlaying) { setPlayerMessage('Музыка уже играет на другом экране.'); return; }
     setPlayerMessage('');
-    if (state && ['playing', 'openAnswer'].includes(state.status)) {
-      void requestRoundPlayback();
-    } else if (!player.current?.play()) {
-      setPlayerMessage('Плеер ещё загружается. Попробуйте через несколько секунд.');
-    }
+    if (!player.current?.play()) setPlayerMessage('Плеер ещё загружается. Попробуйте через несколько секунд.');
   }
   function toggleMusic() {
     if (playerIsPlaying) player.current?.pause();
@@ -405,16 +324,12 @@ export default function Home() {
   function replayMusic(fromSeconds?: number) {
     if (otherScreenPlaying) { setPlayerMessage('Музыка уже играет на другом экране.'); return; }
     setPlayerMessage('');
-    if (state?.status === 'openAnswer') {
-      void requestRoundPlayback(true, fromSeconds);
-    } else if (!player.current?.replay(fromSeconds)) {
-      setPlayerMessage('Не удалось повторить мелодию. Перезагрузите плеер.');
-    }
+    if (!player.current?.replay(fromSeconds)) setPlayerMessage('Не удалось повторить мелодию. Перезагрузите плеер.');
   }
   function startWithMusic(type: 'start' | 'resume') {
-    if (!state || !connected || otherScreenPlaying || !playerReady) return;
+    if (!connected || otherScreenPlaying) return;
     setPlayerMessage('');
-    autoPlaySong.current = `${state.id}:${state.song.id}`;
+    if (!player.current?.play()) { setPlayerMessage('Плеер ещё загружается. Попробуйте через несколько секунд.'); return; }
     void command({ type }, true);
   }
   const submitClip = useCallback(async (clip: PendingClip, reconcile: boolean) => {
@@ -429,11 +344,9 @@ export default function Home() {
       if (reconcile) await refresh();
       const active = latestRoom.current;
       if (active?.id !== clip.room || active.song.id !== clip.songId ||
-        active.status !== 'playing' || !active.currentBid ||
-        (active.playbackController ?? null) !== (clip.controller ?? null) ||
-        (active.playbackClaimId ?? null) !== (clip.claimId ?? null)) return;
+        active.status !== 'playing' || !active.currentBid) return;
       await api({ action: 'command', room: clip.room,
-        command: { type: 'expire', id: clip.id, songId: clip.songId, controller: clip.controller, claimId: clip.claimId } }, session.token, true);
+        command: { type: 'expire', id: clip.id, songId: clip.songId } }, session.token, true);
       await refresh();
     } catch {
       setFailedClipId(clip.id);
@@ -447,23 +360,19 @@ export default function Home() {
   const onClipExpired = useCallback(() => {
     const active = latestRoom.current;
     if (!session || !controlsPlayback || active?.id !== session.room || active.status !== 'playing' || !active.currentBid ||
-      !screenController || active.playbackController !== screenController ||
-      !activeClaim.current || active.playbackClaimId !== activeClaim.current) return;
-    const clip = { id: commandId(), room: session.room, songId: active.song.id,
-      controller: screenController, claimId: activeClaim.current };
+      (active.playbackActive && (active.playbackController ?? undefined) !== displayController)) return;
+    const clip = { id: commandId(), room: session.room, songId: active.song.id };
     setPendingClip(clip);
     try { sessionStorage.setItem(pendingClipKey, JSON.stringify(clip)); } catch {}
     void submitClip(clip, false);
-  }, [session, controlsPlayback, screenController, latestRoom, submitClip]);
+  }, [session, controlsPlayback, displayController, latestRoom, submitClip]);
 
   useEffect(() => {
     if (!clipPending && pendingClip && state?.id === pendingClip.room &&
-      (state.song.id !== pendingClip.songId || state.status !== 'playing' ||
-        (state.playbackController ?? null) !== (pendingClip.controller ?? null) ||
-        (state.playbackClaimId ?? null) !== (pendingClip.claimId ?? null))) {
+      (state.song.id !== pendingClip.songId || state.status !== 'playing')) {
       try { sessionStorage.removeItem(pendingClipKey); } catch {}
     }
-  }, [clipPending, pendingClip, state?.id, state?.song.id, state?.status, state?.playbackController, state?.playbackClaimId]);
+  }, [clipPending, pendingClip, state?.id, state?.song.id, state?.status]);
 
   async function create() {
     setBusy(true); setError('');
@@ -633,8 +542,7 @@ export default function Home() {
     setHostTableKey(null);
     clearInvite();
     if (session?.role !== 'display') localStorage.removeItem('melody-session');
-    activeClaim.current = undefined;
-    claimReadyUntil.current = 0;
+    setDisplayController(undefined);
     setSession(null);
     resetRoom();
     window.history.replaceState(null, '', '/');
@@ -898,7 +806,7 @@ export default function Home() {
           </div>}
           <div hidden={playerFailed}>
           <HostPlayer ref={player} key={`${playbackKey}:${activeReload?.attempt ?? 0}`} videoId={state.hostSong.youtubeId}
-            concealVideo={session.role === 'display' && !['revealed', 'finished'].includes(state.status)}
+            concealVideo={session.role === 'display' && !state.roundResult}
             songKey={playbackSongKey!} savedPosition={savedPosition} fallbackPosition={fallbackPosition}
             startSeconds={state.hostSong.startSeconds ?? 0}
             listenSeconds={state.auctionEnabled && (tvAwaitingJudgment || ['selected','playing'].includes(state.status))
@@ -938,7 +846,7 @@ export default function Home() {
           </button>
         </div>}
         {controlsPlayback && <div className="actions" aria-label={controlsDisplay ? 'Управление на ТВ' : undefined}>
-          {otherScreenPlaying && <p className="muted" role="status">Музыка играет на другом экране.</p>}
+          {controlsDisplay && otherScreenPlaying && <p className="muted" role="status">Музыка играет на другом экране.</p>}
           {managesAuction && <>
             {hostAuction && error && <p className="host-auction-error" role="alert">{error}</p>}
             {bidLeader && <p className="host-sticky-bid host-controls-note">{bidLeader.name} · {state.currentBid?.points} очков · {state.currentBid?.seconds} с</p>}
@@ -974,7 +882,7 @@ export default function Home() {
           </>}
           {!clipPending && state.status === 'playing' && <>
             {!playerFailed && <>
-              <button disabled={!playerReady || busy || otherScreenPlaying || (!connected && !playerIsPlaying)} onClick={toggleMusic}>
+              <button disabled={!playerReady || busy || (controlsDisplay && otherScreenPlaying) || (!connected && !playerIsPlaying)} onClick={toggleMusic}>
                 {playerIsPlaying ? '⏸ Пауза' : hasPlayed ? '▶ Продолжить' : state.auctionEnabled ? '▶ Включить фрагмент' : '▶ Включить мелодию'}
               </button>
             </>}
@@ -1004,7 +912,7 @@ export default function Home() {
           </>}
           {state.auctionEnabled && state.status === 'openAnswer' && <>
             {!playerFailed && <>
-              <button disabled={!playerReady || busy || otherScreenPlaying || (!connected && !playerIsPlaying)} onClick={toggleMusic}>
+              <button disabled={!playerReady || busy || (controlsDisplay && otherScreenPlaying) || (!connected && !playerIsPlaying)} onClick={toggleMusic}>
                 {playerIsPlaying ? '⏸ Пауза' : `▶ ${continuationLabel}`}
               </button>
               <details className="host-other-actions"><summary>Управление музыкой</summary>
