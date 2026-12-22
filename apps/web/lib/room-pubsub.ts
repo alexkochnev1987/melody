@@ -17,7 +17,7 @@ let hub: Hub | undefined;
 let configurationWarningLogged = false;
 
 export function realtimeAvailable(): boolean {
-  if (process.env.VERCEL !== '1') return false;
+  if (process.env.NODE_ENV === 'development' || process.env.VERCEL !== '1') return false;
   if (directDatabaseUrl(process.env)) return true;
   if (!configurationWarningLogged) {
     configurationWarningLogged = true;

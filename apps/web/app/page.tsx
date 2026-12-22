@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { generatedSongPoints } from '@/lib/ai-game/difficulty';
 import { requestHints } from '@/lib/hint-stream';
 import { useRoomTransport } from '@/hooks/use-room-transport';
+import { authClient } from '@/lib/auth-client';
 import { QRCodeSVG } from 'qrcode.react';
 import HostPlayer, { type HostPlayerHandle, type PlaybackPosition } from './host-player';
 import ConnectionStatus from './connection-status';
@@ -52,12 +53,19 @@ export default function Home() {
   const [failedClipId, setFailedClipId] = useState<string | null>(null);
   const clipInFlight = useRef(false);
   const [session, setSession] = useState<Session | null>(null);
+  const [displayController, setDisplayController] = useState<string>();
   const { state, connected, connectionStatus, latestRoom, refresh, reset: resetRoom, roomMissing } = useRoomTransport(session);
-  const hostAuction = session?.role === 'host' && state?.auctionEnabled && state.status === 'bidding';
+  const controlsDisplay = session?.role === 'display' && !!session.token && !!displayController;
+  const controlsPlayback = session?.role === 'host' || controlsDisplay;
+  const otherScreenPlaying = state?.playbackActive === true &&
+    (state.playbackController ?? undefined) !== displayController;
+  const managesAuction = controlsPlayback && state?.auctionEnabled && state.status === 'bidding';
+  const hostAuction = session?.role === 'host' && managesAuction;
   const tableKey = state ? `${state.id}:${state.round}:${state.song.id}` : null;
   const hostTableOpen = hostAuction && tableKey === hostTableKey;
-  const clipPending = session?.role === 'host' && state?.status === 'playing' && !!state.currentBid &&
+  const clipPending = controlsPlayback && state?.status === 'playing' && !!state.currentBid &&
     pendingClip?.room === state.id && pendingClip?.songId === state.song.id;
+  const tvAwaitingJudgment = controlsDisplay && state?.status === 'awaitingJudgment';
   const unlimitedPlayback = state?.auctionEnabled && (
     ['openAnswer','secondBuzzed','revealed','finished'].includes(state.status) ||
     (state.status === 'selected' && state.skipAuction && !state.currentBid));
@@ -91,9 +99,13 @@ export default function Home() {
   const generationAttempt = useRef<{fingerprint:string;id:string}|null>(null);
   const [hintRun, setHintRun] = useState<{ targets: Map<number, number>; finished: boolean; error?: string } | null>(null);
   const [awardTo, setAwardTo] = useState('');
-  const [adjustment, setAdjustment] = useState(0);
+  const [scorePlayerId, setScorePlayerId] = useState('');
+  const [adjustment, setAdjustment] = useState('0');
+  const [copiedDisplayRoom, setCopiedDisplayRoom] = useState<string>();
+  const scoreDelta = Number(adjustment);
   const [inviteOrigin, setInviteOrigin] = useState('');
   const player = useRef<HostPlayerHandle>(null);
+  const displayScoreDialog = useRef<HTMLDialogElement>(null);
   const savedPosition = useRef<PlaybackPosition | null>(null);
   const [playedSongKey, setPlayedSongKey] = useState<string | null>(null);
   const [playerReady, setPlayerReady] = useState(false);
@@ -172,51 +184,55 @@ export default function Home() {
   // Only host-reported YouTube PLAYING may arm STOP. Reports are serialized and
   // always use the latest player state, avoiding late requests after Play/Pause.
   const syncPlayback = useCallback((force = false) => {
-    if (session?.role !== 'host') return;
+    if (!session || !controlsPlayback) return;
     playbackSync.current = playbackSync.current.catch(() => {}).then(async () => {
       const latest = latestRoom.current;
       if (!latest || latest.id !== session.room || !['playing', 'openAnswer'].includes(latest.status)) return;
+      if (latest.playbackActive && (latest.playbackController ?? undefined) !== displayController) return;
       const active = currentPlayback.current;
       if (!force && latest.playbackActive === active) return;
       await api({ action: 'command', room: session.room,
-        command: { type: 'playback', id: commandId(), songId: latest.song.id, active } }, session.token, true);
+        command: { type: 'playback', id: commandId(), songId: latest.song.id, active, controller: displayController } }, session.token, true);
       await refresh();
     }).catch(err => {
       setPlayerMessage(err instanceof Error ? err.message : 'Не удалось синхронизировать воспроизведение');
     });
-  }, [session, refresh, latestRoom]);
+  }, [session, controlsPlayback, displayController, refresh, latestRoom]);
   useEffect(() => {
-    if (session?.role !== 'host' || !activeStatus || !['playing', 'openAnswer'].includes(activeStatus) ||
+    if (!controlsPlayback || !activeStatus || !['playing', 'openAnswer'].includes(activeStatus) ||
       serverPlaying === playerIsPlaying) return;
     syncPlayback();
-  }, [session?.role, activeRoomId, activeSongId, activeStatus, serverPlaying, playerIsPlaying, syncPlayback]);
+  }, [controlsPlayback, activeRoomId, activeSongId, activeStatus, serverPlaying, playerIsPlaying, syncPlayback]);
+  useEffect(() => {
+    if (controlsPlayback && otherScreenPlaying && playerIsPlaying) player.current?.pause();
+  }, [controlsPlayback, otherScreenPlaying, playerIsPlaying]);
   // If the host goes offline, the lease expires and STOP is rejected server-side.
   useEffect(() => {
-    if (session?.role !== 'host' || !['playing', 'openAnswer'].includes(state?.status ?? '') || !playerIsPlaying) return;
+    if (!controlsPlayback || !['playing', 'openAnswer'].includes(state?.status ?? '') || !playerIsPlaying) return;
     const timer = window.setInterval(() => {
       if (currentPlayback.current) syncPlayback(true);
     }, 4000);
     return () => window.clearInterval(timer);
-  }, [session?.role, state?.status, playerIsPlaying, syncPlayback]);
+  }, [controlsPlayback, state?.status, playerIsPlaying, syncPlayback]);
   useEffect(() => {
-    if (session?.role === 'host' && (state?.status === 'buzzed' || state?.status === 'awaitingJudgment' ||
+    if (controlsPlayback && (state?.status === 'buzzed' || state?.status === 'awaitingJudgment' ||
       state?.status === 'secondBuzzed' || state?.status === 'revealed' || state?.status === 'finished') && lastStatus.current !== state?.status) {
       player.current?.pause();
     }
     lastStatus.current = state?.status ?? '';
-  }, [state?.status, session?.role]);
+  }, [state?.status, controlsPlayback]);
   useEffect(() => {
-    if (session?.role !== 'host' || !activeStatus || !['playing', 'openAnswer'].includes(activeStatus) ||
+    if (!controlsPlayback || otherScreenPlaying || !activeStatus || !['playing', 'openAnswer'].includes(activeStatus) ||
       clipPending || autoPlaySong.current !== `${activeRoomId}:${activeSongId}` || !playerReady) return;
     autoPlaySong.current = null;
     setPlayerMessage('');
     if (!player.current?.play()) {
       setPlayerMessage('Автозапуск заблокирован. Нажмите «Включить фрагмент».');
     }
-  }, [session?.role, activeRoomId, activeStatus, activeSongId, playerReady, clipPending]);
+  }, [controlsPlayback, otherScreenPlaying, activeRoomId, activeStatus, activeSongId, playerReady, clipPending]);
 
   async function beginAuctionRound() {
-    if (session?.role !== 'host' || !state || !state.players.length || busy ||
+    if (!controlsPlayback || !state || !state.players.length || busy ||
       (state.status !== 'bidding' && !(state.status === 'selected' && state.skipAuction && !state.currentBid))) return;
     autoPlaySong.current = `${state.id}:${state.song.id}`;
     setHostTableKey(null);
@@ -238,6 +254,47 @@ export default function Home() {
     } finally { setBusy(false); }
   }
 
+  async function enableDisplayControls() {
+    if (session?.role !== 'display' || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      let token: string | undefined;
+      try {
+        const saved = JSON.parse(localStorage.getItem('melody-session') ?? 'null') as Session | null;
+        if (saved?.role === 'host' && saved.room === session.room && saved.token) {
+          const response = await fetch('/api/game?room=' + encodeURIComponent(session.room), {
+            cache: 'no-store', headers: { Authorization: 'Bearer ' + saved.token },
+          });
+          if (response.ok && (await response.json()).hostSong) token = saved.token;
+        }
+      } catch { /* The Google session can still authorize this screen. */ }
+      if (!token) {
+        const response = await fetch('/api/history', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'resume', room: session.room }),
+        });
+        if (response.status === 401) {
+          const result = await authClient.signIn.social({
+            provider: 'google', callbackURL: '/?room=' + encodeURIComponent(session.room) + '&display=1',
+          });
+          if (result.error) throw new Error(result.error.message || 'Не удалось войти через Google');
+          return;
+        }
+        if (!response.ok) throw new Error('Включить управление может владелец комнаты.');
+        ({ token } = await response.json() as { token: string });
+        if (!token) throw new Error('Не удалось получить доступ к управлению.');
+      }
+      const controller = commandId();
+      setDisplayController(controller);
+      setSession({ ...session, token });
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Не удалось включить управление.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function reloadPlayer() {
     if (!playbackKey || !state || clipPending) return;
     const localRemaining = player.current?.remainingSeconds();
@@ -256,6 +313,7 @@ export default function Home() {
   }
 
   function playMusic() {
+    if (otherScreenPlaying) { setPlayerMessage('Музыка уже играет на другом экране.'); return; }
     setPlayerMessage('');
     if (!player.current?.play()) setPlayerMessage('Плеер ещё загружается. Попробуйте через несколько секунд.');
   }
@@ -264,17 +322,18 @@ export default function Home() {
     else playMusic();
   }
   function replayMusic(fromSeconds?: number) {
+    if (otherScreenPlaying) { setPlayerMessage('Музыка уже играет на другом экране.'); return; }
     setPlayerMessage('');
     if (!player.current?.replay(fromSeconds)) setPlayerMessage('Не удалось повторить мелодию. Перезагрузите плеер.');
   }
   function startWithMusic(type: 'start' | 'resume') {
-    if (!connected) return;
+    if (!connected || otherScreenPlaying) return;
     setPlayerMessage('');
     if (!player.current?.play()) { setPlayerMessage('Плеер ещё загружается. Попробуйте через несколько секунд.'); return; }
     void command({ type }, true);
   }
   const submitClip = useCallback(async (clip: PendingClip, reconcile: boolean) => {
-    if (session?.role !== 'host' || session.room !== clip.room || clipInFlight.current) return;
+    if (!session || !controlsPlayback || session.room !== clip.room || clipInFlight.current) return;
     clipInFlight.current = true;
     setClipSubmitting(true);
     setFailedClipId(null);
@@ -296,16 +355,17 @@ export default function Home() {
       clipInFlight.current = false;
       setClipSubmitting(false);
     }
-  }, [session, refresh, latestRoom]);
+  }, [session, controlsPlayback, refresh, latestRoom]);
 
   const onClipExpired = useCallback(() => {
     const active = latestRoom.current;
-    if (session?.role !== 'host' || active?.id !== session.room || active.status !== 'playing' || !active.currentBid) return;
+    if (!session || !controlsPlayback || active?.id !== session.room || active.status !== 'playing' || !active.currentBid ||
+      (active.playbackActive && (active.playbackController ?? undefined) !== displayController)) return;
     const clip = { id: commandId(), room: session.room, songId: active.song.id };
     setPendingClip(clip);
     try { sessionStorage.setItem(pendingClipKey, JSON.stringify(clip)); } catch {}
     void submitClip(clip, false);
-  }, [session, latestRoom, submitClip]);
+  }, [session, controlsPlayback, displayController, latestRoom, submitClip]);
 
   useEffect(() => {
     if (!clipPending && pendingClip && state?.id === pendingClip.room &&
@@ -481,12 +541,14 @@ export default function Home() {
     setPlayerTableOpen(false);
     setHostTableKey(null);
     clearInvite();
-    localStorage.removeItem('melody-session');
+    if (session?.role !== 'display') localStorage.removeItem('melody-session');
+    setDisplayController(undefined);
     setSession(null);
     resetRoom();
     window.history.replaceState(null, '', '/');
   };
   const winner = state?.players.find(p => p.id === state.winnerId);
+  const roundWinner = state?.players.find(p => p.id === state.roundResult?.playerId);
   const bidLeader = state?.players.find(p => p.id === state.currentBid?.playerId);
   const share = inviteOrigin && session ? `${inviteOrigin}/?room=${encodeURIComponent(session.room)}` : '';
   const invalidAiCount = !Number.isInteger(aiCount) || aiCount < 1 || aiCount > 30;
@@ -506,6 +568,24 @@ export default function Home() {
     setError('');
   };
   const playerName = state?.players.find(person => person.id === session?.playerId)?.name;
+  const displayPath = session ? `/?room=${encodeURIComponent(session.room)}&display=1` : '';
+  const adjustmentPlayer = controlsDisplay ? scorePlayerId : awardTo;
+
+  async function shareDisplay() {
+    if (session?.role !== 'host') return;
+    const url = new URL(displayPath, inviteOrigin || window.location.origin).href;
+    try {
+      if (typeof navigator.share === 'function') {
+        await navigator.share({ title: `Melody · Комната ${session.room}`, url });
+        return;
+      }
+      await navigator.clipboard.writeText(url);
+      setCopiedDisplayRoom(session.room);
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return;
+      setError('Не удалось поделиться. Скопируйте адрес ссылки «Открыть экран для телевизора».');
+    }
+  }
 
   const recoveryByCode = (
     <details className="room-recover-by-code">
@@ -561,16 +641,58 @@ export default function Home() {
       {!shortEntry && recoveryByCode}
     </section>
   );
-  return <main className={`shell${session?.role === 'player' ? ' player-shell' : ''}${playerAuction ? ' player-shell--auction' : ''}${shortEntry ? ' invite-shell' : ''}`}>
+  const roundStatus = session && state && (
+    <div className="status" role={session.role === 'display' ? 'status' : undefined}>
+      {clipPending ? 'Фрагмент закончился' : state.status === 'lobby' ? (state.auctionEnabled ? (state.skipAuction ? 'Выберите песню без торгов' : 'Выберите песню для аукциона') : 'Ждём игроков')
+        : state.status === 'bidding' ? 'Торги открыты — делайте ставки!'
+        : state.status === 'selected' ? (state.skipAuction && !state.currentBid ? 'Раунд без торгов — ведущий готовит музыку' : 'Торги закрыты — ведущий готовит музыку')
+        : state.status === 'playing' ? (state.playbackActive ? 'Играет выбранный фрагмент' : 'Фрагмент на паузе — ведущий может включить музыку')
+        : state.status === 'awaitingJudgment' ? (session.role === 'display'
+          ? `${bidLeader?.name ?? 'Победитель торгов'} отвечает`
+          : 'Фрагмент окончен. Ведущий оценивает ответ победителя торгов')
+        : state.status === 'openAnswer' ? (state.currentBid ? 'Второй шанс: другие участники могут остановить мелодию, пока она звучит' : 'Раунд без торгов: кто первым нажмёт «Ответить», пока звучит музыка')
+        : session.role === 'display' && ['buzzed', 'secondBuzzed'].includes(state.status) ? `STOP · ${winner?.name ?? 'Игрок'} отвечает`
+        : state.status === 'secondBuzzed' ? `${winner?.name ?? 'Игрок'} отвечает`
+        : state.status === 'buzzed' ? `${winner?.name ?? 'Игрок'} нажал первым!`
+        : state.status === 'revealed' || state.status === 'finished'
+          ? `${session.role === 'display' && roundWinner ? `Верно · ${roundWinner.name} · ` : ''}${state.song.artist} — ${state.song.title}`
+          : 'Игра завершена'}
+    </div>
+  );
+  const scoreEditor = state && (
+    <section className="panel" id="host-score-editor">
+      <span className="eyebrow">КОРРЕКТИРОВКА</span>
+      <h2>Изменить счёт</h2>
+      <select aria-label="Игрок для изменения счёта" value={adjustmentPlayer}
+        onChange={event => (controlsDisplay ? setScorePlayerId : setAwardTo)(event.target.value)}>
+        <option value="">Выбрать игрока</option>
+        {state.players.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}
+      </select>
+      <input aria-label="Изменение баллов" type="number" step={1} value={adjustment}
+        onChange={event => setAdjustment(event.target.value)} />
+      {controlsDisplay && <p className="hint">Введите 10, чтобы добавить 10 очков, или -10, чтобы снять 10 очков.</p>}
+      <button className="secondary"
+        disabled={busy || !connected || !adjustmentPlayer || (controlsDisplay && (!Number.isSafeInteger(scoreDelta) || scoreDelta === 0))}
+        onClick={() => void command({ type: 'adjust', playerId: adjustmentPlayer, delta: scoreDelta, reason: 'Ручная корректировка ведущим' })}>
+        Применить
+      </button>
+    </section>
+  );
+  return <main className={`shell${session?.role === 'player' ? ' player-shell' : ''}${playerAuction ? ' player-shell--auction' : ''}${shortEntry ? ' invite-shell' : ''}${session?.role === 'display' ? ' display-shell' : ''}`}>
     <header>
       {shortEntry
         ? <Link href="/" className="brand" onNavigate={clearInvite}><span className="brand-icon">♫</span> melody<span className="brand-dot">.</span></Link>
         : <div className="brand"><span className="brand-icon">♫</span> melody<span className="brand-dot">.</span></div>}
       {shortEntry ? <span className="eyebrow invite-shell__label">ПРИГЛАШЕНИЕ</span> : <>
         <span className="tag">ИГРА ДЛЯ СВОИХ</span>
-        <a className="display-link admin-link" href="/admin">Мои игры</a>
+        <a className="display-link admin-link" href="/admin#my-rooms">Мои комнаты</a>
         {session?.role !== 'player' && <a className="display-link profile-link" href="/profile">Моя статистика</a>}
       </>}
+      {session?.role === 'display' && state &&
+        <button type="button" className="secondary display-score-button" onClick={() => {
+          setError('');
+          displayScoreDialog.current?.showModal();
+        }}>Счёт</button>}
       {playerReadyToView && <button type="button" className="player-shell__view-toggle" onClick={() => setPlayerTableOpen(open => !open)}>
         {playerTableOpen ? '← К игре' : 'Таблица →'}
       </button>}
@@ -634,7 +756,7 @@ export default function Home() {
           <h2>Комната больше недоступна</h2>
           <p className="muted">Возможно, ведущий удалил комнату. Подключение остановлено.</p>
           <button onClick={stop}>Выйти из комнаты</button>
-          {session.role === 'host' && <a className="display-link" href="/admin">Мои комнаты</a>}
+          {session.role === 'host' && <a className="display-link" href="/admin#my-rooms">Мои комнаты</a>}
         </div>
       : !state ? <div className="panel room-connecting">
           <h2>Подключаемся к комнате {session.room}…</h2>
@@ -651,13 +773,13 @@ export default function Home() {
             recoveryCode={session.recoveryCode}
             recoveryBusy={recoveryBusy}
             onRefreshRecovery={() => void renewRecoveryCode()} />
-        : <div className={`game-grid${hostAuction ? ' host-auction-grid' : ''}`}><section className={`panel main-panel${hostAuction ? ' host-auction-console' : ''}`}><div className="host-round-header"><div className="game-top"><div><span className="eyebrow">КОМНАТА {session.room}</span><h1>{session.role === 'host' ? 'Пульт ведущего' : session.role === 'display' ? 'Играем!' : `Привет, ${state.players.find(p => p.id === session.playerId)?.name ?? 'игрок'}!`}</h1></div><ConnectionStatus status={connectionStatus} onReconnect={refresh} /></div><p className="muted">Раунд {state.round} из {state.totalRounds} · {hostAuction ? `номинал ${state.song.points}` : `${state.song.availablePoints ?? state.song.points} баллов`}</p>
+        : <div className={`game-grid${hostAuction ? ' host-auction-grid' : ''}${session.role === 'display' ? ' display-game' : ''}`}><section className={`panel main-panel${hostAuction ? ' host-auction-console' : ''}`}><div className="host-round-header"><div className="game-top"><div><span className="eyebrow">КОМНАТА {session.room}</span><h1>{session.role === 'host' ? 'Пульт ведущего' : session.role === 'display' ? 'Играем!' : `Привет, ${state.players.find(p => p.id === session.playerId)?.name ?? 'игрок'}!`}</h1></div><ConnectionStatus status={connectionStatus} onReconnect={refresh} /></div><p className="muted">Раунд {state.round} из {state.totalRounds} · {hostAuction ? `номинал ${state.song.points}` : `${state.song.availablePoints ?? state.song.points} баллов`}</p>
         <div className="host-auction-toolbar">
         {hostAuction && <nav className="host-view-toggle" aria-label="Вид аукциона">
           <button type="button" className={hostTableOpen ? 'secondary' : ''} aria-pressed={!hostTableOpen} onClick={() => setHostTableKey(null)}>Аукцион</button>
           <button type="button" className={hostTableOpen ? '' : 'secondary'} aria-pressed={hostTableOpen} onClick={() => setHostTableKey(tableKey)}>Таблица</button>
         </nav>}
-        {session.role === 'host' && state.auctionEnabled && state.status !== 'finished' &&
+        {controlsPlayback && state.auctionEnabled && state.status !== 'finished' &&
           <label className="host-auction-setting">
             <input type="checkbox" aria-label="Играть без аукциона" checked={state.skipAuction === true} disabled={busy || !connected}
               onChange={e => { setHostTableKey(null); void command({ type: 'setSkipAuction', enabled: e.target.checked }); }} />
@@ -666,64 +788,67 @@ export default function Home() {
           </label>}
         </div>
         </div>
+        {session.role === 'display' && roundStatus}
         {hostTableOpen && <section className="host-table-pane" aria-label="Таблица лидеров">
           <HostRanking players={state.players} bidLeaderId={state.currentBid?.playerId} />
         </section>}
-        <div className={hostTableOpen ? 'host-round-body host-round-body--table' : 'host-round-body'}>
+        <div className={hostTableOpen ? 'host-round-body host-round-body--table' : 'host-round-body'}
+          tabIndex={session.role === 'display' ? 0 : undefined}
+          aria-label={session.role === 'display' ? 'Плеер и детали раунда' : undefined}>
         {session.role === 'host' && state.hostSong && ['awaitingJudgment','secondBuzzed'].includes(state.status) &&
           <div className="host-song host-private-answer"><span className="eyebrow">ТОЛЬКО ДЛЯ ВЕДУЩЕГО</span><strong>{state.hostSong.title}</strong><span>{state.hostSong.artist}</span></div>}
-        {session.role === 'host' && state.hostSong?.youtubeId && !clipPending &&
-          (!state.auctionEnabled || ['selected','playing','openAnswer','revealed','finished'].includes(state.status) ||
-            state.status === 'secondBuzzed') && <>
-          {!['secondBuzzed'].includes(state.status) && <div className="host-song"><strong>{state.hostSong.title}</strong><span>{state.hostSong.artist} · {state.hostSong.points} баллов · начало {state.hostSong.startSeconds ?? 0} сек.</span></div>}
-          <div hidden={state.status === 'secondBuzzed' || playerFailed}>
+        {controlsPlayback && state.hostSong?.youtubeId && (!clipPending || controlsDisplay) &&
+          (!state.auctionEnabled || tvAwaitingJudgment ||
+            ['selected','playing','openAnswer','secondBuzzed','revealed','finished'].includes(state.status)) && <>
+          {session.role === 'host' && state.status !== 'secondBuzzed' && <div className="host-song">
+            <strong>{state.hostSong.title}</strong>
+            <span>{state.hostSong.artist} · {state.hostSong.points} баллов · начало {state.hostSong.startSeconds ?? 0} сек.</span>
+          </div>}
+          <div hidden={playerFailed}>
           <HostPlayer ref={player} key={`${playbackKey}:${activeReload?.attempt ?? 0}`} videoId={state.hostSong.youtubeId}
+            concealVideo={session.role === 'display' && !state.roundResult}
             songKey={playbackSongKey!} savedPosition={savedPosition} fallbackPosition={fallbackPosition}
             startSeconds={state.hostSong.startSeconds ?? 0}
-            listenSeconds={state.auctionEnabled && ['selected','playing'].includes(state.status) ? state.currentBid?.seconds : undefined}
+            listenSeconds={state.auctionEnabled && (tvAwaitingJudgment || ['selected','playing'].includes(state.status))
+              ? state.currentBid?.seconds : undefined}
             initialRemainingSeconds={activeReload ? activeReload.remaining : state.remainingSeconds}
             onExpired={onClipExpired}
             onReady={setPlayerReady} onPlaybackChange={handlePlaybackChange}
             onPlaybackBlocked={playbackBlocked} onError={playbackError} />
           </div>{(playerFailed || playerMessage) && <p className="notice" role="status">{playerFailed ? 'Музыка не загрузилась. Комната и ставка сохранены. Попробуйте перезагрузить плеер.' : playerMessage}</p>}</>}
-        <div className="status">
-          {clipPending ? 'Фрагмент закончился' : state.status === 'lobby' ? (state.auctionEnabled ? (state.skipAuction ? 'Выберите песню без торгов' : 'Выберите песню для аукциона') : 'Ждём игроков')
-            : state.status === 'bidding' ? 'Торги открыты — делайте ставки!'
-            : state.status === 'selected' ? (state.skipAuction && !state.currentBid ? 'Раунд без торгов — ведущий готовит музыку' : 'Торги закрыты — ведущий готовит музыку')
-            : state.status === 'playing' ? (state.playbackActive ? 'Играет выбранный фрагмент' : 'Фрагмент на паузе — ведущий может включить музыку')
-            : state.status === 'awaitingJudgment' ? 'Фрагмент окончен. Ведущий оценивает ответ победителя торгов'
-            : state.status === 'openAnswer' ? (state.currentBid ? 'Второй шанс: другие участники могут остановить мелодию, пока она звучит' : 'Раунд без торгов: кто первым нажмёт «Ответить», пока звучит музыка')
-            : state.status === 'secondBuzzed' ? `${winner?.name ?? 'Игрок'} отвечает`
-            : state.status === 'buzzed' ? `${winner?.name ?? 'Игрок'} нажал первым!`
-            : state.status === 'revealed' || state.status === 'finished'
-              ? `${state.song.artist} — ${state.song.title}` : 'Игра завершена'}
-        </div>
+        {session.role !== 'display' && roundStatus}
         {['revealed','finished'].includes(state.status) &&
           <RoundResult song={state.song} result={state.roundResult} players={state.players} />}
         {!clipPending && state.auctionEnabled && ['bidding','selected','playing','openAnswer'].includes(state.status) &&
           (state.currentBid || ['bidding','selected'].includes(state.status)) && <AuctionSummary
           bid={state.currentBid} players={state.players} category={state.song.category ?? 'Разное'}
-          nominal={state.song.points} introHint={state.introHint} host={session.role === 'host'}
+          nominal={state.song.points} introHint={state.introHint} host={controlsPlayback}
           withoutAuction={state.status === 'selected' && state.skipAuction && !state.currentBid} />}
         {!clipPending && state.auctionEnabled && state.status === 'playing' && <p className="auction-timer">
           Время: {Math.max(0, Math.ceil(state.remainingSeconds ?? state.currentBid?.seconds ?? 0))} с ·
           Отвечает {bidLeader?.name ?? 'участник'}
         </p>}
         {(state.revealedHints?.length ?? 0) > 0 && <div className="host-hints">{state.revealedHints?.map((hint,i) => <p key={i}>💡 {hint}</p>)}</div>}
-        {session.role === 'host' && !state.auctionEnabled && state.status === 'playing' && (state.hostSong?.hints?.length ?? 0) > 0 && <div className="host-hints"><strong>Подсказки</strong><button className="secondary" disabled={busy || (state.hintLevel ?? 0) >= (state.hostSong?.hints?.length ?? 0)} onClick={() => command({ type: 'hint' })}>💡 Показать следующую подсказку</button><p>После подсказок за правильный ответ начисляется меньше очков.</p></div>}
+        {controlsPlayback && !state.auctionEnabled && state.status === 'playing' && (state.hostSong?.hints?.length ?? 0) > 0 && <div className="host-hints"><strong>Подсказки</strong><button className="secondary" disabled={busy || (controlsDisplay && !connected) || (state.hintLevel ?? 0) >= (state.hostSong?.hints?.length ?? 0)} onClick={() => command({ type: 'hint' })}>💡 Показать следующую подсказку</button><p>После подсказок за правильный ответ начисляется меньше очков.</p></div>}
         {(state.status === 'lobby' ||
           (state.status === 'revealed' && (!state.auctionEnabled || state.choiceOpen !== false)) ||
           (!state.auctionEnabled && state.status === 'selected')) &&
-          <section className="host-board"><h2>{session.role === 'host' ? 'Выбор следующей песни' : 'Игровое поле'}</h2><SongBoard songs={state.board ?? []} disabled={busy || !connected} onChoose={session.role === 'host' ? songId => command({ type: 'choose', songId }) : undefined} />{session.role === 'host' && state.status === 'revealed' && state.chooserId && <p className="muted">Право выбора у: {state.players.find(p => p.id === state.chooserId)?.name ?? 'игрока'}. Ведущий может выбрать вместо него.</p>}</section>}
-        {(hostAuction || (session.role === 'host' && state.status === 'selected' && state.skipAuction)) && !state.currentBid &&
+          <section className="host-board"><h2>{session.role === 'host' ? 'Выбор следующей песни' : 'Игровое поле'}</h2><SongBoard songs={state.board ?? []} disabled={busy || !connected} onChoose={controlsPlayback ? songId => command({ type: 'choose', songId }) : undefined} />{session.role === 'host' && state.status === 'revealed' && state.chooserId && <p className="muted">Право выбора у: {state.players.find(p => p.id === state.chooserId)?.name ?? 'игрока'}. Ведущий может выбрать вместо него.</p>}</section>}
+        {(managesAuction || (controlsPlayback && state.status === 'selected' && state.skipAuction)) && !state.currentBid &&
           <details className="host-board host-alternate-song"><summary>Выбрать другую песню</summary>
             <SongBoard songs={state.board ?? []} disabled={busy || !connected} onChoose={songId => command({ type: 'choose', songId })} />
           </details>}
         </div>
-        
-        {session.role === 'host' && <div className="actions">
-          {hostAuction && <>
-            {error && <p className="host-auction-error" role="alert">{error}</p>}
+
+        {session.role === 'display' && !controlsDisplay && <div className="actions">
+          <button className="secondary" disabled={busy || !connected} onClick={() => void enableDisplayControls()}>
+            {busy ? 'Проверяем доступ…' : 'Включить управление на ТВ'}
+          </button>
+        </div>}
+        {controlsPlayback && <div className="actions" aria-label={controlsDisplay ? 'Управление на ТВ' : undefined}>
+          {controlsDisplay && otherScreenPlaying && <p className="muted" role="status">Музыка играет на другом экране.</p>}
+          {managesAuction && <>
+            {hostAuction && error && <p className="host-auction-error" role="alert">{error}</p>}
             {bidLeader && <p className="host-sticky-bid host-controls-note">{bidLeader.name} · {state.currentBid?.points} очков · {state.currentBid?.seconds} с</p>}
             {state.players.length === 0 && <p className="host-controls-note">Для начала нужен хотя бы один игрок.</p>}
             <button disabled={busy || !connected || !state.players.length} onClick={() => void beginAuctionRound()}>
@@ -757,7 +882,7 @@ export default function Home() {
           </>}
           {!clipPending && state.status === 'playing' && <>
             {!playerFailed && <>
-              <button disabled={!playerReady || busy || (!connected && !playerIsPlaying)} onClick={toggleMusic}>
+              <button disabled={!playerReady || busy || (controlsDisplay && otherScreenPlaying) || (!connected && !playerIsPlaying)} onClick={toggleMusic}>
                 {playerIsPlaying ? '⏸ Пауза' : hasPlayed ? '▶ Продолжить' : state.auctionEnabled ? '▶ Включить фрагмент' : '▶ Включить мелодию'}
               </button>
             </>}
@@ -772,9 +897,9 @@ export default function Home() {
               <button className="secondary" disabled={busy || !connected} onClick={reloadPlayer}>Перезагрузить плеер</button>
             </details>}
           {state.auctionEnabled && state.status === 'awaitingJudgment' && <>
-            <p className="host-controls-note">
+            {!controlsDisplay && <p className="host-controls-note">
               {bidLeader?.name ?? 'Победитель торгов'} называет ответ.
-            </p>
+            </p>}
             <button disabled={busy || !connected} onClick={() => command({ type: 'judge', correct: true })}>
               ✓ Верно · +{state.currentBid?.points ?? state.song.points}
             </button>
@@ -787,7 +912,7 @@ export default function Home() {
           </>}
           {state.auctionEnabled && state.status === 'openAnswer' && <>
             {!playerFailed && <>
-              <button disabled={!playerReady || busy || (!connected && !playerIsPlaying)} onClick={toggleMusic}>
+              <button disabled={!playerReady || busy || (controlsDisplay && otherScreenPlaying) || (!connected && !playerIsPlaying)} onClick={toggleMusic}>
                 {playerIsPlaying ? '⏸ Пауза' : `▶ ${continuationLabel}`}
               </button>
               <details className="host-other-actions"><summary>Управление музыкой</summary>
@@ -797,7 +922,7 @@ export default function Home() {
             <button className="secondary" disabled={busy || !connected} onClick={skipWithoutScoring}>Пропустить без начисления</button>
           </>}
           {state.auctionEnabled && state.status === 'secondBuzzed' && <>
-            <p className="host-controls-note">{winner?.name ?? 'Игрок'} отвечает. Музыка на паузе.</p>
+            {!controlsDisplay && <p className="host-controls-note">{winner?.name ?? 'Игрок'} отвечает. Музыка на паузе.</p>}
             <button disabled={busy || !connected} onClick={() => command({ type: 'judge', correct: true })}>
               ✓ Верно · +{state.song.points}
             </button>
@@ -817,7 +942,7 @@ export default function Home() {
               ✓ Верно · +{state.song.availablePoints ?? state.song.points}
             </button>
             <button className="secondary" disabled={busy || !connected} onClick={() => command({ type: 'judge', correct: false })}>✕ Неверно</button>
-            <button className="secondary" disabled={busy || !connected || !playerReady} onClick={() => startWithMusic('resume')}>▶ Продолжить</button>
+            {!controlsDisplay && <button className="secondary" disabled={busy || !connected || !playerReady} onClick={() => startWithMusic('resume')}>▶ Продолжить</button>}
             <button className="secondary" disabled={busy || !connected} onClick={() => command({ type: 'skip' })}>Пропустить</button>
           </>}
           {['revealed','finished'].includes(state.status) && <>
@@ -837,6 +962,25 @@ export default function Home() {
               </button>}
           </>}
         </div>}
-      </section><aside className="stack"><section className="panel host-side-ranking"><span className="eyebrow">УЧАСТНИКИ</span><h2>Таблица лидеров</h2>{state.players.length === 0 ? <p className="muted">Пока никого нет. Поделитесь кодом комнаты.</p> : [...state.players].sort((a,b) => b.score-a.score).map((p,i) => <div className="score" key={p.id}><span className="rank">{i+1}</span><strong>{p.name}</strong><b>{p.score}</b></div>)}</section>{session.role === 'host' && <><section className="panel"><span className="eyebrow">ПРИГЛАШЕНИЕ</span><h2>{session.room}</h2>{share ? <><p className="muted">Игроки сканируют QR-код и вводят своё имя.</p><div className="invite-qr"><QRCodeSVG value={share} size={180} marginSize={2} title="QR-код для входа в комнату" /></div><p className="invite-address">{share}</p><button className="secondary" onClick={() => { if (!navigator.clipboard) { setError('Скопируйте адрес приглашения вручную.'); return; } void navigator.clipboard.writeText(share).catch(() => setError('Не удалось скопировать ссылку')); }}>Скопировать ссылку</button><a className="display-link" target="_blank" rel="noreferrer" href={`${share}&display=1`}>Открыть экран для телевизора</a></> : <p className="muted">Не удалось определить адрес для телефона. Подключите компьютер к Wi-Fi и обновите страницу.</p>}</section><section className="panel" id="host-score-editor"><span className="eyebrow">КОРРЕКТИРОВКА</span><h2>Изменить счёт</h2><select value={awardTo} onChange={e => setAwardTo(e.target.value)}><option value="">Выбрать игрока</option>{state.players.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select><input aria-label="Изменение баллов" type="number" value={adjustment} onChange={e => setAdjustment(Number(e.target.value))} /><button className="secondary" disabled={busy || !connected || !awardTo} onClick={() => command({ type: 'adjust', playerId: awardTo, delta: adjustment, reason: 'Ручная корректировка ведущим' })}>Применить</button></section></>}</aside></div>}
+      </section><aside className="stack"><section className="panel host-side-ranking"><span className="eyebrow">УЧАСТНИКИ</span><h2>Таблица лидеров</h2>{state.players.length === 0 ? <p className="muted">Пока никого нет. Поделитесь кодом комнаты.</p> : [...state.players].sort((a,b) => b.score-a.score).map((p,i) => <div className="score" key={p.id}><span className="rank">{i+1}</span><strong>{p.name}</strong><b>{p.score}</b></div>)}</section>{session.role === 'host' && <section className="panel"><span className="eyebrow">ПРИГЛАШЕНИЕ</span><h2>{session.room}</h2>{share ? <><p className="muted">Игроки сканируют QR-код и вводят своё имя.</p><div className="invite-qr"><QRCodeSVG value={share} size={180} marginSize={2} title="QR-код для входа в комнату" /></div><p className="invite-address">{share}</p><button className="secondary" onClick={() => { if (!navigator.clipboard) { setError('Скопируйте адрес приглашения вручную.'); return; } void navigator.clipboard.writeText(share).catch(() => setError('Не удалось скопировать ссылку')); }}>Скопировать ссылку</button></> : <p className="muted">Не удалось определить адрес для телефона. Подключите компьютер к Wi-Fi и обновите страницу.</p>}<a className="display-link" target="_blank" rel="noreferrer" href={displayPath}>Открыть экран для телевизора</a>
+        <button className="secondary" onClick={() => void shareDisplay()}>Поделиться экраном ТВ</button>
+        {copiedDisplayRoom === session.room && <p className="hint" role="status">Ссылка на экран ТВ скопирована.</p>}
+      </section>}
+        {session.role === 'host' && scoreEditor}
+      </aside>
+      {session.role === 'display' && <dialog ref={displayScoreDialog} className="display-score-dialog" aria-labelledby="display-score-title">
+        <div className="display-score-dialog__header">
+          <h2 id="display-score-title">Счёт игроков</h2>
+          <button type="button" className="secondary" onClick={() => displayScoreDialog.current?.close()}>Закрыть</button>
+        </div>
+        {error && <p className="notice" role="alert">{error}</p>}
+        <div className={controlsDisplay ? 'display-score-dialog__body display-score-dialog__body--editable' : 'display-score-dialog__body'}>
+          <div className="display-score-dialog__ranking" tabIndex={0} aria-label="Таблица лидеров">
+            <HostRanking players={state.players} bidLeaderId={state.currentBid?.playerId} />
+          </div>
+          {controlsDisplay && scoreEditor}
+        </div>
+      </dialog>}
+    </div>}
   </main>;
 }

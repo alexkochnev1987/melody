@@ -1,9 +1,14 @@
-import { Pool } from '@neondatabase/serverless';
+import { Pool as NeonPool } from '@neondatabase/serverless';
+import { Pool as PostgresPool } from 'pg';
+import { localDatabaseUrl } from '../lib/local-database';
 import { schemaSql } from '../lib/schema';
 
 async function main() {
-  if (!process.env.DATABASE_URL) throw new Error('Set DATABASE_URL for the target database before migration.');
-  const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 1 });
+  const useRemote = process.argv.includes('--remote');
+  if (useRemote && !process.env.DATABASE_URL) throw new Error('Set DATABASE_URL for the target database before migration.');
+  const pool: { query(sql: string): Promise<unknown>; end(): Promise<void> } = useRemote
+    ? new NeonPool({ connectionString: process.env.DATABASE_URL, max: 1 })
+    : new PostgresPool({ connectionString: localDatabaseUrl(), max: 1, ssl: false });
   try {
     await pool.query(schemaSql);
     console.log('Melody schema is ready.');

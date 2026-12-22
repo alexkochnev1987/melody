@@ -11,6 +11,7 @@ type Props = {
   savedPosition: RefObject<PlaybackPosition | null>;
   fallbackPosition?: number;
   videoId: string;
+  concealVideo: boolean;
   startSeconds: number;
   listenSeconds?: number;
   initialRemainingSeconds?: number | null;
@@ -55,7 +56,7 @@ function loadYouTube(): Promise<void> {
  * YouTube may start at a nearby keyframe, so sub-second precision isn't guaranteed.
  */
 const HostPlayer = forwardRef<HostPlayerHandle, Props>(function HostPlayer({
-  videoId, startSeconds, listenSeconds, initialRemainingSeconds,
+  videoId, concealVideo, startSeconds, listenSeconds, initialRemainingSeconds,
   songKey, savedPosition, fallbackPosition,
   onReady, onPlaybackChange, onPlaybackBlocked, onExpired, onError,
 }, ref) {
@@ -228,6 +229,9 @@ const HostPlayer = forwardRef<HostPlayerHandle, Props>(function HostPlayer({
     // mounted with a different key; live state polling must not reset its timer.
   }, [videoId, startSeconds, listenSeconds, songKey, savedPosition, onReady, onPlaybackChange, onPlaybackBlocked, onExpired, onError]);
 
-  return <div className="video" ref={container} aria-label="YouTube плеер" />;
+  return <div className={concealVideo ? 'host-video host-video--concealed' : 'host-video'}>
+    <div className="video" ref={container} inert={concealVideo} aria-label="YouTube плеер" />
+    {concealVideo && <span className="host-video__label">YouTube · Видео скрыто</span>}
+  </div>;
 });
 export default HostPlayer;

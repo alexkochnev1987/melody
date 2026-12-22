@@ -18,6 +18,7 @@ const videoStub = `
     let time = options.playerVars.start || 0, id, firstPlay = true;
     window.testPlayerInstances = (window.testPlayerInstances || 0) + 1;
     window.testPosition = time;
+    window.testIsPlaying = false;
     window.testSeekCount = window.testSeekCount || 0;
     this.getCurrentTime = () => time;
     this.playVideo = () => {
@@ -27,12 +28,13 @@ const videoStub = `
         return;
       }
       clearInterval(id);
+      window.testIsPlaying = true;
       options.events.onStateChange({ data: 1 });
       id = setInterval(() => { time += 0.1; window.testPosition = time; }, 100);
     };
-    this.pauseVideo = () => { clearInterval(id); options.events.onStateChange({ data: 2 }); };
+    this.pauseVideo = () => { clearInterval(id); window.testIsPlaying = false; options.events.onStateChange({ data: 2 }); };
     this.seekTo = value => { time = value; window.testPosition = time; window.testSeekCount++; };
-    this.destroy = () => { clearInterval(id); };
+    this.destroy = () => { clearInterval(id); window.testIsPlaying = false; };
     setTimeout(() => options.events.onReady(), 25);
   }};
   window.onYouTubeIframeAPIReady?.();
@@ -58,7 +60,7 @@ export async function testHostAuction(browser, origin) {
     return game;
   }
 
-  async function setup(game, failScript = false, failExpire = false) {
+  async function setup(game, failScript = false, failExpire = false, allowDisplayControl = false) {
     let scriptRequests = 0;
     const commands = [];
     const sockets = new Set();
@@ -75,11 +77,20 @@ export async function testHostAuction(browser, origin) {
         ws.onClose(() => sockets.delete(ws));
         ws.send(JSON.stringify({ type: 'ready' }));
       });
-      await page.route('**/api/game?room=' + room, route => route.fulfill({ json: {
-        ...roomSnapshot(game), ...(role === 'host' && { hostSong: game.songs[game.songIndex] }),
-      } }));
+      await page.route('**/api/game?room=' + room, route => {
+        const authorized = role === 'host' || route.request().headers().authorization === 'Bearer tv-host';
+        return route.fulfill({ json: {
+          ...roomSnapshot(game), ...(authorized && { hostSong: game.songs[game.songIndex] }),
+        } });
+      });
+      if (role === 'display') await page.route('**/api/history', route => allowDisplayControl
+        ? route.fulfill({ json: { room, token: 'tv-host' } })
+        : route.fulfill({ status: 404, json: { error: 'Нет доступа' } }));
       await page.route('**/api/game', route => {
         const { command } = route.request().postDataJSON();
+        if (role === 'display' && route.request().headers().authorization !== 'Bearer tv-host') {
+          return route.fulfill({ status: 403, json: { error: 'Нет доступа' } });
+        }
         commands.push(command);
         const loseExpire = command.type === 'expire' ? failExpire : false;
         if (loseExpire) failExpire = false;
@@ -190,16 +201,25 @@ export async function testHostAuction(browser, origin) {
     assert.equal(await answer.count(), 0, 'Do not arm the buzzer until real playback');
     await play.click();
     await waitEnabled(answer);
+    const hostVideo = host.locator('.host-video .video');
+    assert.equal(await hostVideo.evaluate(element => getComputedStyle(element).filter), 'none');
+    await host.getByText(hostTitle, { exact: true }).waitFor();
+    const playerInstances = await host.evaluate(() => window.testPlayerInstances);
     await full(answer, 320, 568);
     await answer.click();
     assert.equal(fixture.getGame().winnerId, 'player-0');
-    await host.getByText('ТОЛЬКО ДЛЯ ВЕДУЩЕГО').waitFor();
+    await host.getByText('ТОЛЬКО ДЛЯ ВЕДУЩЕГО', { exact: true }).waitFor();
+    await host.getByText(hostTitle, { exact: true }).waitFor();
     assert.equal(await player.getByText(hostTitle).count(), 0);
     assert.equal(await display.getByText(hostTitle).count(), 0);
     await take(host, '04-host-judgment.png');
     await host.getByRole('button', { name: /Верно · \+10/ }).click();
     assert.equal(fixture.getGame().players[0].score, 310);
     await display.getByText(hostTitle, {exact:false}).first().waitFor();
+    const revealedVideo = host.locator('.host-video:not(.host-video--concealed) .video');
+    await revealedVideo.waitFor();
+    assert.equal(await revealedVideo.evaluate(element => getComputedStyle(element).filter), 'none');
+    assert.equal(await host.evaluate(() => window.testPlayerInstances), playerInstances);
     const before = await host.evaluate(() => ({ position: window.testPosition, seeks: window.testSeekCount, instances: window.testPlayerInstances }));
     await host.getByRole('button', { name: /Продолжить/ }).click();
     await host.waitForFunction(position => window.testPosition > position, before.position);
@@ -226,7 +246,7 @@ export async function testHostAuction(browser, origin) {
     await waitEnabled(next);
     assert.equal(await wagerHost.getByRole('button', { name: /Включить фрагмент/ }).count(), 0);
     await next.click();
-    await wagerHost.getByText('ТОЛЬКО ДЛЯ ВЕДУЩЕГО').waitFor();
+    await wagerHost.getByText('ТОЛЬКО ДЛЯ ВЕДУЩЕГО', { exact: true }).waitFor();
     const expires = withBid.commands.filter(command => command.type === 'expire');
     assert.equal(expires.length, 2);
     assert.equal(expires[0].id, expires[1].id);
@@ -238,7 +258,7 @@ export async function testHostAuction(browser, origin) {
   const ackHost = await acknowledgementLost.add('host', 393, 852);
   try {
     await ackHost.getByRole('button', {name:'Закрыть торги и включить фрагмент'}).click();
-    await ackHost.getByText('ТОЛЬКО ДЛЯ ВЕДУЩЕГО').waitFor();
+    await ackHost.getByText('ТОЛЬКО ДЛЯ ВЕДУЩЕГО', { exact: true }).waitFor();
     assert.equal(await ackHost.getByRole('button', {name:'Перейти к оценке'}).count(), 0);
     assert.equal(acknowledgementLost.commands.filter(command => command.type === 'expire').length, 1);
   } finally { await ackHost.close(); }
@@ -255,7 +275,7 @@ export async function testHostAuction(browser, origin) {
     await waitEnabled(firstAnswer);
     await resumeHost.waitForFunction(() => window.testPosition >= 10.5);
     await firstAnswer.click();
-    await resumeHost.getByText('ТОЛЬКО ДЛЯ ВЕДУЩЕГО').waitFor();
+    await resumeHost.getByText('ТОЛЬКО ДЛЯ ВЕДУЩЕГО', { exact: true }).waitFor();
     const stopped = await resumeHost.evaluate(() => ({ position: window.testPosition, seeks: window.testSeekCount, instances: window.testPlayerInstances }));
     await resumeHost.getByRole('button', { name: /Неверно · −10/ }).click();
     await resumeHost.getByRole('button', { name: /Продолжить/ }).click();
@@ -278,7 +298,7 @@ export async function testHostAuction(browser, origin) {
   const clipHost = await clip.add('host', 393, 852);
   try {
     await clipHost.getByRole('button', { name: 'Закрыть торги и включить фрагмент' }).click();
-    await clipHost.getByText('ТОЛЬКО ДЛЯ ВЕДУЩЕГО').waitFor();
+    await clipHost.getByText('ТОЛЬКО ДЛЯ ВЕДУЩЕГО', { exact: true }).waitFor();
     const end = await clipHost.evaluate(() => window.testPosition);
     assert.ok(end >= 12.9, 'Initial wager stops after its three-second limit');
     await clipHost.getByRole('button', { name: /Неверно · −40/ }).click();
@@ -286,6 +306,125 @@ export async function testHostAuction(browser, origin) {
     await clipHost.waitForFunction(position => window.testPosition > position, end);
     assert.ok(await clipHost.evaluate(() => window.testPosition >= 13), 'Second chance starts at the clip boundary, not the song start');
   } finally { await clipHost.close(); }
+
+  const publicDisplay = await setup(auction(false));
+  const viewer = await publicDisplay.add('display', 1280, 800);
+  try {
+    await viewer.getByRole('button', { name: 'Включить управление на ТВ' }).click();
+    await viewer.getByRole('alert').getByText('Включить управление может владелец комнаты.').waitFor();
+    assert.equal(await viewer.getByRole('button', { name: 'Начать раунд без торгов' }).count(), 0);
+    assert.equal(await viewer.getByRole('heading', { name: 'Изменить счёт' }).count(), 0);
+    assert.equal(publicDisplay.commands.length, 0);
+  } finally { await viewer.close(); }
+
+  const sharedPlayback = await setup(auction(false), false, false, true);
+  const controlHost = await sharedPlayback.add('host', 1280, 800);
+  const tv = await sharedPlayback.add('display', 1280, 800);
+  const audience = await sharedPlayback.add('display', 1280, 800);
+  const firstPlayer = await sharedPlayback.add('player', 393, 852);
+  const secondPlayer = await sharedPlayback.add('player', 393, 852, 'player-1');
+  try {
+    await controlHost.evaluate(() => {
+      Object.defineProperty(navigator, 'share', { configurable: true, value: undefined });
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true, value: { writeText: async url => { window.testSharedUrl = url; } },
+      });
+    });
+    await controlHost.getByRole('button', { name: 'Поделиться экраном ТВ' }).click();
+    assert.equal(await controlHost.evaluate(() => window.testSharedUrl), origin + '/?room=' + room + '&display=1');
+
+    await tv.getByRole('button', { name: 'Включить управление на ТВ' }).click();
+    await tv.getByRole('button', { name: 'Отменить торги' }).click();
+    await tv.getByText('Выберите песню для аукциона').waitFor();
+    await tv.getByRole('button', { name: 'Выбрать категорию Поп, 10 очков' }).first().click();
+    await tv.getByRole('button', { name: 'Начать раунд без торгов' }).click();
+    await waitEnabled(tv.getByRole('button', { name: /Пауза/ }));
+    await tv.getByText('YouTube · Видео скрыто').waitFor();
+    const concealedTvVideo = tv.locator('.host-video--concealed .video');
+    assert.match(await concealedTvVideo.evaluate(element => getComputedStyle(element).filter), /blur\(/);
+    const tvPlayerInstances = await tv.evaluate(() => window.testPlayerInstances);
+    assert.equal(await controlHost.locator('.host-video .video').evaluate(element => getComputedStyle(element).filter), 'none');
+    await tv.waitForFunction(() => window.testPosition > 10);
+    assert.ok(sharedPlayback.getGame().playbackController, 'TV owns the playback lease');
+    assert.equal(sharedPlayback.getGame().playbackActive, true);
+    assert.equal(sharedPlayback.commands.some(command => command.type === 'playback' && !command.active), false);
+    assert.equal(await controlHost.getByRole('button', { name: /Пауза/ }).count(), 0);
+    const tvSizes = [[1920, 1080], [1280, 720], [667, 375], [393, 852], [320, 568]];
+    for (const [width, height] of tvSizes) {
+      await tv.setViewportSize({ width, height });
+      await full(tv.getByRole('button', { name: /Пауза/ }), width, height);
+      assert.equal(await tv.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 1), true);
+    }
+    await tv.getByRole('button', { name: /Пауза/ }).click();
+    await tv.getByRole('button', { name: /Продолжить/ }).click();
+    await firstPlayer.getByRole('button', { name: 'ОТВЕТИТЬ', exact: true }).click();
+    await tv.getByText('STOP · Марина отвечает', { exact: true }).waitFor();
+    await audience.getByText('STOP · Марина отвечает', { exact: true }).waitFor();
+    await concealedTvVideo.waitFor();
+    await tv.waitForFunction(() => window.testIsPlaying === false);
+    assert.equal(await tv.getByRole('button', { name: /Пауза|Продолжить/ }).count(), 0);
+    assert.equal(await tv.evaluate(() => window.testPlayerInstances), tvPlayerInstances);
+    assert.equal(await audience.getByRole('button', { name: /Верно|Неверно|Применить/ }).count(), 0);
+    for (const [width, height] of tvSizes) {
+      await tv.setViewportSize({ width, height });
+      await full(tv.getByRole('button', { name: /Верно · \+10/ }), width, height);
+      await full(tv.getByRole('button', { name: /Неверно · −10/ }), width, height);
+      await full(tv.getByText('STOP · Марина отвечает', { exact: true }), width, height);
+    }
+    await tv.getByRole('button', { name: /Неверно · −10/ }).click();
+    await waitEnabled(tv.getByRole('button', { name: /Продолжить/ }));
+    await concealedTvVideo.waitFor();
+    assert.equal(sharedPlayback.getGame().players[0].score, 290);
+
+    await tv.getByRole('button', { name: 'Счёт', exact: true }).click();
+    const scoreDialog = tv.getByRole('dialog', { name: 'Счёт игроков' });
+    await scoreDialog.getByRole('combobox', { name: 'Игрок для изменения счёта' }).selectOption('player-1');
+    const points = scoreDialog.getByRole('spinbutton', { name: 'Изменение баллов' });
+    const apply = scoreDialog.getByRole('button', { name: 'Применить' });
+    await full(apply, 320, 568);
+    const secondScore = scoreDialog.locator('.score').filter({ hasText: 'Саша' });
+    await points.fill('-10');
+    await apply.click();
+    await secondScore.getByText('280', { exact: true }).waitFor();
+    await points.fill('5');
+    await apply.click();
+    await secondScore.getByText('285', { exact: true }).waitFor();
+    await scoreDialog.getByRole('button', { name: 'Закрыть' }).click();
+
+    await tv.getByRole('button', { name: /Продолжить/ }).click();
+    await secondPlayer.getByRole('button', { name: 'ОТВЕТИТЬ', exact: true }).click();
+    await audience.getByText('STOP · Саша отвечает', { exact: true }).waitFor();
+    assert.equal(await audience.getByText(hostTitle, { exact: true }).count(), 0);
+    await tv.getByRole('button', { name: /Верно · \+10/ }).click();
+    await audience.getByRole('heading', { name: hostTitle, exact: true }).waitFor();
+    const tvVideo = tv.locator('.host-video:not(.host-video--concealed) .video');
+    await tvVideo.waitFor();
+    assert.equal(await tvVideo.evaluate(element => getComputedStyle(element).filter), 'none');
+    assert.equal(await tv.evaluate(() => window.testPlayerInstances), tvPlayerInstances);
+    assert.equal(sharedPlayback.getGame().players[1].score, 295);
+
+    await tv.getByRole('button', { name: 'Перейти к выбору следующей песни' }).click();
+    await tv.getByRole('button', { name: 'Следующая песня по порядку' }).click();
+    await tv.getByRole('button', { name: 'Начать раунд без торгов' }).click();
+    tv.once('dialog', dialog => dialog.accept());
+    await tv.getByRole('button', { name: 'Пропустить без начисления' }).click();
+    await tv.getByRole('heading', { name: 'Другая песня', exact: true }).waitFor();
+    assert.deepEqual(sharedPlayback.getGame().players.slice(0, 2).map(player => player.score), [290, 295]);
+  } finally { await Promise.all([controlHost.close(), tv.close(), audience.close(), firstPlayer.close(), secondPlayer.close()]); }
+
+  const tvClip = await setup(auction(true), false, false, true);
+  const wagerTv = await tvClip.add('display', 1280, 800);
+  try {
+    await wagerTv.getByRole('button', { name: 'Включить управление на ТВ' }).click();
+    await wagerTv.getByRole('button', { name: 'Закрыть торги и включить фрагмент' }).click();
+    await wagerTv.waitForFunction(() => window.testIsPlaying === true);
+    const instanceCount = await wagerTv.evaluate(() => window.testPlayerInstances);
+    await wagerTv.getByText('Марина отвечает', { exact: true }).waitFor();
+    await wagerTv.locator('.host-video--concealed .video').waitFor();
+    await wagerTv.waitForFunction(() => window.testIsPlaying === false);
+    assert.equal(await wagerTv.evaluate(() => window.testPlayerInstances), instanceCount);
+    assert.equal(tvClip.getGame().status, 'awaitingJudgment');
+  } finally { await wagerTv.close(); }
 
   const selected = auction(true);
   const old = await setup(applyCommand(selected, {type:'closeBidding', id:randomUUID()}));

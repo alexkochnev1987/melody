@@ -47,15 +47,10 @@ See [auction rules](docs/auction.md), [real-time design and validation gates](do
 From the repository root:
 
 ```bash
-cd apps/web
-npm ci
-cp .env.example .env
-# Configure a local PostgreSQL database and required environment variables.
-npm run db:migrate
-npm run dev
+docker compose up -d
 ```
 
-See [application setup](apps/web/README.md) for authentication and database configuration. Never commit real environment values.
+Open [localhost:3000](http://localhost:3000). Docker Compose installs the app dependencies, migrates the local PostgreSQL database, and starts the Next.js development server. See [application setup](apps/web/README.md) for Google sign-in, API keys, and running Next.js on the host.
 
 ## Quality and limitations
 
