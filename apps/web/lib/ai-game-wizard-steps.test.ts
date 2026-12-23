@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { initialWizardState, normalizeSuggestions, applyWizardConfig, nextWizardStep, generationProblems, MAX_WIZARD_CALLS, type WizardState, type WizardTrack } from './ai-game/wizard-model.ts';
+import { initialWizardState, normalizeSuggestions, applyWizardConfig, nextWizardStep, generationProblems, wizardPublicationStatus, MAX_WIZARD_CALLS, type WizardState, type WizardTrack } from './ai-game/wizard-model.ts';
 
 function game():WizardState{
   return {...normalizeSuggestions({...initialWizardState,title:'Вечеринка',musicBrief:'Хиты 2000-х'},[{title:'Рок',musicBrief:'Рок-хиты'},{title:'Поп',musicBrief:'Поп-хиты'}]),confirmed:true};
@@ -35,4 +35,22 @@ test('stored state ignores injected tracks and preserves internal counters on co
   const config={...state,title:'New',tracks:[],calls:0};
   const next=applyWizardConfig(state,config,false);
   assert.equal(next.calls,7);assert.equal(next.tracks.length,1);
+});
+
+test('partial generation is publishable with warnings, but empty or inconsistent games are not',()=>{
+  const state=game();const [a,b]=state.categories;
+  const playable=track(a.id!);
+  const missing={...track(b.id!),title:'Missing video',youtubeId:'',verification:'missing' as const};
+  const partial={...state,tracks:[playable,missing]};
+  const status=wizardPublicationStatus(partial);
+  assert.deepEqual(status.problems,[]);
+  assert.deepEqual(status.tracks,[playable]);
+  assert.equal(status.missingVideos,1);
+  assert.equal(status.warnings.length,4); // both categories, video, hint
+  assert.ok(generationProblems(partial).length);
+  assert.ok(wizardPublicationStatus({...partial,tracks:[missing]}).problems.length);
+  assert.ok(wizardPublicationStatus({...partial,tracks:[]}).problems.length);
+  assert.ok(wizardPublicationStatus({...partial,confirmed:false}).problems.length);
+  assert.ok(wizardPublicationStatus({...partial,tracks:[playable,{...track(b.id!),title:'Duplicate video'}]}).problems.length);
+  assert.ok(wizardPublicationStatus({...partial,tracks:[{...playable,categoryId:crypto.randomUUID()}]}).problems.length);
 });

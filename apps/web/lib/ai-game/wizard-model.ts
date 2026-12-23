@@ -156,21 +156,35 @@ export function nextWizardStep(state:WizardState):WizardStep|null {
   const trackIds=state.tracks.filter(t=>videoIdSchema.safeParse(t.youtubeId).success && !t.introHint && t.hintAttempts<MAX_STEP_ATTEMPTS).slice(0,30).map(t=>t.id);
   return trackIds.length?{kind:'hints',trackIds}:null;
 }
-export function generationProblems(state:WizardState):string[] {
+// Publication requires a playable game, not a fully completed AI generation.
+export function wizardPublicationStatus(state:WizardState) {
   const problems:string[]=[];
+  const warnings:string[]=[];
+  const tracks=state.tracks.filter(t=>videoIdSchema.safeParse(t.youtubeId).success);
+  const missingVideos=state.tracks.length-tracks.length;
   if (!state.confirmed) problems.push('Подтверди структуру игры.');
   if (!state.title.trim()) problems.push('Укажи название игры.');
   if (!canSuggestCategories(state)) problems.push('Укажи музыкальный запрос.');
   if (!state.categories.length || state.categories.some(c=>!c.id)) problems.push('Добавь категории.');
+  if (!tracks.length) problems.push('Добавь хотя бы одну песню с корректным YouTube ID.');
   for(const category of state.categories) {
     const actual=state.tracks.filter(t=>t.categoryId===category.id).length;
-    if(actual!==category.targetCount) problems.push(category.title+': '+actual+' из '+category.targetCount+' песен.');
+    const playable=tracks.filter(t=>t.categoryId===category.id).length;
+    if(actual>category.targetCount) problems.push(category.title+': превышено количество песен.');
+    if(playable<category.targetCount) warnings.push(category.title+': '+playable+' из '+category.targetCount+' песен будут сохранены.');
   }
-  if(state.tracks.some(t=>!videoIdSchema.safeParse(t.youtubeId).success)) problems.push('Не у всех песен есть YouTube ID.');
-  if(state.tracks.some(t=>!t.introHint.trim())) problems.push('Не у всех песен есть выбранная подсказка.');
+  if(missingVideos) warnings.push('Песни без корректного YouTube ID ('+missingVideos+') не попадут в игру. Добавь видео до сохранения, чтобы не потерять эти песни.');
+  const missingHints=tracks.filter(t=>!t.introHint.trim()).length;
+  if(missingHints) warnings.push('Не выбраны подсказки для '+missingHints+' песен. Играть можно и без них.');
   if(new Set(state.tracks.map(songKey)).size!==state.tracks.length) problems.push('Есть повторяющиеся песни.');
   const ids=state.tracks.map(t=>t.youtubeId).filter(Boolean);
   if(new Set(ids).size!==ids.length) problems.push('Есть повторяющиеся YouTube-видео.');
   if(state.tracks.some(t=>!state.categories.some(c=>c.id===t.categoryId))) problems.push('Есть песни без категории.');
-  return problems;
+  return {problems,warnings,tracks,missingVideos};
+}
+
+// The optional AI quality review still checks a complete generation.
+export function generationProblems(state: WizardState):string[] {
+  const {problems,warnings}=wizardPublicationStatus(state);
+  return [...problems,...warnings];
 }
