@@ -44,7 +44,6 @@ test('wizard checkpoints songs and hints, retries safely, publishes exactly once
     draft=(await refreshWizardTrackCore(db,'a',draft,trackId,'replaceTrack','mock','mock',signal,alternate)).draft;
     assert.equal(draft.state.tracks[0].id,trackId);assert.equal(draft.state.tracks[0].title,'Song B');assert.equal(draft.state.tracks[0].introHint,'');assert.equal(draft.state.tracks[0].hintSourceUrl,undefined);assert.equal(draft.state.tracks[0].points,70);
     draft=(await runWizardStepCore(db,'a',draft,'mock','mock',signal,providers)).draft;
-    await assert.rejects(publishWizard(db,'a',draft.id,draft.revision,true),WizardConflict);
     draft=await writeDraft(db,'a',draft.id,draft.revision,{...draft.state,review:{summary:'Готово',issues:[]}});
     await assert.rejects(publishWizard(db,'b',draft.id,draft.revision,true),WizardConflict);
     const published=await publishWizard(db,'a',draft.id,draft.revision,true);
@@ -120,5 +119,41 @@ test('a provider returning no candidates after draft deletion must not return a 
     }};
     await assert.rejects(runWizardStepCore(db,'a',draft,'mock','mock',new AbortController().signal,deleting),WizardConflict);
     assert.equal(await readDraft(db,'a'),null);
+  }finally{await pg.close();}
+});
+
+test('partial wizard publishes without AI review or hints and retains only playable songs',async()=>{
+  const pg=await PGlite.create();const db=adapter(pg);
+  try{
+    await pg.exec(schemaSql);
+    await pg.exec("INSERT INTO \"user\"(id,name,email) VALUES ('a','A','a@example.test')");
+    for(const launch of [false,true]){
+      const created=await createDraft(db,'a');
+      const state=normalizeSuggestions({...created.state,title:'Partial game',musicBrief:'Хиты 2000-х'},[{title:'Рок',musicBrief:'Рок-хиты'},{title:'Поп',musicBrief:'Поп-хиты'}]);
+      const playable:WizardTrack={id:crypto.randomUUID(),categoryId:state.categories[0].id!,title:'Playable',artist:'Band',youtubeId:'12345678901',points:10,startSeconds:0,hints:[],introHint:'',verification:'verified',hintAttempts:3};
+      const missing:WizardTrack={...playable,id:crypto.randomUUID(),categoryId:state.categories[1].id!,title:'Missing video',youtubeId:'',verification:'missing'};
+      let draft=await writeDraft(db,'a',created.id,0,{...state,confirmed:true,tracks:[missing]});
+      await assert.rejects(publishWizard(db,'a',draft.id,draft.revision,launch),WizardConflict);
+      assert.deepEqual(await readDraft(db,'a'),draft);
+      draft=await writeDraft(db,'a',draft.id,draft.revision,{...draft.state,tracks:[playable,missing]});
+      const published=await publishWizard(db,'a',draft.id,draft.revision,launch);
+      assert.equal(Boolean(published.room),launch);
+      assert.deepEqual(await publishWizard(db,'a',draft.id,draft.revision,launch),published);
+      const set=(await db.query<{songs:{title:string;youtubeId:string;introHint:string;hints:string[]}[];categories:{title:string}[]}>('SELECT songs,categories FROM game_sets WHERE id=$1',[published.setId])).rows[0];
+      assert.equal(set.songs.length,1);
+      assert.equal(set.songs[0].title,'Playable');
+      assert.equal(set.songs[0].youtubeId,playable.youtubeId);
+      assert.equal(set.songs[0].introHint,'');
+      assert.deepEqual(set.songs[0].hints,[]);
+      assert.deepEqual(set.categories.map(c=>c.title),['Рок','Поп']);
+      if(launch){
+        const room=(await db.query<{state:{songs:{youtubeId:string;introHint:string}[]}}>('SELECT state FROM rooms WHERE id=$1',[published.room])).rows[0];
+        assert.equal(room.state.songs.length,1);
+        assert.equal(room.state.songs[0].youtubeId,playable.youtubeId);
+        assert.equal(room.state.songs[0].introHint,'');
+      }
+      assert.equal(await readDraft(db,'a'),null);
+    }
+    assert.equal((await db.query('SELECT id FROM rooms')).rows.length,1);
   }finally{await pg.close();}
 });

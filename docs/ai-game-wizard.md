@@ -24,9 +24,12 @@ An explicit true enables it. The catalog link follows the server-side flag.
    songs and retry missing slots. A label-only rename preserves songs.
    Semantic category changes invalidate only affected songs; changing
    the global brief invalidates all songs after explicit confirmation.
-5. Deterministic validation and independent AI semantic review. The
-   organizer verifies actual videos and playback offsets and acknowledges
-   the review. The AI does not listen to audio. Publication is atomic with
+5. Deterministic validation and optional independent AI semantic review.
+   The organizer verifies actual videos and playback offsets and explicitly
+   acknowledges publication. At least one playable song is required; incomplete
+   categories and missing hints are warnings, and songs without a valid YouTube
+   ID are excluded only after the organizer acknowledges the warning.
+   The AI does not listen to audio. Publication is atomic with
    a durable receipt and shared set/room creation, including retry and
    recovery of the latest publication after a lost response.
 
@@ -40,8 +43,8 @@ An explicit true enables it. The catalog link follows the server-side flag.
   pause until the next window. Forty AI operations per wizard draft, with
   the final operation reserved for review. At most three automatic
   attempts per missing category or hint set. Organizer can explicitly
-  retry within the remaining budget. If the budget is exhausted without
-  a successful review, publication requires explicit manual verification.
+  retry within the remaining budget. Publication requires explicit manual verification
+  regardless of the AI review or remaining budget.
 - Vercel functions are bounded; 300-second limit, hints use a 240-second
   deadline, songs use the existing bounded search/verification pipeline.
 - Additive schema includes drafts, publication receipts, and admission gate.

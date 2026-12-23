@@ -13,7 +13,7 @@ try{
   for(let i=0;i<100;i++){try{if((await fetch(origin+'/admin/ai-game')).ok){ready=true;break;}}catch{}if(server.exitCode!==null)break;await sleep(200);}
   assert.ok(ready);
   browser=await chromium.launch({headless:true});
-  for(const width of [320,375,393,430,1280]){
+  for(const {width,partial} of [{width:320,partial:true},...[320,375,393,430,1280].map(width=>({width,partial:false}))]){
     const page=await browser.newPage({viewport:{width,height:844},isMobile:width<500,hasTouch:width<500});
     let draft=null,publication=null,steps=0;
     const brief='Хиты 2000-х для друзей';
@@ -34,13 +34,14 @@ try{
           const step=nextWizardStep(state);assert.ok(step);steps++;
           if(step.kind==='songs'){
             state={...state,calls:state.calls+1,tracks:[...state.tracks,{id:crypto.randomUUID(),categoryId:step.categoryId,title:'Song',artist:'Band',youtubeId:'12345678901',points:70,startSeconds:0,hints:[],introHint:'',verification:'verified',hintAttempts:0}]};
+            if(partial)state.tracks.push({...state.tracks[0],id:crypto.randomUUID(),title:'Missing video',youtubeId:'',verification:'missing'});
             warning='Сохранено. Можно продолжить.';
           }else state={...state,calls:state.calls+1,tracks:state.tracks.map(t=>({...t,hints:['Шутка 1'],introHint:'Шутка 1',hintSourceUrl:'https://www.theguardian.com/music/2024/01/01/example'}))};
           break;
         }
         case 'editTrack':state={...state,tracks:state.tracks.map(t=>t.id===a.trackId?{...t,...a.track}:t),review:null};break;
         case 'review':state={...state,review:{summary:'Подборка соответствует запросу.',issues:[]}};break;
-        case 'publish':assert.equal(a.acknowledged,true);assert.ok(state.review);assert.equal(state.tracks[0].introHint,'Шутка 2');publication={setId:draft.id};draft=null;return route.fulfill({json:{draft,publication}});
+        case 'publish':assert.equal(a.acknowledged,true);if(partial){assert.equal(state.review,null);assert.equal(state.tracks[0].introHint,'');}else{assert.ok(state.review);assert.equal(state.tracks[0].introHint,'Шутка 2');}publication={setId:draft.id};draft=null;return route.fulfill({json:{draft,publication}});
         default:throw Error('Unexpected '+a.action);
       }
       bump(state);return route.fulfill({json:{draft,warning}});
@@ -52,12 +53,26 @@ try{
     await page.getByRole('textbox',{name:'Какие языки?'}).fill('Русский и английский');
     await page.getByRole('button',{name:'Сформировать итоговый запрос'}).click();
     await page.getByRole('button',{name:'Предложить категории',exact:true}).click();
-    await page.getByRole('spinbutton',{name:'Песен',exact:true}).fill('1');
+    await page.getByRole('spinbutton',{name:'Песен',exact:true}).fill(partial?'3':'1');
     await page.getByRole('spinbutton',{name:'Баллы вручную или без оценки AI'}).fill('20');
     await page.getByRole('button',{name:'Подтвердить структуру'}).click();
     await page.getByRole('button',{name:'Начать генерацию'}).click();
     await page.getByText('Сохранено. Можно продолжить.',{exact:true}).waitFor();
     assert.equal(steps,1);
+    if(partial){
+      await page.reload();
+      const save=page.getByRole('button',{name:'Сохранить готовую игру'});
+      await page.getByText('Рок: 1 из 3 песен будут сохранены.',{exact:true}).waitFor();
+      await page.getByText(/Песни без корректного YouTube ID/).waitFor();
+      assert.equal(await save.isDisabled(),true);
+      await page.getByRole('checkbox',{name:/Я согласен сохранить игру без песен/}).check();
+      assert.equal(await save.isEnabled(),true);
+      await save.click();
+      await page.getByRole('heading',{name:'Игра сохранена'}).waitFor();
+      console.log('Partial AI wizard browser smoke passed at '+width+'px');
+      await page.close();
+      continue;
+    }
     await page.reload();
     await page.getByRole('button',{name:'Продолжить генерацию'}).click();
     await page.getByText('Рок · 1/1 песен',{exact:true}).click();
