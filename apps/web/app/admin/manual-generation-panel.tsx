@@ -12,12 +12,13 @@ type Props = {
   onBrief: (brief: string) => void;
   onCategories: (categories: EditableCategory[], rename?: { from: string; to: string }) => void;
   onSuggest: (count: number, onResult: (suggestions: CategorySuggestion[], missing: number) => void) => void;
+  onLibrary?: (category: string) => void;
   onGenerate: (jobs: CategoryJob[]) => void;
   progress: string;
   feedback: string[];
   hintControls?: ReactNode;
 };
-export default function ManualGenerationPanel({ brief, categories, songs, busy, onBrief, onCategories, onSuggest, onGenerate, progress, feedback, hintControls }: Props) {
+export default function ManualGenerationPanel({ brief, categories, songs, busy, onBrief, onCategories, onSuggest, onGenerate, onLibrary, progress, feedback, hintControls }: Props) {
   const [suggestions, setSuggestions] = useState<CategorySuggestion[]>([]);
   const [suggestionCount, setSuggestionCount] = useState(6);
   const [suggestionNote, setSuggestionNote] = useState('');
@@ -104,6 +105,7 @@ export default function ManualGenerationPanel({ brief, categories, songs, busy, 
             <label>Баллы без оценки AI<input type="number" inputMode="numeric" min={0} max={100000} value={category.points ?? 10} onChange={e => changeCategory(category, { points: Number(e.target.value) })} /></label>
           </div>
           <div className="manual-category-buttons">
+            {onLibrary && <button type="button" className="secondary" disabled={busy} onClick={() => onLibrary(category.title)}>Из каталога</button>}
             <button type="button" className="secondary" onClick={() => { setEditingCategory(category.title); setDraftTitle(category.title); setDraftBrief(category.musicBrief); setFieldError(''); }}>Изменить</button>
             <button type="button" className="secondary" disabled={currentCount > 0} title={currentCount ? 'Сначала перенеси или удали песни категории' : undefined}
               onClick={() => { onCategories(categories.filter(c => c.title !== category.title)); toggle(category.title, false); if (editingCategory === category.title) resetForm(); }}>Удалить</button>

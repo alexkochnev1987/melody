@@ -39,3 +39,20 @@ Both commands default to the `melody_dev` database on `127.0.0.1:55432`. To use 
 The Vercel project's Root Directory is apps/web and its runtime is Node.js 24. Connect a PostgreSQL database in Vercel Storage for Production and Preview, configure the environment variables above, and deploy the repository. Update the Google OAuth redirect URI to match the final HTTPS domain.
 
 To initialize an empty remote database, set `DATABASE_URL` in your shell and run `npm run db:migrate -- --remote`. To import data from the old embedded PGlite database into an empty remote target, stop the old development server and run `npm run db:copy-local` with that target's `DATABASE_URL` set.
+
+### Каталог песен
+
+1. Выполните `npm run db:migrate` для локального PostgreSQL или `npm run db:migrate -- --remote` для явно выбранной тестовой базы. Не включайте интерфейс до миграции.
+2. Настройте `YOUTUBE_API_KEY`. Для проверки сначала используйте тестовую БД. Миграция добавляет таблицу, не меняет сохранённые комнаты.
+3. Сохраните ручную подборку или опубликуйте подборку из AI-мастера. Каталог заполняется после сохранения только публичными обработанными роликами с разрешённым встраиванием и совпадающими названием и исполнителем. Защита по YouTube ID предотвращает дубли. Уже сохранённые подборки нужно пересохранить; автоматического обхода старых игр нет. Сбой YouTube не отменяет сохранение игры. Содержимое видео не скачивается.
+4. В редакторе нажмите «Из каталога», найдите песню и добавьте в подборку; затем создайте комнату обычным способом. Для давно проверенных записей доступность проверяется повторно. YouTube может ограничить воспроизведение в зависимости от региона и устройства.
+5. Необязательный флаг `SONG_LIBRARY_ENRICHMENT_ENABLED=true`, вместе с `OPENAI_API_KEY`, добавляет один ограниченный фоновый запрос для метаданных первых 12 недавно проверенных песен. AI не ищет и не воспроизводит видео, не меняет пользовательский баланс. Результаты приблизительны; при сбое базовый поиск продолжит работать. Фоновая работа best effort: повторное сохранение позволяет повторить проверку.
+
+#### Одноразовое заполнение каталога из сохранённых игр
+
+Из `apps/web`, с явно выбранным `DATABASE_URL` и `YOUTUBE_API_KEY` в окружении:
+
+- `npm run db:import-song-library` — пробный проход до 100 наборов в read-only транзакции. Проверяет только новые ID, сверяет песню и исполнителя по заголовку видео и каналу, выводит счётчики.
+- `npm run db:import-song-library -- --apply` — записывает прошедшие записи, не меняет подборки, комнаты или существующие строки каталога.
+- Если выводит `nextAfter`, следующий проход того же режима: `npm run db:import-song-library -- --after=<nextAfter>` (добавить `--apply` для записи). Размер страницы команды ограничен `--limit=1..200`; повторный запуск не создаёт дубли.
+- Не запускается на Vercel при деплое. Никакого AI, поиска или загрузки аудио; только метаданные YouTube. Временный сбой откатывает запись текущей страницы.

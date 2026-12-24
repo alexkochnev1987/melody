@@ -1,3 +1,4 @@
+import { refreshCatalogAfterSave } from '@/lib/song-library-refresh';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { database } from '@/lib/db';
@@ -64,6 +65,8 @@ export async function POST(req: Request) {
     }
     if (body.action === 'save' || body.action === 'saveAndStart') {
       const result = await saveGameSnapshot(db, session.user.id, body);
+      const setId = result.setId ?? result.value.id;
+      if (result.status < 300 && typeof setId === 'string') refreshCatalogAfterSave(db, session.user.id, setId);
       return json(result.value, result.status);
     }
     const selected = (await db.query<GameSet>('SELECT id, owner_id, title, description, songs, music_brief, categories, starting_points FROM game_sets WHERE id=$1 AND (owner_id IS NULL OR owner_id=$2)', [body.id, session.user.id])).rows[0];
