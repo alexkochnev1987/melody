@@ -3,8 +3,9 @@ import { useEffect, useRef, useState } from 'react';
 import { categoryNameSchema, musicKey } from '@/lib/ai-game/categories';
 import type { EditableCategory } from '@/lib/ai-game/game-metadata';
 import type { LibrarySong } from '@/lib/song-library';
+import type { SongUsageGame } from '@/lib/song-usage';
 
-export default function SongLibraryPicker({ selected, add, categories = [], remaining = 100, preset, onBuild, disabled }: {
+export default function SongLibraryPicker({ selected, add, categories = [], remaining = 100, preset, onBuild, disabled, gameUsage }: {
   selected: ReadonlySet<string>;
   add?: (songs: LibrarySong[], category: string) => void;
   categories?: EditableCategory[];
@@ -12,6 +13,7 @@ export default function SongLibraryPicker({ selected, add, categories = [], rema
   preset?: { category: string };
   onBuild?: () => void;
   disabled?: boolean;
+  gameUsage: ReadonlyMap<string, readonly SongUsageGame[]>;
 }) {
   const [open, setOpen] = useState(Boolean(preset));
   const [term, setTerm] = useState('');
@@ -119,6 +121,7 @@ export default function SongLibraryPicker({ selected, add, categories = [], rema
         <div className="song-library-track">
         <strong>{song.title}</strong><span>{song.artist}</span>
         <p className="muted">{[song.metadata.year,song.metadata.language,...(song.metadata.genres ?? [])].filter(Boolean).join(' · ')}</p>
+        <GameUsage games={gameUsage.get(song.youtubeId)} />
         </div>
         {add && <button className="secondary" type="button" aria-pressed={picked.has(song.youtubeId)}
           disabled={checking || selected.has(song.youtubeId) || (!picked.has(song.youtubeId) && picked.size >= remaining)}
@@ -140,4 +143,15 @@ export default function SongLibraryPicker({ selected, add, categories = [], rema
       </div>
     </dialog>}
   </>;
+}
+
+function GameUsage({ games }: { games?: readonly SongUsageGame[] }) {
+  if (!games?.length) return <p className="song-library-usage">В моих играх: пока нет</p>;
+  if (games.length <= 2) {
+    return <p className="song-library-usage">В моих играх: {games.map(game => game.title).join(' · ')}</p>;
+  }
+  return <details className="song-library-usage">
+    <summary>В моих играх ({games.length})</summary>
+    <ul>{games.map(game => <li key={game.id}>{game.title}</li>)}</ul>
+  </details>;
 }

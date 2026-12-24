@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ALL_HINTS, canStartHintTask, songHintKey, type HintOperation, type HintTasks } from '@/lib/hint-activity';
 import type { HumorStyle } from '@/lib/humor-style';
 import { discardGeneratedHint } from '@/lib/hint-source';
@@ -10,6 +10,7 @@ import { mergeCategories, type EditableCategory } from '@/lib/ai-game/game-metad
 import { musicKey, type CategorySuggestion } from '@/lib/ai-game/categories';
 import { runManualGeneration, type CategoryJob, type EditorTrack } from '@/lib/ai-game/manual-generation';
 import SongLibraryPicker from './song-library-picker';
+import { indexSongUsage } from '@/lib/song-usage';
 import ManualGenerationPanel from './manual-generation-panel';
 import { authClient } from '@/lib/auth-client';
 import Link from 'next/link';
@@ -40,6 +41,7 @@ async function post(body: unknown) {
 export default function Admin() {
   const router = useRouter();
   const [catalog, setCatalog] = useState<Catalog | null>(null);
+  const gameUsage = useMemo(() => indexSongUsage(catalog?.games ?? [], catalog?.user?.id), [catalog]);
   const [editing, setEditing] = useState<GameSet | null>(null);
   const [libraryLaunch, setLibraryLaunch] = useState<{ category: string; key: number }>();
   const [preview, setPreview] = useState<Track | null>(null);
@@ -396,7 +398,7 @@ export default function Admin() {
         Ставка не может превышать текущий баланс игрока.</p>
     </section>}
     {!catalog ? <div className="panel">Загружаем игры…</div> : !editing ? <>
-      <div className="catalog-head"><div><span className="eyebrow">ТВОЯ МУЗЫКАЛЬНАЯ КОЛЛЕКЦИЯ</span><h1>Игры для любой компании</h1><p className="muted">Выбери готовый набор или создай свой. Комнату для игроков можно открыть в любой момент.</p></div><div className="editor-actions">{catalog.user && <SongLibraryPicker selected={new Set<string>()} onBuild={() => { openEditing({ ...emptyGame(), starting_points: startingPoints }); setLibraryLaunch({ category: 'Разное', key: Date.now() }); }} />}<button className="new-game" disabled={!catalog.user} onClick={() => openEditing({ ...emptyGame(), starting_points: startingPoints })}>+ Создать игру</button>{catalog.aiWizardEnabled && catalog.user && <Link className="ai-wizard-entry" href="/admin/ai-game">✦ Создать игру с AI</Link>}</div></div>
+      <div className="catalog-head"><div><span className="eyebrow">ТВОЯ МУЗЫКАЛЬНАЯ КОЛЛЕКЦИЯ</span><h1>Игры для любой компании</h1><p className="muted">Выбери готовый набор или создай свой. Комнату для игроков можно открыть в любой момент.</p></div><div className="editor-actions">{catalog.user && <SongLibraryPicker gameUsage={gameUsage} selected={new Set<string>()} onBuild={() => { openEditing({ ...emptyGame(), starting_points: startingPoints }); setLibraryLaunch({ category: 'Разное', key: Date.now() }); }} />}<button className="new-game" disabled={!catalog.user} onClick={() => openEditing({ ...emptyGame(), starting_points: startingPoints })}>+ Создать игру</button>{catalog.aiWizardEnabled && catalog.user && <Link className="ai-wizard-entry" href="/admin/ai-game">✦ Создать игру с AI</Link>}</div></div>
       {!catalog.user && <div id="my-rooms" className="login-hint">{catalog.googleConfigured ? 'Войди через Google, чтобы открыть свои комнаты, создавать и копировать игры.' : 'Для доступа к сохранённым комнатам и наборам нужно подключить вход через Google.'}</div>}
       {catalog.user && <section id="my-rooms" className="panel history-results">
         <h2>Мои комнаты</h2>
@@ -449,7 +451,7 @@ export default function Admin() {
 
       <div className="table-heading"><div><span className="eyebrow">СОСТАВ ИГРЫ</span><h2>Песни · {editing.songs.length}</h2></div>{!readonly && <button className="secondary table-add" disabled={anyHintBusy || editing.songs.length >= 100} onClick={() => setEditing({ ...editing, songs: [...editing.songs, blankSong()] })}>+ Добавить песню</button>}</div>
       {!readonly && catalog.user &&
-        <SongLibraryPicker key={libraryLaunch?.key ?? 'library'} preset={libraryLaunch} disabled={busy || anyHintBusy}
+        <SongLibraryPicker gameUsage={gameUsage} key={libraryLaunch?.key ?? 'library'} preset={libraryLaunch} disabled={busy || anyHintBusy}
           categories={mergeCategories(editing.categories ?? [], editing.songs)} remaining={100 - editing.songs.length}
           selected={new Set(editing.songs.map(song => song.youtubeId))}
           add={(songs, category) => setEditing(current => {
