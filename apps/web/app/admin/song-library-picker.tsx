@@ -2,7 +2,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { categoryNameSchema, musicKey } from '@/lib/ai-game/categories';
 import type { EditableCategory } from '@/lib/ai-game/game-metadata';
-import type { LibrarySong } from '@/lib/song-library';
+import type { LibraryCursor, LibrarySong } from '@/lib/song-library';
+import styles from './song-library-picker.module.css';
+
+type SearchRequest = { after: LibraryCursor | null };
+type SearchResult = { request: SearchRequest; songs: LibrarySong[]; nextCursor: LibraryCursor | null; error?: string };
 
 export default function SongLibraryPicker({ selected, add, categories = [], remaining = 100, preset, onBuild, disabled }: {
   selected: ReadonlySet<string>;
@@ -17,7 +21,9 @@ export default function SongLibraryPicker({ selected, add, categories = [], rema
   const [term, setTerm] = useState('');
   const [year, setYear] = useState('');
   const [mine, setMine] = useState(false);
-  const [page, setPage] = useState(0);
+  const [categoryFilter, setCategoryFilter] = useState('');
+  const [request, setRequest] = useState<SearchRequest>({ after: null });
+  const [categoryOptions, setCategoryOptions] = useState<{ mine: boolean; categories: string[]; error?: string }>();
   const [checking, setChecking] = useState(false);
   const [picked, setPicked] = useState<Map<string,LibrarySong>>(new Map());
   const [category, setCategory] = useState(preset?.category ?? 'Разное');
@@ -25,31 +31,84 @@ export default function SongLibraryPicker({ selected, add, categories = [], rema
   const [notice, setNotice] = useState('');
   const [categoryOpen, setCategoryOpen] = useState(false);
   const [addError, setAddError] = useState('');
-  const filter = JSON.stringify([term.trim(),year,mine,page]);
-  const [result, setResult] = useState<{ filter: string; songs: LibrarySong[]; nextOffset: number | null; error?: string }>();
+  const [result, setResult] = useState<SearchResult>();
   const dialog = useRef<HTMLDialogElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const sentinel = useRef<HTMLDivElement>(null);
+  const loading = result?.request !== request;
+  const nextCursor = !loading && !result?.error ? result?.nextCursor : null;
   useEffect(() => {
     if (open && dialog.current && !dialog.current.open) dialog.current.showModal();
   }, [open]);
   useEffect(() => {
     if (!open) return;
     const controller = new AbortController();
+    async function loadCategories() {
+      try {
+        const response = await fetch('/api/song-library/categories?mine=' + (mine ? '1' : '0'), { signal: controller.signal, cache: 'no-store' });
+        const data = await response.json() as { categories: string[]; error?: string };
+        if (!response.ok) throw new Error(data.error);
+        if (!controller.signal.aborted) setCategoryOptions({ mine, categories: data.categories });
+      } catch {
+        if (!controller.signal.aborted) setCategoryOptions({ mine, categories: [], error: 'Не удалось загрузить категории.' });
+      }
+    }
+    void loadCategories();
+    return () => controller.abort();
+  }, [open, mine]);
+  useEffect(() => {
+    if (!open) return;
+    const controller = new AbortController();
     const timer = setTimeout(async () => {
-      const params = new URLSearchParams({ q: term.trim(), mine: mine ? '1' : '0', offset: String(page) });
+      const params = new URLSearchParams({ q: term.trim(), mine: mine ? '1' : '0' });
       if (/^(19[0-9]{2}|20[0-9]{2}|2100)$/.test(year)) params.set('year', year);
+      if (categoryFilter) params.set('category', categoryFilter);
+      if (request.after) params.set('after', JSON.stringify(request.after));
       try {
         const response = await fetch('/api/song-library?' + params, { signal: controller.signal, cache: 'no-store' });
-        const data = await response.json();
+        const data = await response.json() as { songs: LibrarySong[]; nextCursor: LibraryCursor | null; error?: string };
         if (!response.ok) throw new Error(data.error ?? 'Не удалось загрузить каталог.');
-        if (!controller.signal.aborted) setResult({ ...data, filter });
+        if (controller.signal.aborted) return;
+        setResult(previous => {
+          const existing = request.after ? previous?.songs ?? [] : [];
+          const ids = new Set(existing.map(song => song.youtubeId));
+          return { request, songs: [...existing, ...data.songs.filter(song => !ids.has(song.youtubeId))], nextCursor: data.nextCursor };
+        });
       } catch (error) {
-        if (!controller.signal.aborted) setResult({ filter, songs: [], nextOffset: null, error: error instanceof Error ? error.message : 'Не удалось загрузить каталог.' });
+        if (controller.signal.aborted) return;
+        setResult(previous => ({
+          request, songs: request.after ? previous?.songs ?? [] : [], nextCursor: null,
+          error: error instanceof Error ? error.message : 'Не удалось загрузить каталог.',
+        }));
       }
-    }, 250);
+    }, request.after ? 0 : 250);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [open, term, year, mine, page, filter]);
+  }, [open, term, year, mine, categoryFilter, request]);
+  useEffect(() => {
+    if (!open || !nextCursor || !body.current || !sentinel.current) return;
+    const observer = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return;
+      observer.disconnect();
+      setRequest(current => current === request ? { after: nextCursor } : current);
+    }, { root: body.current, rootMargin: '0px 0px 160px' });
+    observer.observe(sentinel.current);
+    return () => observer.disconnect();
+  }, [open, nextCursor, request]);
+  function restartSearch() {
+    if (body.current) body.current.scrollTop = 0;
+    setRequest({ after: null });
+  }
+  function switchScope(value: boolean) {
+    if (value === mine) return;
+    setMine(value);
+    setCategoryFilter('');
+    setCategoryOptions(undefined);
+    restartSearch();
+  }
   function openPicker() {
-    setPicked(new Map()); setNotice(''); setAddError(''); setResult(undefined); setPage(0);
+    setPicked(new Map()); setNotice(''); setAddError(''); setResult(undefined); setCategoryOptions(undefined);
+    setCategoryFilter('');
+    restartSearch();
     setCategory(preset?.category ?? 'Разное'); setNewCategory(''); setCategoryOpen(false); setOpen(true);
   }
   async function addSongs() {
@@ -83,27 +142,36 @@ export default function SongLibraryPicker({ selected, add, categories = [], rema
       setAddError(error instanceof Error ? error.message : 'Не удалось добавить песни.');
     } finally { setChecking(false); }
   }
-  const current = result?.filter === filter ? result : undefined;
+  const visibleCategories = categoryOptions?.mine === mine ? categoryOptions : undefined;
   return <>
     <button type="button" className="secondary" disabled={disabled} onClick={openPicker}>{add ? '+ Из каталога' : 'Каталог песен'}</button>
-    {open && <dialog ref={dialog} className="song-library-dialog"
+    {open && <dialog ref={dialog} className={styles.dialog}
       aria-labelledby="song-library-title" onClose={() => setOpen(false)} onCancel={event => { if (checking) event.preventDefault(); }}>
-      <div className="song-library-header">
+      <div className={styles.header}>
         <h2 id="song-library-title" tabIndex={-1} autoFocus>Каталог песен</h2>
         <button type="button" className="secondary" aria-label="Закрыть каталог" disabled={checking} onClick={() => dialog.current?.close()}>×</button>
       </div>
-      <div className="song-library-body">
-      <label className="song-library-search">Поиск песен<input type="search" placeholder="Название или исполнитель" maxLength={120} value={term} onChange={event => { setTerm(event.target.value); setPage(0); }} /></label>
-      <div className="song-library-filters">
-        <button type="button" className="secondary" aria-pressed={!mine} onClick={() => { setMine(false); setPage(0); }}>Все песни</button>
-        <button type="button" className="secondary" aria-pressed={mine} onClick={() => { setMine(true); setPage(0); }}>Мои песни</button>
-        <label>Год<input type="text" inputMode="numeric" placeholder="Любой" maxLength={4} value={year} onChange={event => { setYear(event.target.value.replace(/[^0-9]/g, '')); setPage(0); }} /></label>
+      <div className={styles.body} ref={body} role="region" aria-label="Результаты поиска песен" tabIndex={0}>
+      <label>Поиск песен<input type="search" placeholder="Название или исполнитель" maxLength={120} value={term} onChange={event => { setTerm(event.target.value); restartSearch(); }} /></label>
+      <div className={styles.filters}>
+        <button type="button" className="secondary" aria-pressed={!mine} onClick={() => switchScope(false)}>Все песни</button>
+        <button type="button" className="secondary" aria-pressed={mine} onClick={() => switchScope(true)}>Мои песни</button>
+        <label>Год<input type="text" inputMode="numeric" placeholder="Любой" maxLength={4} value={year} onChange={event => { setYear(event.target.value.replace(/[^0-9]/g, '')); restartSearch(); }} /></label>
       </div>
-      {add && <div className="song-library-category">
+      <label className={styles.categoryFilter}>Категория каталога
+        <select value={categoryFilter} disabled={!visibleCategories?.categories.length} onChange={event => {
+          setCategoryFilter(event.target.value); restartSearch();
+        }}>
+          <option value="">{visibleCategories ? 'Все категории' : 'Загружаем категории…'}</option>
+          {visibleCategories?.categories.map(option => <option key={option} value={option}>{option}</option>)}
+        </select>
+      </label>
+      {visibleCategories?.error && <p role="status">{visibleCategories.error}</p>}
+      {add && <div className={styles.destination}>
         <button type="button" className="secondary" disabled={checking} aria-expanded={categoryOpen} onClick={() => setCategoryOpen(!categoryOpen)}>
           <span>Категория: {category === '__new' ? newCategory || 'Новая' : category}</span><span aria-hidden="true">⌄</span>
         </button>
-        {categoryOpen && <div role="group" aria-label="Добавить в категорию" className="song-library-category-list">
+        {categoryOpen && <div role="group" aria-label="Добавить в категорию" className={styles.destinationList}>
           {[...new Set(['Разное', ...categories.map(c => c.title)])].map(title =>
             <button type="button" className="secondary" key={title} aria-pressed={category === title} onClick={() => { setCategory(title); setCategoryOpen(false); }}>{title}</button>)}
           <button type="button" className="secondary" onClick={() => { setCategory('__new'); setCategoryOpen(false); }}>Новая категория…</button>
@@ -111,27 +179,30 @@ export default function SongLibraryPicker({ selected, add, categories = [], rema
         {category === '__new' && <label>Название категории<input maxLength={60} value={newCategory} disabled={checking} onChange={event => setNewCategory(event.target.value)} /></label>}
       </div>}
       {notice && <p role="status">{notice}</p>}
-      {!current && <p role="status">Ищем песни…</p>}
+      {loading && !request.after && <p role="status">Ищем песни…</p>}
       {addError && <p role="alert">{addError}</p>}
-      {current?.error && <p role="alert">{current.error}</p>}
-      {current && !current.error && !current.songs.length && <p className="muted">{term || year.length === 4 ? 'По этому запросу песен нет. Попробуй изменить фильтры.' : mine ? 'Пока нет твоих песен, добавленных в каталог.' : 'Общий каталог пока пуст. Песни появятся после проверки сохранённых подборок.'}</p>}
-      {current?.songs.map(song => <article className="song-library-row" key={song.youtubeId}>
-        <div className="song-library-track">
+      {!loading && result && !result.error && !result.songs.length && <p className="muted">{term || year.length === 4 || categoryFilter ? 'По этому запросу песен нет. Попробуй изменить фильтры.' : mine ? 'Пока нет твоих песен, добавленных в каталог.' : 'Общий каталог пока пуст. Песни появятся после проверки сохранённых подборок.'}</p>}
+      {result?.songs.map(song => <article className={styles.row} key={song.youtubeId}>
+        <div className={styles.track}>
         <strong>{song.title}</strong><span>{song.artist}</span>
         <p className="muted">{[song.metadata.year,song.metadata.language,...(song.metadata.genres ?? [])].filter(Boolean).join(' · ')}</p>
         </div>
         {add && <button className="secondary" type="button" aria-pressed={picked.has(song.youtubeId)}
-          disabled={checking || selected.has(song.youtubeId) || (!picked.has(song.youtubeId) && picked.size >= remaining)}
+          disabled={checking || (loading && !request.after) || selected.has(song.youtubeId) || (!picked.has(song.youtubeId) && picked.size >= remaining)}
           onClick={() => setPicked(current => {
             const next = new Map(current);
             if (next.has(song.youtubeId)) next.delete(song.youtubeId); else if (next.size < remaining) next.set(song.youtubeId,song);
             return next;
           })}>{selected.has(song.youtubeId) ? 'Уже в подборке' : picked.has(song.youtubeId) ? 'Выбрано' : 'Выбрать'}</button>}
       </article>)}
+      {loading && request.after && <p role="status">Загружаем ещё песни…</p>}
+      {!loading && result?.error && <div>
+        <p role="alert">{result.error}</p>
+        <button type="button" className="secondary" onClick={() => setRequest({ after: request.after })}>Повторить загрузку</button>
+      </div>}
+      {nextCursor && <div className={styles.sentinel} ref={sentinel} aria-hidden="true" />}
       </div>
-      <div className="song-library-footer">
-        {page > 0 && <button type="button" className="secondary" onClick={() => setPage(Math.max(0,page-20))}>Назад</button>}
-        {current?.nextOffset != null && page < 5000 && <button type="button" className="secondary" onClick={() => setPage(current.nextOffset!)}>Дальше</button>}
+      <div className={styles.footer}>
         {onBuild && <button type="button" onClick={onBuild}>Собрать игру</button>}
         {add && <button type="button" disabled={checking || !picked.size || picked.size > remaining} onClick={addSongs}>
           {checking ? 'Проверяем…' : 'Добавить выбранные (' + picked.size + ')'}
