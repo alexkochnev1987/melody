@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import styles from './page.module.css';
+import layoutStyles from '../components/ui/layout.module.css';
 
 type GameHistory = {
   room: string;
@@ -87,31 +88,31 @@ export default function GuestProfile() {
     { label: 'Лучший результат', value: data.bestScore ?? '—' },
   ] : [];
 
-  return <main className={`shell ${styles.page}`}>
-    <header>
-      <div className="brand"><span className="brand-icon">♫</span> melody<span className="brand-dot">.</span></div>
-      <Link className="display-link" href="/">← В игру</Link>
+  return <main className={`${layoutStyles.shell} ${styles.page}`}>
+    <header className={layoutStyles.header}>
+      <div className={layoutStyles.brand}><span className={layoutStyles["brand-icon"]}>♫</span> melody<span className={layoutStyles["brand-dot"]}>.</span></div>
+      <Link className={layoutStyles["display-link"]} href="/">← В игру</Link>
     </header>
-    <section className={`panel ${styles.intro}`}>
-      <span className="eyebrow">ЛИЧНАЯ ИСТОРИЯ</span>
+    <section className={`${layoutStyles.panel} ${styles.intro}`}>
+      <span className={layoutStyles.eyebrow}>ЛИЧНАЯ ИСТОРИЯ</span>
       <h1>Моя статистика</h1>
       <p>Результаты из всех комнат, в которые ты заходил с этого браузера.</p>
-      <p className="muted">Профиль привязан к защищённому cookie на этом устройстве. Если очистить данные сайта или сменить браузер, доступ к прежней статистике без привязки аккаунта восстановить пока нельзя.</p>
+      <p className={layoutStyles.muted}>Профиль привязан к защищённому cookie на этом устройстве. Если очистить данные сайта или сменить браузер, доступ к прежней статистике без привязки аккаунта восстановить пока нельзя.</p>
     </section>
-    {loading && <section className="panel" role="status">Загружаем историю игр…</section>}
-    {error && <section className="notice" role="alert">{error}</section>}
+    {loading && <section className={layoutStyles.panel} role="status">Загружаем историю игр…</section>}
+    {error && <section className={layoutStyles.notice} role="alert">{error}</section>}
     {data && <>
       <section className={styles.stats} aria-label="Общая статистика">
         {stats.map(stat => <div className={styles.stat} key={stat.label}>
           <span>{stat.label}</span><strong>{stat.value}</strong>
         </div>)}
       </section>
-      {data.truncated && <p role="status" className="muted">
+      {data.truncated && <p role="status" className={layoutStyles.muted}>
         Показаны последние 1000 комнат; сводка рассчитана по отображаемой истории.
       </p>}
-      <section className={`panel ${styles.history}`}>
+      <section className={`${layoutStyles.panel} ${styles.history}`}>
         <h2>Мои игры и результаты</h2>
-        {data.history.length === 0 && <p className="muted">
+        {data.history.length === 0 && <p className={layoutStyles.muted}>
           Пока нет связанных игр. Присоединяйся к комнате — результаты появятся здесь автоматически.
         </p>}
         <div className={styles.items}>
@@ -125,7 +126,7 @@ export default function GuestProfile() {
               <span>{game.place}-е место из {game.participants}</span>
             </div>
             <p>Угадано: {game.correctAnswers} · Ставок: {game.bids} · Раунды: {game.roundsPlayed}/{game.totalRounds}</p>
-            <p className="muted">Заработано: +{game.earned} · Потеряно: −{game.lost}</p>
+            <p className={layoutStyles.muted}>Заработано: +{game.earned} · Потеряно: −{game.lost}</p>
             <small>{game.endedAt ? new Date(game.endedAt).toLocaleString('ru-RU') :
               game.startedAt ? new Date(game.startedAt).toLocaleString('ru-RU') :
               'Ожидаем начала игры'}</small>

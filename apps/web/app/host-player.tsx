@@ -1,6 +1,8 @@
 'use client';
 
 import { forwardRef, useEffect, useImperativeHandle, useRef, type RefObject } from 'react';
+import layoutStyles from './components/ui/layout.module.css';
+import videoStyles from './host-player.module.css';
 
 declare global { interface Window { onYouTubeIframeAPIReady?: () => void } }
 
@@ -229,9 +231,10 @@ const HostPlayer = forwardRef<HostPlayerHandle, Props>(function HostPlayer({
     // mounted with a different key; live state polling must not reset its timer.
   }, [videoId, startSeconds, listenSeconds, songKey, savedPosition, onReady, onPlaybackChange, onPlaybackBlocked, onExpired, onError]);
 
-  return <div className={concealVideo ? 'host-video host-video--concealed' : 'host-video'}>
-    <div className="video" ref={container} inert={concealVideo} aria-label="YouTube плеер" />
-    {concealVideo && <span className="host-video__label">YouTube · Видео скрыто</span>}
+  return <div className={concealVideo ? `${videoStyles["host-video"]} ${videoStyles["host-video--concealed"]}` : videoStyles["host-video"]}>
+    <div className={layoutStyles.video} ref={container} inert={concealVideo} aria-label="YouTube плеер"
+      data-testid="host-video" data-concealed={concealVideo} />
+    {concealVideo && <span className={videoStyles["host-video__label"]}>YouTube · Видео скрыто</span>}
   </div>;
 });
 export default HostPlayer;

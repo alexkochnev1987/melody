@@ -1,0 +1,271 @@
+:where(.ai-box) {
+  padding: 18px;
+  border: 1px solid #7670a2;
+  background: #242138;
+  border-radius: 14px;
+  margin: 20px 0;
+}
+
+.ai-heading {
+  font-weight: 800;
+  color: #d0c3ff;
+}
+
+:where(.ai-box) p {
+  margin: 10px 0;
+}
+
+.hint {
+  composes: hint from global;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.search-link {
+  color: var(--color-accent);
+  display: inline-block;
+  margin: 4px 0;
+}
+
+.field-error {
+  color: var(--color-error);
+  font-size: 13px;
+}
+
+.verified {
+  color: var(--color-accent);
+  font-size: 14px;
+}
+
+.shell {
+  composes: shell from global;
+}
+
+/* Screen modules override these layout defaults regardless of CSS chunk order. */
+:where(.shell) {
+  max-width: 1280px;
+  margin: auto;
+  padding: 0 28px 60px;
+}
+
+header:where(.header) {
+  height: 88px;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  border-bottom: 1px solid #292a39;
+  margin-bottom: 48px;
+}
+
+.brand {
+  composes: brand from global;
+  font-size: 27px;
+  font-weight: 800;
+  letter-spacing: -1.3px;
+}
+
+.brand-icon,
+.brand-dot {
+  color: var(--color-accent);
+}
+
+.brand-icon {
+  margin-right: 8px;
+}
+
+.tag {
+  composes: tag from global;
+  font-size: 11px;
+  letter-spacing: 2px;
+  color: #85869a;
+}
+
+.text-button {
+  composes: text-button from global;
+  width: auto;
+  min-height: auto;
+  background: none;
+  color: var(--color-accent);
+  padding: 5px;
+  margin-left: auto;
+}
+
+.eyebrow {
+  composes: eyebrow from global;
+  color: var(--color-accent);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 2px;
+}
+
+.stack {
+  composes: stack from global;
+  display: grid;
+  gap: 18px;
+}
+
+:where(.panel) {
+  background: var(--color-surface);
+  border: 1px solid #303141;
+  border-radius: 20px;
+  padding: 28px;
+}
+
+:where(.panel) h2 {
+  margin: 10px 0 16px;
+  font-size: 24px;
+  letter-spacing: -.7px;
+}
+
+.muted {
+  composes: muted from global;
+  color: var(--color-text-muted);
+  line-height: 1.5;
+}
+
+:where(.panel) > button {
+  margin-top: 10px;
+}
+
+.notice {
+  composes: notice from global;
+  background: #632d38;
+  border: 1px solid #ff8e9b;
+  padding: 15px;
+  border-radius: 10px;
+  margin-bottom: 20px;
+}
+
+.video {
+  composes: video from global;
+  aspect-ratio: 16/9;
+  background: #000;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.video iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.display-link {
+  composes: display-link from global;
+  color: var(--color-accent);
+  display: block;
+  margin-top: 18px;
+}
+
+@media (max-width:750px) {
+  :where(.shell) {
+    padding: 0 16px 40px;
+  }
+  header:where(.header) {
+    margin-bottom: 24px;
+    height: 72px;
+  }
+  :where(.panel) {
+    padding: 20px;
+  }
+  .tag {
+    display: none;
+  }
+}
+
+/* Other layout modules use the composed names as context for their scoped rules. */
+.admin-link {
+  composes: admin-link from global;
+  margin: 0 0 0 auto;
+}
+
+.admin-shell header .brand {
+  text-decoration: none;
+  color: var(--color-text);
+}
+
+.header-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.header-actions button {
+  width: auto;
+  white-space: nowrap;
+}
+
+@media (max-width:750px) {
+  .header-actions span {
+    display: none;
+  }
+}
+
+@media (max-width: 750px) {
+  :where(.shell) {
+    padding-left: 12px;
+    padding-right: 12px;
+    padding-bottom: max(28px,env(safe-area-inset-bottom));
+  }
+  :where(.shell) > header {
+    gap: 8px;
+  }
+  :where(.shell) > header .brand {
+    font-size: 23px;
+    flex-shrink: 0;
+  }
+  :where(.panel) {
+    padding: 14px;
+    min-width: 0;
+  }
+  :where(.panel),
+  .stack {
+    min-width: 0;
+  }
+}
+
+@media (max-width: 750px) {
+  :where(.shell) > header {
+    height: auto;
+    min-height: 72px;
+    flex-wrap: wrap;
+    padding-block: 12px;
+  }
+  .header-actions {
+    min-width: 0;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+  .header-actions button {
+    white-space: normal;
+  }
+}
+
+@media (max-width: 750px) {
+  :where(.shell:not(:global(.player-shell))) {
+    overflow-wrap: anywhere;
+  }
+  :where(.shell:not(:global(.player-shell))) > header {
+    margin-bottom: 20px;
+  }
+  :where(.shell:not(:global(.player-shell))) > header > .tag {
+    display: none;
+  }
+  :where(.shell:not(:global(.player-shell))) > header > .display-link {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+  }
+}
+
+@media (max-width: 350px) {
+  :where(.shell:not(:global(.player-shell))) > header {
+    gap: 6px;
+  }
+  :where(.shell:not(:global(.player-shell))) > header .brand {
+    font-size: 21px;
+  }
+}

@@ -54,7 +54,7 @@ export async function testRoomTransport(browser, origin) {
       if (autoReady) ws.send(JSON.stringify({ type: 'ready' }));
     });
     await page.goto(origin + '/?room=' + room);
-    const scoreLabel = page.locator('.player-screen__stat').first();
+    const scoreLabel = page.getByText('Твои очки', { exact: true }).locator('..');
     const expectScore = value => scoreLabel.getByText(String(value), { exact: true }).waitFor({ timeout: 8000 });
     await expectScore(300);
     await until(() => sockets.length === 1 && gets >= 2, 'Initial subscription and snapshot did not complete');

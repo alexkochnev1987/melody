@@ -56,3 +56,25 @@ select[data-density="compact"] {
   padding: 8px 10px;
   min-width: 0;
 }
+
+label {
+  display: block;
+  color: var(--color-text-label);
+  margin-top: 12px;
+  font-size: 14px;
+}
+
+button,
+input,
+select,
+textarea {
+  max-width: 100%;
+}
+
+button,
+a,
+input,
+select,
+textarea {
+  touch-action: manipulation;
+}

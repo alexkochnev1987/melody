@@ -4,6 +4,7 @@ import { musicKey, type CategorySuggestion } from '@/lib/ai-game/categories';
 import { editableCategorySchema, type EditableCategory } from '@/lib/ai-game/game-metadata';
 import { categoryTarget, countCategory, type CategoryJob, type EditorTrack } from '@/lib/ai-game/manual-generation';
 import styles from './manual-generation-panel.module.css';
+import layoutStyles from '../components/ui/layout.module.css';
 
 type Props = {
   brief: string;
@@ -69,11 +70,11 @@ export default function ManualGenerationPanel({ brief, categories, songs, busy, 
     }
     resetForm();
   }
-  return <section className={`ai-box ${styles.panel}`} aria-label="Подбор песен с AI" aria-busy={busy}>
-    <p className="hint">AI оценивает, насколько легко узнать новые песни. Если оценки нет, используются баллы категории в пределах 10–100.</p>
+  return <section className={`${layoutStyles["ai-box"]} ${styles.panel}`} aria-label="Подбор песен с AI" aria-busy={busy}>
+    <p className={layoutStyles.hint}>AI оценивает, насколько легко узнать новые песни. Если оценки нет, используются баллы категории в пределах 10–100.</p>
     <fieldset className={styles.fields} disabled={busy}>
-    <h2 className="ai-heading">✦ Подбор песен с AI</h2>
-    <p className="muted">Опиши музыку для всей игры, выбери категории и наполни их песнями. Проверенные видео получат подсказки автоматически.</p>
+    <h2 className={layoutStyles["ai-heading"]}>✦ Подбор песен с AI</h2>
+    <p className={layoutStyles.muted}>Опиши музыку для всей игры, выбери категории и наполни их песнями. Проверенные видео получат подсказки автоматически.</p>
     <label>Общий музыкальный запрос
       <textarea maxLength={500} value={brief} onChange={e => onBrief(e.target.value)} placeholder="Например, знакомые хиты 1990–2010-х для компании 30–50 лет" />
     </label>
@@ -84,23 +85,23 @@ export default function ManualGenerationPanel({ brief, categories, songs, busy, 
       <button type="button" className="secondary" disabled={busy || !validBrief || !Number.isInteger(suggestionCount) || suggestionCount < 1 || suggestionCount > 10}
         onClick={() => onSuggest(suggestionCount, (values, missing) => { setSuggestions(values); setSuggestionNote(missing ? 'Получено ' + values.length + ' вариантов; не хватило ' + missing + '.' : 'Выбери понравившиеся категории.'); })}>Предложить категории</button>
     </div>
-    {suggestionNote && <p className="hint" role="status">{suggestionNote}</p>}
+    {suggestionNote && <p className={layoutStyles.hint} role="status">{suggestionNote}</p>}
     {suggestions.length > 0 && <div className={styles.categories}>
       {suggestions.map(suggestion => <article className={styles.category} key={suggestion.title}>
-        <strong>{suggestion.title}</strong><p className="muted">{suggestion.musicBrief}</p>
+        <strong>{suggestion.title}</strong><p className={layoutStyles.muted}>{suggestion.musicBrief}</p>
         <button type="button" className="secondary" disabled={busy || categories.length >= 100} onClick={() => addSuggestion(suggestion)}>+ Выбрать</button>
       </article>)}
     </div>}
     <h3>Категории игры</h3>
-    <p className="hint">Отметь категории для наполнения. Количество — целевое число песен; уже добавленные не будут повторно генерироваться.</p>
-    {categories.length === 0 && <p className="muted">Категорий пока нет. Выбери предложенные или добавь свою.</p>}
+    <p className={layoutStyles.hint}>Отметь категории для наполнения. Количество — целевое число песен; уже добавленные не будут повторно генерироваться.</p>
+    {categories.length === 0 && <p className={layoutStyles.muted}>Категорий пока нет. Выбери предложенные или добавь свою.</p>}
     <div className={styles.categories}>
       {categories.map(category => {
         const currentCount = countCategory(songs, category.title);
         const target = categoryTarget(category, songs);
         return <article className={styles.category} key={musicKey(category.title)}>
           <label className={styles.categorySelect}><input type="checkbox" checked={selected.includes(musicKey(category.title))} onChange={e => toggle(category.title, e.target.checked)} /><span><strong>{category.title}</strong><small>{currentCount} песен · добавить {Math.max(0, target - currentCount)}</small></span></label>
-          {category.musicBrief && <p className="muted">{category.musicBrief}</p>}
+          {category.musicBrief && <p className={layoutStyles.muted}>{category.musicBrief}</p>}
           <div className={styles.numbers}>
             <label>Всего песен<input type="number" inputMode="numeric" min={1} max={100} value={target || ''} onChange={e => changeCategory(category, { targetCount: Number(e.target.value) })} /></label>
             <label>Баллы без оценки AI<input type="number" inputMode="numeric" min={0} max={100000} value={category.points ?? 10} onChange={e => changeCategory(category, { points: Number(e.target.value) })} /></label>
@@ -118,11 +119,11 @@ export default function ManualGenerationPanel({ brief, categories, songs, busy, 
       <summary>{editingCategory ? 'Редактирование категории' : '+ Добавить свою категорию'}</summary>
       <label>Название<input maxLength={60} value={draftTitle} onChange={e => setDraftTitle(e.target.value)} /></label>
       <label>Музыкальное описание<textarea maxLength={500} value={draftBrief} onChange={e => setDraftBrief(e.target.value)} placeholder="Жанр, эпоха, язык или тема" /></label>
-      {fieldError && <p className="field-error" role="alert">{fieldError}</p>}
+      {fieldError && <p className={layoutStyles["field-error"]} role="alert">{fieldError}</p>}
       <div className={styles.buttons}><button type="button" className="secondary" onClick={saveCategory}>{editingCategory ? 'Применить изменения' : 'Добавить категорию'}</button>{editingCategory && <button type="button" className="secondary" onClick={resetForm}>Отмена</button>}</div>
     </details>
-    <p className="hint">Выбрано категорий: {selectedCategories.length} · новых песен: {requested} · максимум 30 за один запрос к категории и 100 в игре.</p>
-    {(!validCategories || !validJobs || songs.length + requested > 100) && <p className="field-error" role="alert">Проверь количество и баллы. Уменьши число новых песен.</p>}
+    <p className={layoutStyles.hint}>Выбрано категорий: {selectedCategories.length} · новых песен: {requested} · максимум 30 за один запрос к категории и 100 в игре.</p>
+    {(!validCategories || !validJobs || songs.length + requested > 100) && <p className={layoutStyles["field-error"]} role="alert">Проверь количество и баллы. Уменьши число новых песен.</p>}
     {hintControls}
     <button type="button" disabled={busy || !validBrief || !jobs.length || !validCategories || !validJobs || songs.length + requested > 100} onClick={() => onGenerate(jobs)}>Подобрать {requested || ''} песен и подсказки</button>
     </fieldset>

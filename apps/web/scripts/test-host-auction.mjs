@@ -126,9 +126,9 @@ export async function testHostAuction(browser, origin) {
       if (width <= 750) {
         const table = host.getByRole('button', { name: 'Таблица', exact: true });
         await full(table, width, height);
-        await full(host.locator('.host-auction-setting'), width, height);
+        await full(host.getByRole('checkbox', { name: 'Играть без аукциона' }).locator('..'), width, height);
         await full(launch, width, height);
-        const area = host.locator('.host-round-body');
+        const area = host.getByTestId('round-body');
         const clue = area.locator('blockquote').filter({ hasText: hint });
         assert.ok((await clue.textContent()).includes(hint));
         const [hintBox, areaBox] = await Promise.all([clue.boundingBox(), area.boundingBox()]);
@@ -137,7 +137,7 @@ export async function testHostAuction(browser, origin) {
         await table.click();
         await host.getByRole('region', { name: 'Таблица лидеров' }).waitFor();
         await full(launch, width, height);
-        assert.equal(await host.locator('.host-ranking li').count(), 8);
+        assert.equal(await host.getByRole('list', { name: 'Рейтинг участников' }).getByRole('listitem').count(), 8);
         assert.equal(await host.getByText('Марина · 40 очков · 3 с', {exact:true}).isVisible(), true);
         assert.equal(await host.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
         assert.equal(fixture.commands.length, 0, 'Table is only a local view switch');
@@ -199,7 +199,7 @@ export async function testHostAuction(browser, origin) {
     assert.equal(await answer.count(), 0, 'Do not arm the buzzer until real playback');
     await play.click();
     await waitEnabled(answer);
-    const hostVideo = host.locator('.host-video .video');
+    const hostVideo = host.getByTestId('host-video');
     assert.equal(await hostVideo.evaluate(element => getComputedStyle(element).filter), 'none');
     await host.getByText(hostTitle, { exact: true }).waitFor();
     const playerInstances = await host.evaluate(() => window.testPlayerInstances);
@@ -214,7 +214,7 @@ export async function testHostAuction(browser, origin) {
     await host.getByRole('button', { name: /Верно · \+10/ }).click();
     assert.equal(fixture.getGame().players[0].score, 310);
     await display.getByText(hostTitle, {exact:false}).first().waitFor();
-    const revealedVideo = host.locator('.host-video:not(.host-video--concealed) .video');
+    const revealedVideo = host.getByTestId('host-video').and(host.locator('[data-concealed="false"]'));
     await revealedVideo.waitFor();
     assert.equal(await revealedVideo.evaluate(element => getComputedStyle(element).filter), 'none');
     assert.equal(await host.evaluate(() => window.testPlayerInstances), playerInstances);
@@ -338,10 +338,10 @@ export async function testHostAuction(browser, origin) {
     await tv.getByRole('button', { name: 'Начать раунд без торгов' }).click();
     await waitEnabled(tv.getByRole('button', { name: /Пауза/ }));
     await tv.getByText('YouTube · Видео скрыто').waitFor();
-    const concealedTvVideo = tv.locator('.host-video--concealed .video');
+    const concealedTvVideo = tv.getByTestId('host-video').and(tv.locator('[data-concealed="true"]'));
     assert.match(await concealedTvVideo.evaluate(element => getComputedStyle(element).filter), /blur\(/);
     const tvPlayerInstances = await tv.evaluate(() => window.testPlayerInstances);
-    assert.equal(await controlHost.locator('.host-video .video').evaluate(element => getComputedStyle(element).filter), 'none');
+    assert.equal(await controlHost.getByTestId('host-video').evaluate(element => getComputedStyle(element).filter), 'none');
     await tv.waitForFunction(() => window.testPosition > 10);
     assert.ok(sharedPlayback.getGame().playbackController, 'TV owns the playback lease');
     assert.equal(sharedPlayback.getGame().playbackActive, true);
@@ -351,6 +351,7 @@ export async function testHostAuction(browser, origin) {
     for (const [width, height] of tvSizes) {
       await tv.setViewportSize({ width, height });
       await full(tv.getByRole('button', { name: /Пауза/ }), width, height);
+      assert.equal(await tv.getByRole('main').evaluate(el => getComputedStyle(el).maxWidth), '1800px');
       assert.equal(await tv.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 1), true);
     }
     await tv.getByRole('button', { name: /Пауза/ }).click();
@@ -380,7 +381,7 @@ export async function testHostAuction(browser, origin) {
     const points = scoreDialog.getByRole('spinbutton', { name: 'Изменение баллов' });
     const apply = scoreDialog.getByRole('button', { name: 'Применить' });
     await full(apply, 320, 568);
-    const secondScore = scoreDialog.locator('.score').filter({ hasText: 'Саша' });
+    const secondScore = scoreDialog.getByRole('listitem').filter({ hasText: 'Саша' });
     await points.fill('-10');
     await apply.click();
     await secondScore.getByText('280', { exact: true }).waitFor();
@@ -395,7 +396,7 @@ export async function testHostAuction(browser, origin) {
     assert.equal(await audience.getByText(hostTitle, { exact: true }).count(), 0);
     await tv.getByRole('button', { name: /Верно · \+10/ }).click();
     await audience.getByRole('heading', { name: hostTitle, exact: true }).waitFor();
-    const tvVideo = tv.locator('.host-video:not(.host-video--concealed) .video');
+    const tvVideo = tv.getByTestId('host-video').and(tv.locator('[data-concealed="false"]'));
     await tvVideo.waitFor();
     assert.equal(await tvVideo.evaluate(element => getComputedStyle(element).filter), 'none');
     assert.equal(await tv.evaluate(() => window.testPlayerInstances), tvPlayerInstances);
@@ -418,7 +419,7 @@ export async function testHostAuction(browser, origin) {
     await wagerTv.waitForFunction(() => window.testIsPlaying === true);
     const instanceCount = await wagerTv.evaluate(() => window.testPlayerInstances);
     await wagerTv.getByText('Марина отвечает', { exact: true }).waitFor();
-    await wagerTv.locator('.host-video--concealed .video').waitFor();
+    await wagerTv.getByTestId('host-video').and(wagerTv.locator('[data-concealed="true"]')).waitFor();
     await wagerTv.waitForFunction(() => window.testIsPlaying === false);
     assert.equal(await wagerTv.evaluate(() => window.testPlayerInstances), instanceCount);
     assert.equal(tvClip.getGame().status, 'awaitingJudgment');

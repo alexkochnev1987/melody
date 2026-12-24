@@ -53,7 +53,8 @@ export async function testPlayerEntry(browser, origin) {
     await page.goto(invite);
     assert.equal((await recovery).status(), 404);
     await page.getByText(room, { exact: false }).first().waitFor();
-    assert.equal(await page.locator('.intro').isVisible(), false, 'Invite must skip the home promo');
+    assert.equal(await page.getByRole('main').evaluate(el => getComputedStyle(el).maxWidth), '440px');
+    assert.equal(await page.getByRole('heading', { name: /Узнал мелодию/ }).isVisible(), false, 'Invite must skip the home promo');
     assert.equal(await page.getByRole('button', { name: 'Создать комнату' }).isVisible(), false);
     assert.equal(await page.getByRole('textbox', { name: 'Код комнаты' }).isVisible(), false);
 
@@ -126,7 +127,8 @@ export async function testPlayerEntry(browser, origin) {
 
   await withPhone(false, async page => {
     await page.goto(origin + '/');
-    await page.locator('.intro').waitFor();
+    await page.getByRole('heading', { name: /Узнал мелодию/ }).waitFor();
+    assert.equal(await page.getByRole('main').evaluate(el => getComputedStyle(el).maxWidth), '1280px');
     await page.getByRole('button', { name: 'Создать комнату' }).waitFor();
     await page.getByRole('textbox', { name: 'Код комнаты' }).waitFor();
   });

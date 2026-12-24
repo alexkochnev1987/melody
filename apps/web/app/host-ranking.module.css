@@ -1,0 +1,67 @@
+.score {
+  composes: score from global;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  border-bottom: 1px solid #353646;
+  padding: 14px 0;
+}
+
+.score b {
+  margin-left: auto;
+  color: var(--color-accent);
+}
+
+.rank {
+  color: #9999aa;
+}
+
+.host-ranking {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.host-ranking .score {
+  gap: 8px;
+  padding: 8px;
+  min-height: 43px;
+}
+
+.host-ranking .score--bidder {
+  background: #303e2b;
+  border-radius: 8px;
+}
+
+.host-ranking .rank {
+  min-width: 20px;
+  font-variant-numeric: tabular-nums;
+}
+
+.host-ranking strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.host-ranking small {
+  display: block;
+  color: var(--color-accent);
+  font-weight: 400;
+}
+
+.host-ranking__title {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 12px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.host-ranking__title h2 {
+  font-size: 19px;
+  margin: 0 0 8px;
+}
+
+.host-ranking__title span {
+  font-size: 12px;
+}

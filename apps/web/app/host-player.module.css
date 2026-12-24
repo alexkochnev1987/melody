@@ -1,0 +1,25 @@
+.host-video {
+  composes: host-video from global;
+  position: relative;
+  overflow: hidden;
+  border-radius: 12px;
+}
+
+.host-video--concealed {
+  background: #171925;
+}
+
+.host-video--concealed :global(.video) {
+  filter: blur(28px) brightness(.42);
+  transform: scale(1.16);
+}
+
+.host-video__label {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #f0f0f6;
+  font-weight: 700;
+  pointer-events: none;
+}

@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { CREDIT_PACKS } from '@/lib/billing/catalog';
 import { LIVE_BILLING_ENDPOINT, loadLiveBalance, type LiveBalance } from '@/lib/billing/live-client';
 import { ErrorToast } from '../components/toast-provider';
+import layoutStyles from '../components/ui/layout.module.css';
+import styles from './page.module.css';
 
 export default function BillingPage() {
   const [wallet,setWallet]=useState<LiveBalance|null>(null);
@@ -56,18 +58,18 @@ export default function BillingPage() {
       setBusy(false);active.current=false;
     }
   }
-  return <main className="shell admin-shell">
-    <header><Link className="brand" href="/">♫ melody<span className="brand-dot">.</span></Link><Link className="admin-link" href="/admin">Все игры</Link></header>
-    <section className="panel" style={{maxWidth:560,margin:'0 auto'}}>
-      <span className="eyebrow">STRIPE CHECKOUT</span><h2>AI-кредиты</h2>
-      <p className="muted">Оплата настоящими деньгами через Stripe. Кредиты используются для AI-песен и проверенных подсказок.</p>
+  return <main className={`${layoutStyles.shell} ${layoutStyles["admin-shell"]}`}>
+    <header className={layoutStyles.header}><Link className={layoutStyles.brand} href="/">♫ melody<span className={layoutStyles["brand-dot"]}>.</span></Link><Link className={layoutStyles["admin-link"]} href="/admin">Все игры</Link></header>
+    <section className={`${layoutStyles.panel} ${styles.wallet}`}>
+      <span className={layoutStyles.eyebrow}>STRIPE CHECKOUT</span><h2>AI-кредиты</h2>
+      <p className={layoutStyles.muted}>Оплата настоящими деньгами через Stripe. Кредиты используются для AI-песен и проверенных подсказок.</p>
       <ErrorToast message={error}/>
       {notice&&<p role="status">{notice}</p>}
       {loading&&<p role="status">Загружаем баланс…</p>}
-      {!loading&&!wallet&&<p>{error || 'Кошелёк недоступен.'} <Link className="search-link" href="/admin">Войти в Melody</Link></p>}
+      {!loading&&!wallet&&<p>{error || 'Кошелёк недоступен.'} <Link className={layoutStyles["search-link"]} href="/admin">Войти в Melody</Link></p>}
       {wallet&&<>
         <p>Доступно: <strong>{wallet.balance} кредитов</strong></p>
-        <div className="stack">{CREDIT_PACKS.map(pack=><button type="button" className="secondary" disabled={busy||loading} key={pack.credits} onClick={()=>void buy(pack.credits)}>{pack.credits} кредитов · ${pack.cents/100}</button>)}</div>
+        <div className={layoutStyles.stack}>{CREDIT_PACKS.map(pack=><button type="button" className="secondary" disabled={busy||loading} key={pack.credits} onClick={()=>void buy(pack.credits)}>{pack.credits} кредитов · ${pack.cents/100}</button>)}</div>
       </>}
       <button type="button" className="secondary" disabled={busy||loading} onClick={refresh}>Обновить баланс</button>
     </section>

@@ -256,7 +256,7 @@ try {
     assert.equal(hintCalls,1);
     assert.equal(closed,1);
     const firstHint=page.getByRole('textbox',{name:'Подсказка к песне 1',exact:true});
-    const firstHintEditor=page.locator('.hint-editor').filter({has:firstHint});
+    const firstHintEditor=page.getByTestId('song-hint-editor').filter({has:firstHint});
     assert.equal(await firstHint.inputValue(),'Шутка 1');
     assert.equal(await firstHintEditor.getByRole('link',{name:'Источник подсказки',exact:true}).getAttribute('href'),'https://www.theguardian.com/music/2024/01/01/example');
     assert.equal(await firstHintEditor.getByRole('group',{name:/Варианты/}).count(),0);

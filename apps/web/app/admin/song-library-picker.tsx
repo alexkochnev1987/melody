@@ -6,6 +6,7 @@ import type { LibraryCursor, LibrarySong } from '@/lib/song-library';
 import { Button, Input, Select } from '../components/ui/controls';
 import { Dialog } from '../components/ui/dialog';
 import styles from './song-library-picker.module.css';
+import layoutStyles from '../components/ui/layout.module.css';
 
 type SearchRequest = { after: LibraryCursor | null };
 type SearchResult = { request: SearchRequest; songs: LibrarySong[]; nextCursor: LibraryCursor | null; error?: string };
@@ -239,7 +240,7 @@ export default function SongLibraryPicker({ selected, add, categories = [], rema
           {loading && !request.after && <p role="status">Ищем песни…</p>}
           {addError && <p role="alert">{addError}</p>}
           {!loading && result && !result.error && !result.songs.length && (
-            <p className="muted">
+            <p className={layoutStyles.muted}>
               {term || year.length === 4 || categoryFilter
                 ? 'По этому запросу песен нет. Попробуй изменить фильтры.'
                 : mine
@@ -252,7 +253,7 @@ export default function SongLibraryPicker({ selected, add, categories = [], rema
               <div className={styles.track}>
                 <strong>{song.title}</strong>
                 <span>{song.artist}</span>
-                <p className="muted">{[song.metadata.year,song.metadata.language,...(song.metadata.genres ?? [])].filter(Boolean).join(' · ')}</p>
+                <p className={layoutStyles.muted}>{[song.metadata.year,song.metadata.language,...(song.metadata.genres ?? [])].filter(Boolean).join(' · ')}</p>
               </div>
               {add && (
                 <Button

@@ -47,12 +47,12 @@ export async function testQuickHints(browser, origin) {
         return route.fulfill({ status: 400, json: { error: 'Test fixture: not creating a room' } });
       });
       await page.goto(origin + '/');
-      const picker = page.locator('.ai-box');
+      const picker = page.getByTestId('quick-song-picker');
       await picker.getByLabel('Какую музыку подбираем?').fill('Ностальгические песни для нашей вечеринки');
       await picker.getByRole('button', { name: /Сгенерировать подборку/ }).click();
       await picker.getByText('Подбираем подсказки: 0 из 4', { exact: true }).waitFor();
       await page.getByRole('button', { name: 'Создать комнату без оставшихся подсказок' }).waitFor();
-      const cards = page.locator('.song-form');
+      const cards = page.getByTestId('song-form');
       await cards.nth(2).getByRole('textbox', { name: 'Название песни 3' }).fill('Переименованная третья');
       const firstCard = cards.nth(0);
       const firstText = firstCard.getByRole('textbox', { name: 'Предыгровая подсказка к песне 1' });

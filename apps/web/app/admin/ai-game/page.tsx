@@ -9,6 +9,7 @@ import { authClient } from '@/lib/auth-client';
 import HintSourceLink from '../../components/hint-source-link';
 import WizardTrackEditor from './track-editor';
 import styles from './wizard.module.css';
+import layoutStyles from '../../components/ui/layout.module.css';
 
 type Result={draft:WizardDraft|null;warning?:string;publication?:Publication};
 class RequestError extends Error{constructor(message:string,public status:number){super(message);}}
@@ -113,19 +114,19 @@ export default function AIWizardPage(){
       router.push('/?room='+encodeURIComponent(result.publication.room));
     }
   }
-  return <main className="shell admin-shell">
-    <header><Link className="brand" href="/">♫ melody<span className="brand-dot">.</span></Link><Link className="admin-link" href="/admin">Все игры</Link></header>
-    <div className={styles.head}><span className="eyebrow">AI-КОНСТРУКТОР</span><h1>Создай музыкальную игру</h1><p className="muted">От общей идеи к готовому набору. Черновик хранится отдельно от ручного редактора.</p></div>
+  return <main className={`${layoutStyles.shell} ${layoutStyles["admin-shell"]}`}>
+    <header className={layoutStyles.header}><Link className={layoutStyles.brand} href="/">♫ melody<span className={layoutStyles["brand-dot"]}>.</span></Link><Link className={layoutStyles["admin-link"]} href="/admin">Все игры</Link></header>
+    <div className={styles.head}><span className={layoutStyles.eyebrow}>AI-КОНСТРУКТОР</span><h1>Создай музыкальную игру</h1><p className={layoutStyles.muted}>От общей идеи к готовому набору. Черновик хранится отдельно от ручного редактора.</p></div>
     {loading&&<p role="status">Загружаем черновик…</p>}
     <ErrorToast message={error} />
     {error&&draft&&<button className="secondary" disabled={busy} onClick={()=>perform(load)}>Обновить черновик</button>}
     {note&&<p className={styles.status} role="status">{note}</p>}
     {loginNeeded&&<button onClick={()=>perform(async()=>{await authClient.signIn.social({provider:'google',callbackURL:'/admin/ai-game'});})}>Войти через Google</button>}
     {!loading&&!available&&!loginNeeded&&<Link href="/admin">Вернуться к ручному редактору</Link>}
-    {publication&&<section className="panel"><h2>Игра сохранена</h2><p>Набор доступен в твоей коллекции.</p><Link className="search-link" href="/admin">Открыть мои игры</Link>{publication.room&&publication.token&&<button className="secondary" onClick={()=>{localStorage.setItem('melody-session',JSON.stringify({room:publication.room,token:publication.token,role:'host'}));router.push('/?room='+encodeURIComponent(publication.room!));}}>Открыть созданную комнату</button>}</section>}
-    {available&&!draft&&<section className="panel"><h2>Новая игра с AI</h2><p className="muted">На аккаунт можно создать один активный AI-черновик.</p><button disabled={busy} onClick={()=>perform(async()=>receive(await request({action:'create'})))}>Создать AI-черновик</button></section>}
+    {publication&&<section className={layoutStyles.panel}><h2>Игра сохранена</h2><p>Набор доступен в твоей коллекции.</p><Link className={layoutStyles["search-link"]} href="/admin">Открыть мои игры</Link>{publication.room&&publication.token&&<button className="secondary" onClick={()=>{localStorage.setItem('melody-session',JSON.stringify({room:publication.room,token:publication.token,role:'host'}));router.push('/?room='+encodeURIComponent(publication.room!));}}>Открыть созданную комнату</button>}</section>}
+    {available&&!draft&&<section className={layoutStyles.panel}><h2>Новая игра с AI</h2><p className={layoutStyles.muted}>На аккаунт можно создать один активный AI-черновик.</p><button disabled={busy} onClick={()=>perform(async()=>receive(await request({action:'create'})))}>Создать AI-черновик</button></section>}
     {draft&&local&&<>
-      <section className="panel" aria-busy={busy}>
+      <section className={layoutStyles.panel} aria-busy={busy}>
         <fieldset className={styles.fields} disabled={busy}>
           <h2>1. Идея игры</h2>
           <label>Название<input value={local.title} maxLength={100} onChange={e=>edit({title:e.target.value})}/></label>
@@ -135,7 +136,7 @@ export default function AIWizardPage(){
             <strong>AI уточняет детали</strong>
             {local.dialogue.questions.map((q,i)=><label key={i}>{q}<textarea maxLength={300} value={answers[i]??''} onChange={e=>setAnswers(old=>old.map((a,j)=>j===i?e.target.value:a))}/></label>)}
             <button disabled={dirty||!answers.some(a=>a.trim())} onClick={()=>perform(async()=>receive(await request({action:'refine',...identity(draft),answers})))}>Сформировать итоговый запрос</button>
-            <p className="hint">Можно пропустить вопросы и перейти к категориям.</p>
+            <p className={layoutStyles.hint}>Можно пропустить вопросы и перейти к категориям.</p>
           </div>}
           <div className={styles.numbers}>
             <label>Количество категорий<input type="number" min={1} max={10} value={local.categoryCount||''} onChange={e=>edit({categoryCount:Number(e.target.value)})}/></label>
@@ -143,7 +144,7 @@ export default function AIWizardPage(){
           </div>
           <button disabled={!valid||!canSuggestCategories(local)||local.tracks.length>0} onClick={()=>perform(()=>withSaved('categories'))}>{local.categories.length?'Предложить категории заново':'Предложить категории'}</button>
           <h2>2. Структура игры</h2>
-          <p className="hint">Категорий: {local.categories.length} · песен: {total} из 100</p>
+          <p className={layoutStyles.hint}>Категорий: {local.categories.length} · песен: {total} из 100</p>
           <div className={styles.grid}>{local.categories.map((category,index)=><article className={styles.category} key={category.id??index}>
             <label>Название категории<input value={category.title} maxLength={60} onChange={e=>editCategory(index,{title:e.target.value})}/></label>
             <label>Музыкальное описание<textarea value={category.musicBrief} maxLength={500} onChange={e=>editCategory(index,{musicBrief:e.target.value})}/></label>
@@ -160,11 +161,11 @@ export default function AIWizardPage(){
           </details>
           <button className="secondary" disabled={!dirty||!valid} onClick={()=>perform(async()=>{await save();setNote('Черновик сохранён.');})}>Сохранить черновик</button>
           <button disabled={!valid||!local.title.trim()||!canSuggestCategories(local)||!local.categories.length||(!dirty&&local.confirmed)} onClick={()=>perform(()=>withSaved('confirm'))}>{!dirty&&local.confirmed?'Структура подтверждена':'Подтвердить структуру'}</button>
-          {!valid&&<p className="field-error">Проверь названия, количество и баллы.</p>}
+          {!valid&&<p className={layoutStyles["field-error"]}>Проверь названия, количество и баллы.</p>}
         </fieldset>
-        <p className="hint">{dirty?'Есть несохранённые изменения.':'Черновик сохранён в базе данных.'}</p>
+        <p className={layoutStyles.hint}>{dirty?'Есть несохранённые изменения.':'Черновик сохранён в базе данных.'}</p>
       </section>
-      <section className="panel" aria-busy={busy}>
+      <section className={layoutStyles.panel} aria-busy={busy}>
         <h2>3. Наполнение игры</h2>
         <div className={styles.metrics}><span><strong>{local.tracks.length}/{total}</strong> песен</span><span><strong>{hintsReady}/{total}</strong> подсказок</span><span><strong>{local.calls}/{MAX_WIZARD_CALLS}</strong> AI-шагов</span></div>
         <progress className={styles.progress} max={Math.max(total*2,1)} value={Math.min(total*2,local.tracks.length+hintsReady)}/>
@@ -172,8 +173,8 @@ export default function AIWizardPage(){
         <div className={styles.fields}>
           <button disabled={busy||dirty||!nextWizardStep(local)} onClick={()=>perform(generate)}>{local.tracks.length?'Продолжить генерацию':'Начать генерацию'}</button>
           {busy&&progress&&<button className="secondary" onClick={()=>{pause.current=true;setNote('Останавливаемся после текущего шага…');}}>Остановить после шага</button>}
-          <p className="hint">Для новых песен AI оценивает сложность от 10 до 100 баллов. Для каждой песни AI готовит одну подсказку по источнику. Проверь её перед игрой.</p>
-          <p className="hint">Каждый готовый пакет сохраняется. Можно закрыть страницу и продолжить позже. Общий лимит аккаунта — 10 AI-запросов в час.</p>
+          <p className={layoutStyles.hint}>Для новых песен AI оценивает сложность от 10 до 100 баллов. Для каждой песни AI готовит одну подсказку по источнику. Проверь её перед игрой.</p>
+          <p className={layoutStyles.hint}>Каждый готовый пакет сохраняется. Можно закрыть страницу и продолжить позже. Общий лимит аккаунта — 10 AI-запросов в час.</p>
         </div>
         {local.categories.filter(c=>c.id).map(c=>{
           const tracks=local.tracks.filter(t=>t.categoryId===c.id);
@@ -183,10 +184,10 @@ export default function AIWizardPage(){
               {tracks.map(t=><article className={styles.category} key={t.id}>
                 {editing?.trackId===t.id?<WizardTrackEditor track={t} points={c.points} busy={busy} onCancel={()=>setEditing(null)} onSave={track=>perform(async()=>{receive(await request({action:'editTrack',...identity(draft),trackId:t.id,track}));setEditing(null);})}/>:<>
                   <strong>{t.title} — {t.artist}</strong>
-                  <span className={t.youtubeId?'hint':'field-error'}>{t.verification==='verified'?'YouTube проверен по метаданным':t.youtubeId?'Видео добавлено вручную — проверь':'Видео не найдено'} · {t.points} баллов · начало {t.startSeconds} сек.</span>
+                  <span className={t.youtubeId ? layoutStyles.hint : layoutStyles["field-error"]}>{t.verification==='verified'?'YouTube проверен по метаданным':t.youtubeId?'Видео добавлено вручную — проверь':'Видео не найдено'} · {t.points} баллов · начало {t.startSeconds} сек.</span>
                   {t.introHint&&<p>{t.introHint}</p>}
                   {t.hints.length === 1 && t.introHint === t.hints[0] && <HintSourceLink url={t.hintSourceUrl} />}
-                  {t.youtubeId&&<a className="search-link" href={'https://www.youtube.com/watch?v='+t.youtubeId+'&t='+t.startSeconds+'s'} target="_blank" rel="noreferrer">▶ Проверить видео</a>}
+                  {t.youtubeId&&<a className={layoutStyles["search-link"]} href={'https://www.youtube.com/watch?v='+t.youtubeId+'&t='+t.startSeconds+'s'} target="_blank" rel="noreferrer">▶ Проверить видео</a>}
                   <div className={styles.numbers}><button className="secondary" onClick={()=>setEditing({categoryId:c.id!,trackId:t.id})}>Изменить</button><button className="secondary" onClick={()=>{if(window.confirm('Удалить эту песню?'))void perform(async()=>receive(await request({action:'removeTrack',...identity(draft),trackId:t.id})));}}>Удалить</button></div>
                   <button className="secondary" disabled={local.calls>=MAX_WIZARD_CALLS-1} onClick={()=>perform(async()=>receive(await request({action:'refreshHint',...identity(draft),trackId:t.id})))}>{t.introHint ? 'Перегенерировать подсказку' : 'Найти подсказку'}</button>
                   <button className="secondary" disabled={local.calls>=MAX_WIZARD_CALLS-1} onClick={()=>{if(window.confirm('Подобрать другую песню? Текущая останется, если замена не найдена.'))void perform(async()=>receive(await request({action:'replaceTrack',...identity(draft),trackId:t.id})));}}>Заменить песню с AI</button>
@@ -198,13 +199,13 @@ export default function AIWizardPage(){
           </details>;
         })}
       </section>
-      <section className="panel"><h2>4. Проверка и публикация</h2>
-        {problems.length>0&&<div className={styles.status}>{problems.map(p=><p className="field-error" key={p}>{p}</p>)}</div>}
+      <section className={layoutStyles.panel}><h2>4. Проверка и публикация</h2>
+        {problems.length>0&&<div className={styles.status}>{problems.map(p=><p className={layoutStyles["field-error"]} key={p}>{p}</p>)}</div>}
         <fieldset className={styles.fields} disabled={busy||dirty}>
-          {warnings.length>0&&<div className={styles.status}>{warnings.map(w=><p className="hint" key={w}>{w}</p>)}</div>}
+          {warnings.length>0&&<div className={styles.status}>{warnings.map(w=><p className={layoutStyles.hint} key={w}>{w}</p>)}</div>}
           <button className="secondary" disabled={problems.length>0||warnings.length>0||local.calls>=MAX_WIZARD_CALLS} onClick={()=>perform(async()=>receive(await request({action:'review',...identity(draft)})))}>{local.review?'Повторить AI-проверку':'Проверить качество игры с AI'}</button>
           {local.review&&<div className={styles.status}><strong>AI-ревью</strong><p>{local.review.summary}</p>{local.review.issues.map((issue,i)=><p key={i}>{issue.severity==='warning'?'Замечание: ':'Совет: '}{issue.trackId?local.tracks.find(t=>t.id===issue.trackId)?.title+' — ':''}{issue.message}</p>)}</div>}
-          {!local.review&&<p className="hint">AI-проверка необязательна. Игру можно сохранить после самостоятельной проверки{warnings.length?' даже с неполным наполнением':''}.</p>}
+          {!local.review&&<p className={layoutStyles.hint}>AI-проверка необязательна. Игру можно сохранить после самостоятельной проверки{warnings.length?' даже с неполным наполнением':''}.</p>}
           <label className={styles.check}><input type="checkbox" checked={ack} onChange={e=>setAck(e.target.checked)}/>Я проверил песни, видео, начало воспроизведения и подсказки{local.review?' и ознакомился с AI-ревью':''}.{readiness?.missingVideos?' Я согласен сохранить игру без песен, для которых не найдено видео.':''}</label>
           <button disabled={problems.length>0||!ack} onClick={()=>perform(()=>publish(false))}>Сохранить готовую игру</button>
           <button className="secondary" disabled={problems.length>0||!ack} onClick={()=>perform(()=>publish(true))}>Сохранить и создать комнату</button>

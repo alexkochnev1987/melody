@@ -17,6 +17,13 @@ import RoundResult from './round-result';
 import HostRanking from './host-ranking';
 import HintSourceLink from './components/hint-source-link';
 import { ErrorToast } from './components/toast-provider';
+import layoutStyles from './components/ui/layout.module.css';
+import pageStyles from './page.module.css';
+import playerStyles from './player-screen.module.css';
+import hostStyles from './host-layout.module.css';
+import displayStyles from './display-layout.module.css';
+import rankingStyles from './host-ranking.module.css';
+import hintStyles from './components/ui/hint-editor.module.css';
 
 type DraftSong = { draftId: number; hintRevision: number; hintEdited?: boolean; hintSourceUrl?: string; title: string; artist: string; youtubeId: string; points: number; category: string; hints: string[]; introHint?: string; candidateId?: string; videoTitle?: string; channel?: string; verification?: 'verified' | 'unavailable' | 'missing' };
 type Session = { room: string; token: string; playerId?: string; role: 'host' | 'player' | 'display'; recoveryCode?: string };
@@ -588,9 +595,9 @@ export default function Home() {
   }
 
   const recoveryByCode = (
-    <details className="room-recover-by-code">
+    <details className={pageStyles["room-recover-by-code"]}>
       <summary>{shortEntry ? 'Вернуться по коду восстановления' : 'Есть личный код восстановления?'}</summary>
-      <p className="muted">Если приватная вкладка закрылась или ты сменил телефон, введи код, который сохранил во время игры.</p>
+      <p className={layoutStyles.muted}>Если приватная вкладка закрылась или ты сменил телефон, введи код, который сохранил во время игры.</p>
       <label>Личный код восстановления
         <input autoComplete="off" autoCapitalize="characters" spellCheck={false}
           maxLength={18} placeholder="XXXX-XXXX-XXXX"
@@ -605,11 +612,11 @@ export default function Home() {
     </details>
   );
   const joinPanel = (
-    <section className={`panel${shortEntry ? ' invite-entry__card' : ''}`}>
-      <span className="eyebrow">{shortEntry ? (useDifferentCode ? 'ВХОД В ИГРУ' : `КОМНАТА ${invitedRoom}`) : 'ДЛЯ ИГРОКОВ'}</span>
+    <section className={`${layoutStyles.panel}${shortEntry ? ` ${pageStyles["invite-entry__card"]}` : ''}`}>
+      <span className={layoutStyles.eyebrow}>{shortEntry ? (useDifferentCode ? 'ВХОД В ИГРУ' : `КОМНАТА ${invitedRoom}`) : 'ДЛЯ ИГРОКОВ'}</span>
       <h2>{shortEntry ? 'Войти в игру' : 'Присоединиться'}</h2>
-      {returning && <div className="restore-room-card" role="status">
-        <span className="restore-room-card__label">ТВОЁ МЕСТО СОХРАНЕНО</span>
+      {returning && <div className={pageStyles["restore-room-card"]} role="status">
+        <span className={pageStyles["restore-room-card__label"]}>ТВОЁ МЕСТО СОХРАНЕНО</span>
         <strong>С возвращением, {returning.name}!</strong>
         <p>Комната {returning.room} · {returning.score} очков</p>
         <button type="button" disabled={busy || redeemingRecovery} onClick={() => enter({
@@ -617,7 +624,7 @@ export default function Home() {
           playerId: returning.playerId, role: 'player',
         })}>Вернуться в игру</button>
       </div>}
-      {checkingRecovery && !returning && <p className="muted restore-room-checking" role="status">
+      {checkingRecovery && !returning && <p className={`${layoutStyles.muted} ${pageStyles["restore-room-checking"]}`} role="status">
         Проверяем, осталось ли твоё место в комнате…
       </p>}
       <form onSubmit={event => { event.preventDefault(); void join(); }}>
@@ -637,12 +644,12 @@ export default function Home() {
           <button type="submit" disabled={!canJoin}>{shortEntry ? 'Войти' : 'Войти как новый игрок'}</button>
         </>}
       </form>
-      {returning && !shortEntry && <p className="hint">Ты уже участник этой комнаты. Вернись, чтобы сохранить свой счёт и ставки.</p>}
+      {returning && !shortEntry && <p className={layoutStyles.hint}>Ты уже участник этой комнаты. Вернись, чтобы сохранить свой счёт и ставки.</p>}
       {!shortEntry && recoveryByCode}
     </section>
   );
   const roundStatus = session && state && (
-    <div className="status" role={session.role === 'display' ? 'status' : undefined}>
+    <div className={pageStyles.status} role={session.role === 'display' ? 'status' : undefined}>
       {clipPending ? 'Фрагмент закончился' : state.status === 'lobby' ? (state.auctionEnabled ? (state.skipAuction ? 'Выберите песню без торгов' : 'Выберите песню для аукциона') : 'Ждём игроков')
         : state.status === 'bidding' ? 'Торги открыты — делайте ставки!'
         : state.status === 'selected' ? (state.skipAuction && !state.currentBid ? 'Раунд без торгов — ведущий готовит музыку' : 'Торги закрыты — ведущий готовит музыку')
@@ -660,8 +667,8 @@ export default function Home() {
     </div>
   );
   const scoreEditor = state && (
-    <section className="panel" id="host-score-editor">
-      <span className="eyebrow">КОРРЕКТИРОВКА</span>
+    <section className={layoutStyles.panel} id="host-score-editor">
+      <span className={layoutStyles.eyebrow}>КОРРЕКТИРОВКА</span>
       <h2>Изменить счёт</h2>
       <select aria-label="Игрок для изменения счёта" value={adjustmentPlayer}
         onChange={event => (controlsDisplay ? setScorePlayerId : setAwardTo)(event.target.value)}>
@@ -670,7 +677,7 @@ export default function Home() {
       </select>
       <input aria-label="Изменение баллов" type="number" step={1} value={adjustment}
         onChange={event => setAdjustment(event.target.value)} />
-      {controlsDisplay && <p className="hint">Введите 10, чтобы добавить 10 очков, или -10, чтобы снять 10 очков.</p>}
+      {controlsDisplay && <p className={layoutStyles.hint}>Введите 10, чтобы добавить 10 очков, или -10, чтобы снять 10 очков.</p>}
       <button className="secondary"
         disabled={busy || !connected || !adjustmentPlayer || (controlsDisplay && (!Number.isSafeInteger(scoreDelta) || scoreDelta === 0))}
         onClick={() => void command({ type: 'adjust', playerId: adjustmentPlayer, delta: scoreDelta, reason: 'Ручная корректировка ведущим' })}>
@@ -678,57 +685,57 @@ export default function Home() {
       </button>
     </section>
   );
-  return <main className={`shell${session?.role === 'player' ? ' player-shell' : ''}${playerAuction ? ' player-shell--auction' : ''}${shortEntry ? ' invite-shell' : ''}${session?.role === 'display' ? ' display-shell' : ''}`}>
-    <header>
+  return <main className={`${layoutStyles.shell}${session?.role === 'player' ? ` ${playerStyles["player-shell"]}` : ''}${playerAuction ? ` ${playerStyles["player-shell--auction"]}` : ''}${shortEntry ? ` ${pageStyles["invite-shell"]}` : ''}${session?.role === 'display' ? ` ${displayStyles["display-shell"]}` : ''}`}>
+    <header className={layoutStyles.header}>
       {shortEntry
-        ? <Link href="/" className="brand" onNavigate={clearInvite}><span className="brand-icon">♫</span> melody<span className="brand-dot">.</span></Link>
-        : <div className="brand"><span className="brand-icon">♫</span> melody<span className="brand-dot">.</span></div>}
-      {shortEntry ? <span className="eyebrow invite-shell__label">ПРИГЛАШЕНИЕ</span> : <>
-        <span className="tag">ИГРА ДЛЯ СВОИХ</span>
-        <a className="display-link admin-link" href="/admin#my-rooms">Мои комнаты</a>
-        {session?.role !== 'player' && <a className="display-link profile-link" href="/profile">Моя статистика</a>}
+        ? <Link href="/" className={layoutStyles.brand} onNavigate={clearInvite}><span className={layoutStyles["brand-icon"]}>♫</span> melody<span className={layoutStyles["brand-dot"]}>.</span></Link>
+        : <div className={layoutStyles.brand}><span className={layoutStyles["brand-icon"]}>♫</span> melody<span className={layoutStyles["brand-dot"]}>.</span></div>}
+      {shortEntry ? <span className={`${layoutStyles.eyebrow} ${pageStyles["invite-shell__label"]}`}>ПРИГЛАШЕНИЕ</span> : <>
+        <span className={layoutStyles.tag}>ИГРА ДЛЯ СВОИХ</span>
+        <a className={`${layoutStyles["display-link"]} ${layoutStyles["admin-link"]}`} href="/admin#my-rooms">Мои комнаты</a>
+        {session?.role !== 'player' && <a className={`${layoutStyles["display-link"]} ${pageStyles["profile-link"]}`} href="/profile">Моя статистика</a>}
       </>}
       {session?.role === 'display' && state &&
-        <button type="button" className="secondary display-score-button" onClick={() => {
+        <button type="button" className={`secondary ${displayStyles["display-score-button"]}`} onClick={() => {
           setError('');
           displayScoreDialog.current?.showModal();
         }}>Счёт</button>}
-      {playerReadyToView && <button type="button" className="player-shell__view-toggle" onClick={() => setPlayerTableOpen(open => !open)}>
+      {playerReadyToView && <button type="button" className={playerStyles["player-shell__view-toggle"]} onClick={() => setPlayerTableOpen(open => !open)}>
         {playerTableOpen ? '← К игре' : 'Таблица →'}
       </button>}
       {session?.role === 'player'
         ? <PlayerMenu name={playerName ?? 'Игрок'} room={session.room}
             confirmExit={!roomMissing && (!state || (state.status !== 'lobby' && state.status !== 'finished'))} onExit={stop} />
-        : session && <button className="text-button" onClick={stop}>Выйти</button>}
+        : session && <button className={layoutStyles["text-button"]} onClick={stop}>Выйти</button>}
     </header>
-    {error && !hostAuction && <div className="notice" role="alert">{error}</div>}
+    {error && !hostAuction && <div className={layoutStyles.notice} role="alert">{error}</div>}
 
-    {!session ? shortEntry ? <div className="invite-entry">
+    {!session ? shortEntry ? <div className={pageStyles["invite-entry"]}>
         {joinPanel}
-        <button type="button" className="invite-entry__switch" disabled={busy || redeemingRecovery} onClick={switchEntryCode}>
+        <button type="button" className={pageStyles["invite-entry__switch"]} disabled={busy || redeemingRecovery} onClick={switchEntryCode}>
           {useDifferentCode ? 'Вернуться к приглашению' : 'Ввести другой код'}
         </button>
         {recoveryByCode}
-      </div> : <div className="home-grid"><section className="intro"><div className="eyebrow">МУЗЫКА · ДРУЗЬЯ · АЗАРТ</div><h1>Узнал мелодию?<br/><em>Жми первым.</em></h1><p>Соберите свою компанию, включите любимые песни и проверьте, кто узнает хит с первых нот.</p><div className="vinyl" aria-hidden="true"><div>♫</div></div></section>
-      <div className="stack">{joinPanel}
-      <section className="panel"><span className="eyebrow">ДЛЯ ВЕДУЩЕГО</span><h2>Создать игру</h2><p className="muted">Добавь песни и назначь баллы за правильный ответ.</p>
-      <div className="ai-box"><div className="ai-heading">✦ Подборка с AI</div><p className="muted">Опиши вечеринку — AI найдёт песни и ссылки, а YouTube проверит видео одним запросом.</p><label>Какую музыку подбираем?<textarea value={aiPrompt} onChange={e => setAiPrompt(e.target.value)} maxLength={500} placeholder="Например: танцевальные хиты 2000-х для вечеринки" /></label><label>Количество песен<input type="number" min="1" max="30" value={aiCount || ''} aria-invalid={invalidAiCount} aria-describedby={invalidAiCount ? 'ai-count-error' : undefined} onChange={e => setAiCount(Number(e.target.value))} /></label>{invalidAiCount && <p id="ai-count-error" className="field-error" role="alert">Можно выбрать от 1 до 30 песен.</p>}<button className="secondary" disabled={busy || hintBusy || aiPrompt.trim().length < 5 || invalidAiCount} onClick={generate}>{busy ? 'Ищем и проверяем…' : '✦ Сгенерировать подборку'}</button><ErrorToast message={generationError ? "Не удалось создать подборку. " + generationError.message : null} /><p className="hint">Генерация заменит текущий список. Проверь каждую песню и выбери видео перед игрой.</p>
+      </div> : <div className={pageStyles["home-grid"]}><section className={pageStyles.intro}><div className={layoutStyles.eyebrow}>МУЗЫКА · ДРУЗЬЯ · АЗАРТ</div><h1>Узнал мелодию?<br/><em>Жми первым.</em></h1><p>Соберите свою компанию, включите любимые песни и проверьте, кто узнает хит с первых нот.</p><div className={pageStyles.vinyl} aria-hidden="true"><div>♫</div></div></section>
+      <div className={layoutStyles.stack}>{joinPanel}
+      <section className={layoutStyles.panel}><span className={layoutStyles.eyebrow}>ДЛЯ ВЕДУЩЕГО</span><h2>Создать игру</h2><p className={layoutStyles.muted}>Добавь песни и назначь баллы за правильный ответ.</p>
+      <div className={layoutStyles["ai-box"]} data-testid="quick-song-picker"><div className={layoutStyles["ai-heading"]}>✦ Подборка с AI</div><p className={layoutStyles.muted}>Опиши вечеринку — AI найдёт песни и ссылки, а YouTube проверит видео одним запросом.</p><label>Какую музыку подбираем?<textarea value={aiPrompt} onChange={e => setAiPrompt(e.target.value)} maxLength={500} placeholder="Например: танцевальные хиты 2000-х для вечеринки" /></label><label>Количество песен<input type="number" min="1" max="30" value={aiCount || ''} aria-invalid={invalidAiCount} aria-describedby={invalidAiCount ? 'ai-count-error' : undefined} onChange={e => setAiCount(Number(e.target.value))} /></label>{invalidAiCount && <p id="ai-count-error" className={layoutStyles["field-error"]} role="alert">Можно выбрать от 1 до 30 песен.</p>}<button className="secondary" disabled={busy || hintBusy || aiPrompt.trim().length < 5 || invalidAiCount} onClick={generate}>{busy ? 'Ищем и проверяем…' : '✦ Сгенерировать подборку'}</button><ErrorToast message={generationError ? "Не удалось создать подборку. " + generationError.message : null} /><p className={layoutStyles.hint}>Генерация заменит текущий список. Проверь каждую песню и выбери видео перед игрой.</p>
         <ErrorToast message={hintRun?.error ? hintRun.error + (hintReady > 0 && !hintRun.error.includes('Готовые подсказки сохранены') ? ' Готовые подсказки сохранены.' : '') : null} />
         {(generationError?.message.includes('Недостаточно кредитов')||hintRun?.error?.includes('Недостаточно кредитов'))&&
-          <p><Link className="search-link" href="/billing" target="_blank" rel="noopener noreferrer">Пополнить AI-кредиты</Link></p>}
+          <p><Link className={layoutStyles["search-link"]} href="/billing" target="_blank" rel="noopener noreferrer">Пополнить AI-кредиты</Link></p>}
         {hintRun && !hintRun.error && trackedSongs.length > 0 && <p role="status">{hintBusy
           ? `Подбираем подсказки: ${hintReady} из ${trackedSongs.length}`
           : hintReady === trackedSongs.length
             ? `Подсказки готовы: ${hintReady} из ${trackedSongs.length}`
             : `Готово подсказок: ${hintReady} из ${trackedSongs.length}. Недостающие можно повторить в карточках песен.`}</p>}
       </div>
-      {songs.map((song, index) => <div className="song-form" key={song.draftId}><div className="song-head"><strong>Песня {index + 1}</strong>{songs.length > 1 && <button className="text-button" onClick={() => setSongs(current => current.filter(item => item.draftId !== song.draftId))}>Убрать</button>}</div>{(['title', 'artist', 'youtubeId'] as const).map(field => <input aria-label={`${field === 'title' ? 'Название песни' : field === 'artist' ? 'Исполнитель' : 'YouTube ID'} ${index+1}`} key={field} placeholder={{ title: 'Название песни', artist: 'Исполнитель', youtubeId: 'YouTube ID (11 символов)' }[field]} value={song[field]} onChange={e => editSong(song.draftId, { [field]: e.target.value })} />)}
-      {song.verification === 'verified' && song.candidateId && <div className="video-result"><span className="verified">✓ YouTube: доступно для встраивания</span><strong>{song.videoTitle}</strong><span className="muted">{song.channel}</span><button className="secondary" onClick={() => setPreviewId(previewId === song.candidateId ? '' : song.candidateId || '')}>{previewId === song.candidateId ? 'Закрыть предпросмотр' : 'Посмотреть видео'}</button>{previewId === song.candidateId && <div className="video"><iframe title={`Предпросмотр ${song.videoTitle}`} src={`https://www.youtube.com/embed/${song.candidateId}`} allow="encrypted-media; picture-in-picture" allowFullScreen /></div>}<a className="search-link" target="_blank" rel="noreferrer" href={`https://www.youtube.com/watch?v=${song.candidateId}`}>Открыть на YouTube</a><button className="secondary" onClick={() => editSong(song.draftId, { youtubeId: song.candidateId })}>{song.youtubeId === song.candidateId ? '✓ Видео выбрано' : 'Выбрать это видео'}</button><span className="hint">Проверь, что это нужная версия и она воспроизводится в твоём регионе.</span></div>}
-      {song.verification === 'missing' && <p className="hint">GPT не нашёл подтверждённое подходящее видео. Найди его вручную.</p>}
-      {song.verification === 'unavailable' && <p className="hint">Не удалось проверить видео в YouTube. Попробуй позже или добавь его вручную.</p>}
-      {song.title && <a className="search-link" target="_blank" rel="noreferrer" href={`https://www.youtube.com/results?search_query=${encodeURIComponent(song.artist + ' ' + song.title)}`}>Найти видео на YouTube</a>}
+      {songs.map((song, index) => <div className={pageStyles["song-form"]} data-testid="song-form" key={song.draftId}><div className={pageStyles["song-head"]}><strong>Песня {index + 1}</strong>{songs.length > 1 && <button className={layoutStyles["text-button"]} onClick={() => setSongs(current => current.filter(item => item.draftId !== song.draftId))}>Убрать</button>}</div>{(['title', 'artist', 'youtubeId'] as const).map(field => <input aria-label={`${field === 'title' ? 'Название песни' : field === 'artist' ? 'Исполнитель' : 'YouTube ID'} ${index+1}`} key={field} placeholder={{ title: 'Название песни', artist: 'Исполнитель', youtubeId: 'YouTube ID (11 символов)' }[field]} value={song[field]} onChange={e => editSong(song.draftId, { [field]: e.target.value })} />)}
+      {song.verification === 'verified' && song.candidateId && <div className={pageStyles["video-result"]}><span className={layoutStyles.verified}>✓ YouTube: доступно для встраивания</span><strong>{song.videoTitle}</strong><span className={layoutStyles.muted}>{song.channel}</span><button className="secondary" onClick={() => setPreviewId(previewId === song.candidateId ? '' : song.candidateId || '')}>{previewId === song.candidateId ? 'Закрыть предпросмотр' : 'Посмотреть видео'}</button>{previewId === song.candidateId && <div className={layoutStyles.video}><iframe title={`Предпросмотр ${song.videoTitle}`} src={`https://www.youtube.com/embed/${song.candidateId}`} allow="encrypted-media; picture-in-picture" allowFullScreen /></div>}<a className={layoutStyles["search-link"]} target="_blank" rel="noreferrer" href={`https://www.youtube.com/watch?v=${song.candidateId}`}>Открыть на YouTube</a><button className="secondary" onClick={() => editSong(song.draftId, { youtubeId: song.candidateId })}>{song.youtubeId === song.candidateId ? '✓ Видео выбрано' : 'Выбрать это видео'}</button><span className={layoutStyles.hint}>Проверь, что это нужная версия и она воспроизводится в твоём регионе.</span></div>}
+      {song.verification === 'missing' && <p className={layoutStyles.hint}>GPT не нашёл подтверждённое подходящее видео. Найди его вручную.</p>}
+      {song.verification === 'unavailable' && <p className={layoutStyles.hint}>Не удалось проверить видео в YouTube. Попробуй позже или добавь его вручную.</p>}
+      {song.title && <a className={layoutStyles["search-link"]} target="_blank" rel="noreferrer" href={`https://www.youtube.com/results?search_query=${encodeURIComponent(song.artist + ' ' + song.title)}`}>Найти видео на YouTube</a>}
       <label>Категория<input maxLength={60} value={song.category} onChange={e => editSong(song.draftId, { category: e.target.value })} placeholder="Например, Поп, Рок, 2000-е" /></label>
-      <div className="hint-editor"><h3>Предыгровая подсказка</h3>
+      <div className={hintStyles["hint-editor"]}><h3>Предыгровая подсказка</h3>
         {song.hints.length === 1 && song.introHint !== song.hints[0] && <div className="hint-editor-suggestion">
           <p>Подсказка AI: {song.hints[0]}</p>
           <HintSourceLink url={song.hintSourceUrl} />
@@ -749,18 +756,18 @@ export default function Home() {
           <input type="number" min="1" max="100000" step="1" inputMode="numeric"
             value={startingPoints} onChange={e => setStartingPoints(Number(e.target.value))} />
         </label>
-        {hintsStillPending && <p className="hint">Если создать комнату сейчас, подсказки, которые ещё ищутся, в неё не попадут.</p>}
+        {hintsStillPending && <p className={layoutStyles.hint}>Если создать комнату сейчас, подсказки, которые ещё ищутся, в неё не попадут.</p>}
         <button disabled={busy || !Number.isSafeInteger(startingPoints) || startingPoints < 1 || startingPoints > 100000}
           onClick={create}>{hintsStillPending ? 'Создать комнату без оставшихся подсказок' : 'Создать комнату'}</button></section></div></div>
-      : roomMissing ? <div className="panel room-connecting">
+      : roomMissing ? <div className={`${layoutStyles.panel} ${pageStyles["room-connecting"]}`}>
           <h2>Комната больше недоступна</h2>
-          <p className="muted">Возможно, ведущий удалил комнату. Подключение остановлено.</p>
+          <p className={layoutStyles.muted}>Возможно, ведущий удалил комнату. Подключение остановлено.</p>
           <button onClick={stop}>Выйти из комнаты</button>
-          {session.role === 'host' && <a className="display-link" href="/admin#my-rooms">Мои комнаты</a>}
+          {session.role === 'host' && <a className={layoutStyles["display-link"]} href="/admin#my-rooms">Мои комнаты</a>}
         </div>
-      : !state ? <div className="panel room-connecting">
+      : !state ? <div className={`${layoutStyles.panel} ${pageStyles["room-connecting"]}`}>
           <h2>Подключаемся к комнате {session.room}…</h2>
-          <p className="muted">Твой игровой прогресс хранится на сервере. Если соединение прервалось, можно повторить подключение.</p>
+          <p className={layoutStyles.muted}>Твой игровой прогресс хранится на сервере. Если соединение прервалось, можно повторить подключение.</p>
           <button className="secondary" onClick={() => void refresh().catch(() => setError('Не удалось подключиться. Проверь интернет или код комнаты.'))}>
             Повторить подключение
           </button>
@@ -773,34 +780,35 @@ export default function Home() {
             recoveryCode={session.recoveryCode}
             recoveryBusy={recoveryBusy}
             onRefreshRecovery={() => void renewRecoveryCode()} />
-        : <div className={`game-grid${hostAuction ? ' host-auction-grid' : ''}${session.role === 'display' ? ' display-game' : ''}`}><section className={`panel main-panel${hostAuction ? ' host-auction-console' : ''}`}><div className="host-round-header"><div className="game-top"><div><span className="eyebrow">КОМНАТА {session.room}</span><h1>{session.role === 'host' ? 'Пульт ведущего' : session.role === 'display' ? 'Играем!' : `Привет, ${state.players.find(p => p.id === session.playerId)?.name ?? 'игрок'}!`}</h1></div><ConnectionStatus status={connectionStatus} onReconnect={refresh} /></div><p className="muted">Раунд {state.round} из {state.totalRounds} · {hostAuction ? `номинал ${state.song.points}` : `${state.song.availablePoints ?? state.song.points} баллов`}</p>
-        <div className="host-auction-toolbar">
-        {hostAuction && <nav className="host-view-toggle" aria-label="Вид аукциона">
+        : <div className={`${pageStyles["game-grid"]}${hostAuction ? ` ${hostStyles["host-auction-grid"]}` : ''}${session.role === 'display' ? ` ${displayStyles["display-game"]}` : ''}`}><section className={`${layoutStyles.panel} ${pageStyles["main-panel"]}${hostAuction ? ` ${hostStyles["host-auction-console"]}` : ''}`}><div className={hostStyles["host-round-header"]}><div className={pageStyles["game-top"]}><div><span className={layoutStyles.eyebrow}>КОМНАТА {session.room}</span><h1>{session.role === 'host' ? 'Пульт ведущего' : session.role === 'display' ? 'Играем!' : `Привет, ${state.players.find(p => p.id === session.playerId)?.name ?? 'игрок'}!`}</h1></div><ConnectionStatus status={connectionStatus} onReconnect={refresh} /></div><p className={layoutStyles.muted}>Раунд {state.round} из {state.totalRounds} · {hostAuction ? `номинал ${state.song.points}` : `${state.song.availablePoints ?? state.song.points} баллов`}</p>
+        <div className={hostStyles["host-auction-toolbar"]}>
+        {hostAuction && <nav className={hostStyles["host-view-toggle"]} aria-label="Вид аукциона">
           <button type="button" className={hostTableOpen ? 'secondary' : ''} aria-pressed={!hostTableOpen} onClick={() => setHostTableKey(null)}>Аукцион</button>
           <button type="button" className={hostTableOpen ? '' : 'secondary'} aria-pressed={hostTableOpen} onClick={() => setHostTableKey(tableKey)}>Таблица</button>
         </nav>}
         {controlsPlayback && state.auctionEnabled && state.status !== 'finished' &&
-          <label className="host-auction-setting">
+          <label className={hostStyles["host-auction-setting"]}>
             <input type="checkbox" aria-label="Играть без аукциона" checked={state.skipAuction === true} disabled={busy || !connected}
               onChange={e => { setHostTableKey(null); void command({ type: 'setSkipAuction', enabled: e.target.checked }); }} />
-            <span className="host-auction-setting__full">Играть без аукциона</span>
-            <span className="host-auction-setting__short" aria-hidden="true">Без торгов</span>
+            <span className={hostStyles["host-auction-setting__full"]}>Играть без аукциона</span>
+            <span className={hostStyles["host-auction-setting__short"]} aria-hidden="true">Без торгов</span>
           </label>}
         </div>
         </div>
         {session.role === 'display' && roundStatus}
-        {hostTableOpen && <section className="host-table-pane" aria-label="Таблица лидеров">
+        {hostTableOpen && <section className={hostStyles["host-table-pane"]} aria-label="Таблица лидеров">
           <HostRanking players={state.players} bidLeaderId={state.currentBid?.playerId} />
         </section>}
-        <div className={hostTableOpen ? 'host-round-body host-round-body--table' : 'host-round-body'}
+        <div className={hostTableOpen ? `${hostStyles["host-round-body"]} ${hostStyles["host-round-body--table"]}` : hostStyles["host-round-body"]}
+          data-testid="round-body"
           tabIndex={session.role === 'display' ? 0 : undefined}
           aria-label={session.role === 'display' ? 'Плеер и детали раунда' : undefined}>
         {session.role === 'host' && state.hostSong && ['awaitingJudgment','secondBuzzed'].includes(state.status) &&
-          <div className="host-song host-private-answer"><span className="eyebrow">ТОЛЬКО ДЛЯ ВЕДУЩЕГО</span><strong>{state.hostSong.title}</strong><span>{state.hostSong.artist}</span></div>}
+          <div className={`${hostStyles["host-song"]} ${hostStyles["host-private-answer"]}`}><span className={layoutStyles.eyebrow}>ТОЛЬКО ДЛЯ ВЕДУЩЕГО</span><strong>{state.hostSong.title}</strong><span>{state.hostSong.artist}</span></div>}
         {controlsPlayback && state.hostSong?.youtubeId && (!clipPending || controlsDisplay) &&
           (!state.auctionEnabled || tvAwaitingJudgment ||
             ['selected','playing','openAnswer','secondBuzzed','revealed','finished'].includes(state.status)) && <>
-          {session.role === 'host' && state.status !== 'secondBuzzed' && <div className="host-song">
+          {session.role === 'host' && state.status !== 'secondBuzzed' && <div className={hostStyles["host-song"]}>
             <strong>{state.hostSong.title}</strong>
             <span>{state.hostSong.artist} · {state.hostSong.points} баллов · начало {state.hostSong.startSeconds ?? 0} сек.</span>
           </div>}
@@ -815,7 +823,7 @@ export default function Home() {
             onExpired={onClipExpired}
             onReady={setPlayerReady} onPlaybackChange={handlePlaybackChange}
             onPlaybackBlocked={playbackBlocked} onError={playbackError} />
-          </div>{(playerFailed || playerMessage) && <p className="notice" role="status">{playerFailed ? 'Музыка не загрузилась. Комната и ставка сохранены. Попробуйте перезагрузить плеер.' : playerMessage}</p>}</>}
+          </div>{(playerFailed || playerMessage) && <p className={layoutStyles.notice} role="status">{playerFailed ? 'Музыка не загрузилась. Комната и ставка сохранены. Попробуйте перезагрузить плеер.' : playerMessage}</p>}</>}
         {session.role !== 'display' && roundStatus}
         {['revealed','finished'].includes(state.status) &&
           <RoundResult song={state.song} result={state.roundResult} players={state.players} />}
@@ -824,33 +832,33 @@ export default function Home() {
           bid={state.currentBid} players={state.players} category={state.song.category ?? 'Разное'}
           nominal={state.song.points} introHint={state.introHint} host={controlsPlayback}
           withoutAuction={state.status === 'selected' && state.skipAuction && !state.currentBid} />}
-        {!clipPending && state.auctionEnabled && state.status === 'playing' && <p className="auction-timer">
+        {!clipPending && state.auctionEnabled && state.status === 'playing' && <p className={pageStyles["auction-timer"]}>
           Время: {Math.max(0, Math.ceil(state.remainingSeconds ?? state.currentBid?.seconds ?? 0))} с ·
           Отвечает {bidLeader?.name ?? 'участник'}
         </p>}
-        {(state.revealedHints?.length ?? 0) > 0 && <div className="host-hints">{state.revealedHints?.map((hint,i) => <p key={i}>💡 {hint}</p>)}</div>}
-        {controlsPlayback && !state.auctionEnabled && state.status === 'playing' && (state.hostSong?.hints?.length ?? 0) > 0 && <div className="host-hints"><strong>Подсказки</strong><button className="secondary" disabled={busy || (controlsDisplay && !connected) || (state.hintLevel ?? 0) >= (state.hostSong?.hints?.length ?? 0)} onClick={() => command({ type: 'hint' })}>💡 Показать следующую подсказку</button><p>После подсказок за правильный ответ начисляется меньше очков.</p></div>}
+        {(state.revealedHints?.length ?? 0) > 0 && <div className={hostStyles["host-hints"]}>{state.revealedHints?.map((hint,i) => <p key={i}>💡 {hint}</p>)}</div>}
+        {controlsPlayback && !state.auctionEnabled && state.status === 'playing' && (state.hostSong?.hints?.length ?? 0) > 0 && <div className={hostStyles["host-hints"]}><strong>Подсказки</strong><button className="secondary" disabled={busy || (controlsDisplay && !connected) || (state.hintLevel ?? 0) >= (state.hostSong?.hints?.length ?? 0)} onClick={() => command({ type: 'hint' })}>💡 Показать следующую подсказку</button><p>После подсказок за правильный ответ начисляется меньше очков.</p></div>}
         {(state.status === 'lobby' ||
           (state.status === 'revealed' && (!state.auctionEnabled || state.choiceOpen !== false)) ||
           (!state.auctionEnabled && state.status === 'selected')) &&
-          <section className="host-board"><h2>{session.role === 'host' ? 'Выбор следующей песни' : 'Игровое поле'}</h2><SongBoard songs={state.board ?? []} disabled={busy || !connected} onChoose={controlsPlayback ? songId => command({ type: 'choose', songId }) : undefined} />{session.role === 'host' && state.status === 'revealed' && state.chooserId && <p className="muted">Право выбора у: {state.players.find(p => p.id === state.chooserId)?.name ?? 'игрока'}. Ведущий может выбрать вместо него.</p>}</section>}
+          <section className={hostStyles["host-board"]}><h2>{session.role === 'host' ? 'Выбор следующей песни' : 'Игровое поле'}</h2><SongBoard songs={state.board ?? []} disabled={busy || !connected} onChoose={controlsPlayback ? songId => command({ type: 'choose', songId }) : undefined} />{session.role === 'host' && state.status === 'revealed' && state.chooserId && <p className={layoutStyles.muted}>Право выбора у: {state.players.find(p => p.id === state.chooserId)?.name ?? 'игрока'}. Ведущий может выбрать вместо него.</p>}</section>}
         {(managesAuction || (controlsPlayback && state.status === 'selected' && state.skipAuction)) && !state.currentBid &&
-          <details className="host-board host-alternate-song"><summary>Выбрать другую песню</summary>
+          <details className={`${hostStyles["host-board"]} ${hostStyles["host-alternate-song"]}`}><summary>Выбрать другую песню</summary>
             <SongBoard songs={state.board ?? []} disabled={busy || !connected} onChoose={songId => command({ type: 'choose', songId })} />
           </details>}
         </div>
 
-        {session.role === 'display' && !controlsDisplay && <div className="actions">
+        {session.role === 'display' && !controlsDisplay && <div className={pageStyles.actions}>
           <button className="secondary" disabled={busy || !connected} onClick={() => void enableDisplayControls()}>
             {busy ? 'Проверяем доступ…' : 'Включить управление на ТВ'}
           </button>
         </div>}
-        {controlsPlayback && <div className="actions" aria-label={controlsDisplay ? 'Управление на ТВ' : undefined}>
-          {controlsDisplay && otherScreenPlaying && <p className="muted" role="status">Музыка играет на другом экране.</p>}
+        {controlsPlayback && <div className={pageStyles.actions} aria-label={controlsDisplay ? 'Управление на ТВ' : undefined}>
+          {controlsDisplay && otherScreenPlaying && <p className={layoutStyles.muted} role="status">Музыка играет на другом экране.</p>}
           {managesAuction && <>
-            {hostAuction && error && <p className="host-auction-error" role="alert">{error}</p>}
-            {bidLeader && <p className="host-sticky-bid host-controls-note">{bidLeader.name} · {state.currentBid?.points} очков · {state.currentBid?.seconds} с</p>}
-            {state.players.length === 0 && <p className="host-controls-note">Для начала нужен хотя бы один игрок.</p>}
+            {hostAuction && error && <p className={hostStyles["host-auction-error"]} role="alert">{error}</p>}
+            {bidLeader && <p className={`${hostStyles["host-sticky-bid"]} ${hostStyles["host-controls-note"]}`}>{bidLeader.name} · {state.currentBid?.points} очков · {state.currentBid?.seconds} с</p>}
+            {state.players.length === 0 && <p className={hostStyles["host-controls-note"]}>Для начала нужен хотя бы один игрок.</p>}
             <button disabled={busy || !connected || !state.players.length} onClick={() => void beginAuctionRound()}>
               {state.currentBid ? 'Закрыть торги и включить фрагмент' : 'Начать раунд без торгов'}
             </button>
@@ -869,10 +877,10 @@ export default function Home() {
           {!state.auctionEnabled && ['lobby','selected'].includes(state.status) && <>
             <button disabled={busy || !connected || state.players.length === 0 || !playerReady}
               onClick={() => startWithMusic('start')}>Начать игру и слушать</button>
-            {state.players.length === 0 && <p className="muted">Для начала нужен хотя бы один игрок.</p>}
+            {state.players.length === 0 && <p className={layoutStyles.muted}>Для начала нужен хотя бы один игрок.</p>}
           </>}
           {clipPending && pendingClip && <>
-            <p className="host-controls-note" role="status">
+            <p className={hostStyles["host-controls-note"]} role="status">
               {failedClipId === pendingClip.id ? 'Переход не подтвердился. Попробуйте ещё раз: музыка не запустится повторно.' :
                 'Фрагмент закончился. Повторно включать музыку не нужно.'}
             </p>
@@ -891,13 +899,13 @@ export default function Home() {
             </button>
           </>}
           {!clipPending && playerFailed && ['selected','playing','openAnswer','lobby','revealed','finished'].includes(state.status) &&
-            <button className="host-reload" disabled={busy || !connected} onClick={reloadPlayer}>Перезагрузить плеер</button>}
+            <button className={hostStyles["host-reload"]} disabled={busy || !connected} onClick={reloadPlayer}>Перезагрузить плеер</button>}
           {!clipPending && !playerFailed && playerReady && !playerIsPlaying && ['playing','openAnswer'].includes(state.status) &&
-            <details className="host-other-actions"><summary>Проблема с музыкой?</summary>
+            <details className={hostStyles["host-other-actions"]}><summary>Проблема с музыкой?</summary>
               <button className="secondary" disabled={busy || !connected} onClick={reloadPlayer}>Перезагрузить плеер</button>
             </details>}
           {state.auctionEnabled && state.status === 'awaitingJudgment' && <>
-            {!controlsDisplay && <p className="host-controls-note">
+            {!controlsDisplay && <p className={hostStyles["host-controls-note"]}>
               {bidLeader?.name ?? 'Победитель торгов'} называет ответ.
             </p>}
             <button disabled={busy || !connected} onClick={() => command({ type: 'judge', correct: true })}>
@@ -906,7 +914,7 @@ export default function Home() {
             <button className="secondary" disabled={busy || !connected} onClick={() => command({ type: 'judge', correct: false })}>
               ✕ Неверно · −{state.currentBid?.points ?? state.song.points}
             </button>
-            <details className="host-other-actions"><summary>Ещё</summary>
+            <details className={hostStyles["host-other-actions"]}><summary>Ещё</summary>
               <button className="secondary" disabled={busy || !connected} onClick={skipWithoutScoring}>Завершить без оценки</button>
             </details>
           </>}
@@ -915,21 +923,21 @@ export default function Home() {
               <button disabled={!playerReady || busy || (controlsDisplay && otherScreenPlaying) || (!connected && !playerIsPlaying)} onClick={toggleMusic}>
                 {playerIsPlaying ? '⏸ Пауза' : `▶ ${continuationLabel}`}
               </button>
-              <details className="host-other-actions"><summary>Управление музыкой</summary>
+              <details className={hostStyles["host-other-actions"]}><summary>Управление музыкой</summary>
                 <button className="secondary" disabled={!playerReady || busy || !connected} onClick={() => replayMusic()}>↺ С начала фрагмента</button>
               </details>
             </>}
             <button className="secondary" disabled={busy || !connected} onClick={skipWithoutScoring}>Пропустить без начисления</button>
           </>}
           {state.auctionEnabled && state.status === 'secondBuzzed' && <>
-            {!controlsDisplay && <p className="host-controls-note">{winner?.name ?? 'Игрок'} отвечает. Музыка на паузе.</p>}
+            {!controlsDisplay && <p className={hostStyles["host-controls-note"]}>{winner?.name ?? 'Игрок'} отвечает. Музыка на паузе.</p>}
             <button disabled={busy || !connected} onClick={() => command({ type: 'judge', correct: true })}>
               ✓ Верно · +{state.song.points}
             </button>
             <button className="secondary" disabled={busy || !connected} onClick={() => command({ type: 'judge', correct: false })}>
               ✕ Неверно · −{state.song.points}
             </button>
-            <details className="host-other-actions"><summary>Ещё</summary>
+            <details className={hostStyles["host-other-actions"]}><summary>Ещё</summary>
               <button className="secondary" disabled={busy || !connected} onClick={skipWithoutScoring}>Завершить без оценки</button>
             </details>
           </>}
@@ -962,20 +970,20 @@ export default function Home() {
               </button>}
           </>}
         </div>}
-      </section><aside className="stack"><section className="panel host-side-ranking"><span className="eyebrow">УЧАСТНИКИ</span><h2>Таблица лидеров</h2>{state.players.length === 0 ? <p className="muted">Пока никого нет. Поделитесь кодом комнаты.</p> : [...state.players].sort((a,b) => b.score-a.score).map((p,i) => <div className="score" key={p.id}><span className="rank">{i+1}</span><strong>{p.name}</strong><b>{p.score}</b></div>)}</section>{session.role === 'host' && <section className="panel"><span className="eyebrow">ПРИГЛАШЕНИЕ</span><h2>{session.room}</h2>{share ? <><p className="muted">Игроки сканируют QR-код и вводят своё имя.</p><div className="invite-qr"><QRCodeSVG value={share} size={180} marginSize={2} title="QR-код для входа в комнату" /></div><p className="invite-address">{share}</p><button className="secondary" onClick={() => { if (!navigator.clipboard) { setError('Скопируйте адрес приглашения вручную.'); return; } void navigator.clipboard.writeText(share).catch(() => setError('Не удалось скопировать ссылку')); }}>Скопировать ссылку</button></> : <p className="muted">Не удалось определить адрес для телефона. Подключите компьютер к Wi-Fi и обновите страницу.</p>}<a className="display-link" target="_blank" rel="noreferrer" href={displayPath}>Открыть экран для телевизора</a>
+      </section><aside className={layoutStyles.stack}><section className={`${layoutStyles.panel} ${hostStyles["host-side-ranking"]}`}><span className={layoutStyles.eyebrow}>УЧАСТНИКИ</span><h2>Таблица лидеров</h2>{state.players.length === 0 ? <p className={layoutStyles.muted}>Пока никого нет. Поделитесь кодом комнаты.</p> : [...state.players].sort((a,b) => b.score-a.score).map((p,i) => <div className={rankingStyles.score} key={p.id}><span className={rankingStyles.rank}>{i+1}</span><strong>{p.name}</strong><b>{p.score}</b></div>)}</section>{session.role === 'host' && <section className={layoutStyles.panel}><span className={layoutStyles.eyebrow}>ПРИГЛАШЕНИЕ</span><h2>{session.room}</h2>{share ? <><p className={layoutStyles.muted}>Игроки сканируют QR-код и вводят своё имя.</p><div className={pageStyles["invite-qr"]}><QRCodeSVG value={share} size={180} marginSize={2} title="QR-код для входа в комнату" /></div><p className={pageStyles["invite-address"]}>{share}</p><button className="secondary" onClick={() => { if (!navigator.clipboard) { setError('Скопируйте адрес приглашения вручную.'); return; } void navigator.clipboard.writeText(share).catch(() => setError('Не удалось скопировать ссылку')); }}>Скопировать ссылку</button></> : <p className={layoutStyles.muted}>Не удалось определить адрес для телефона. Подключите компьютер к Wi-Fi и обновите страницу.</p>}<a className={layoutStyles["display-link"]} target="_blank" rel="noreferrer" href={displayPath}>Открыть экран для телевизора</a>
         <button className="secondary" onClick={() => void shareDisplay()}>Поделиться экраном ТВ</button>
-        {copiedDisplayRoom === session.room && <p className="hint" role="status">Ссылка на экран ТВ скопирована.</p>}
+        {copiedDisplayRoom === session.room && <p className={layoutStyles.hint} role="status">Ссылка на экран ТВ скопирована.</p>}
       </section>}
         {session.role === 'host' && scoreEditor}
       </aside>
-      {session.role === 'display' && <dialog ref={displayScoreDialog} className="display-score-dialog" aria-labelledby="display-score-title">
-        <div className="display-score-dialog__header">
+      {session.role === 'display' && <dialog ref={displayScoreDialog} className={displayStyles["display-score-dialog"]} aria-labelledby="display-score-title">
+        <div className={displayStyles["display-score-dialog__header"]}>
           <h2 id="display-score-title">Счёт игроков</h2>
           <button type="button" className="secondary" onClick={() => displayScoreDialog.current?.close()}>Закрыть</button>
         </div>
-        {error && <p className="notice" role="alert">{error}</p>}
-        <div className={controlsDisplay ? 'display-score-dialog__body display-score-dialog__body--editable' : 'display-score-dialog__body'}>
-          <div className="display-score-dialog__ranking" tabIndex={0} aria-label="Таблица лидеров">
+        {error && <p className={layoutStyles.notice} role="alert">{error}</p>}
+        <div className={controlsDisplay ? `${displayStyles["display-score-dialog__body"]} ${displayStyles["display-score-dialog__body--editable"]}` : displayStyles["display-score-dialog__body"]}>
+          <div className={displayStyles["display-score-dialog__ranking"]} tabIndex={0} aria-label="Таблица лидеров">
             <HostRanking players={state.players} bidLeaderId={state.currentBid?.playerId} />
           </div>
           {controlsDisplay && scoreEditor}
