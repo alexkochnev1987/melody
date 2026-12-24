@@ -1,6 +1,6 @@
 import { getAuth } from '@/lib/auth';
 import { database } from '@/lib/db';
-import { confirmLibrarySongs, searchLibrary } from '@/lib/song-library';
+import { confirmLibrarySongs, confirmOwnedLibrarySongs, searchLibrary } from '@/lib/song-library';
 
 const json = (body: unknown, status = 200) =>
   Response.json(body, { status, headers: { 'Cache-Control': 'private, no-store' } });
@@ -33,7 +33,11 @@ export async function POST(req: Request) {
     return json({ error: 'Проверь список песен.' }, 400);
   }
   try {
-    return json(await confirmLibrarySongs(await database(), [...new Set<string>(ids)], process.env.YOUTUBE_API_KEY));
+    const db = await database();
+    const key = process.env.YOUTUBE_API_KEY;
+    const listed = await confirmLibrarySongs(db, [...new Set<string>(ids)], key);
+    const personal = await confirmOwnedLibrarySongs(db, session.user.id, listed.unavailable, key);
+    return json({ verified: [...listed.verified, ...personal.verified], unavailable: personal.unavailable, retry: [...listed.retry, ...personal.retry] });
   } catch {
     return json({ error: 'YouTube не ответил. Попробуй добавить песню позже.' }, 503);
   }

@@ -30,16 +30,16 @@ test('YouTube verification requires processed, public and embeddable videos', as
 test('save-derived catalog is deduplicated and previous tracks are scoped to the current account', async (t) => {
   const db = new PGlite();
   t.after(() => db.close());
-  await db.exec('CREATE TABLE game_sets(id text PRIMARY KEY,owner_id text,songs jsonb);' + songLibrarySchemaSql);
+  await db.exec('CREATE TABLE game_sets(id text PRIMARY KEY,owner_id text,songs jsonb,updated_at timestamptz NOT NULL DEFAULT now());' + songLibrarySchemaSql);
   await db.exec(songLibrarySchemaSql);
-  await db.query('INSERT INTO game_sets VALUES ($1,$2,$3),($4,$5,$6)', ['a','alice',JSON.stringify([track(first),track(second)]),'b','bob',JSON.stringify([track(first,'Different'),track(third,'Other')])]);
+  await db.query('INSERT INTO game_sets(id,owner_id,songs) VALUES ($1,$2,$3),($4,$5,$6)', ['a','alice',JSON.stringify([track(first),track(second)]),'b','bob',JSON.stringify([track(first,'Different'),track(third,'Other')])]);
   const verify = async (ids: readonly string[]) => new Map(ids.filter(id => id !== second).map(id => [id, { title: id === first ? '100% Test' : 'Other', channel: 'Fixture Artist' }]));
   await syncSavedSongs(db,'alice','a','key',verify);
   await syncSavedSongs(db,'bob','b','key',verify);
   const alice = await searchLibrary(db,'alice','',false,0);
   assert.deepEqual(alice.songs.map(s=>[s.youtubeId,s.mine]),[[first,true],[third,false]]);
   assert.equal((await searchLibrary(db,'bob','%',false,0)).songs[0]?.title,'100% Test');
-  assert.equal((await searchLibrary(db,'alice','',true,0)).songs.length,1);
+  assert.equal((await searchLibrary(db,'alice','',true,0)).songs.length,2);
   assert.equal((await searchLibrary(db,'alice','',true,0)).songs[0]?.metadata.year,undefined);
   assert.deepEqual(await syncSavedSongs(db,'bob','a','key',verify),[]);
   await db.exec("UPDATE song_library SET verified_at=now()-interval '10 days'");
@@ -54,7 +54,7 @@ test('batch confirmation preserves fresh entries on provider outage and returns 
   const { confirmLibrarySongs } = await import('./song-library');
   const db = new PGlite();
   t.after(() => db.close());
-  await db.exec('CREATE TABLE game_sets(id text PRIMARY KEY,owner_id text,songs jsonb);' + songLibrarySchemaSql);
+  await db.exec('CREATE TABLE game_sets(id text PRIMARY KEY,owner_id text,songs jsonb,updated_at timestamptz NOT NULL DEFAULT now());' + songLibrarySchemaSql);
   await db.query("INSERT INTO song_library VALUES ($1,'Fresh','Artist',now(),'{}'),($2,'Stale','Artist',now()-interval '2 days','{}')",[first,second]);
   const result = await confirmLibrarySongs(db,[first,second,third],'key',async ids=>{
     assert.deepEqual(ids,[second]);
@@ -65,4 +65,21 @@ test('batch confirmation preserves fresh entries on provider outage and returns 
   assert.deepEqual(await confirmLibrarySongs(db,[first,second,third],'key',async()=>new Set()),{
     verified:[first],unavailable:[third,second],retry:[],
   });
+});
+
+test('personal songs show before import, without leaking another owner’s tracks to the catalog', async t => {
+  const { confirmOwnedLibrarySongs } = await import('./song-library');
+  const db = new PGlite();
+  t.after(() => db.close());
+  await db.exec('CREATE TABLE game_sets(id text PRIMARY KEY,owner_id text,songs jsonb,updated_at timestamptz DEFAULT now());' + songLibrarySchemaSql);
+  await db.query('INSERT INTO game_sets(id,owner_id,songs) VALUES ($1,$2,$3),($4,$5,$6)',
+    ['a','alice',JSON.stringify([track(first)]),'b','bob',JSON.stringify([track(second,'Private song')])]);
+  assert.deepEqual((await searchLibrary(db,'alice','',false,0)).songs,[]);
+  assert.deepEqual((await searchLibrary(db,'alice','',true,0)).songs.map(s=>[s.youtubeId,s.pending]),[[first,true]]);
+  const result = await confirmOwnedLibrarySongs(db,'alice',[first,second],'key',async ids=>{
+    assert.deepEqual(ids,[first]);
+    return new Map([[first,{title:'100% Test Official Video',channel:'Fixture Artist'}]]);
+  });
+  assert.deepEqual(result,{verified:[first],unavailable:[second],retry:[]});
+  assert.equal((await db.query('SELECT youtube_id FROM song_library')).rows.length,0);
 });

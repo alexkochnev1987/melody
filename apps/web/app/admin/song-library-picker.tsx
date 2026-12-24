@@ -23,6 +23,7 @@ export default function SongLibraryPicker({ selected, add, categories = [], rema
   const [category, setCategory] = useState(preset?.category ?? 'Разное');
   const [newCategory, setNewCategory] = useState('');
   const [notice, setNotice] = useState('');
+  const [categoryOpen, setCategoryOpen] = useState(false);
   const [addError, setAddError] = useState('');
   const filter = JSON.stringify([term.trim(),year,mine,page]);
   const [result, setResult] = useState<{ filter: string; songs: LibrarySong[]; nextOffset: number | null; error?: string }>();
@@ -35,7 +36,7 @@ export default function SongLibraryPicker({ selected, add, categories = [], rema
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       const params = new URLSearchParams({ q: term.trim(), mine: mine ? '1' : '0', offset: String(page) });
-      if (year) params.set('year', year);
+      if (/^(19[0-9]{2}|20[0-9]{2}|2100)$/.test(year)) params.set('year', year);
       try {
         const response = await fetch('/api/song-library?' + params, { signal: controller.signal, cache: 'no-store' });
         const data = await response.json();
@@ -49,7 +50,7 @@ export default function SongLibraryPicker({ selected, add, categories = [], rema
   }, [open, term, year, mine, page, filter]);
   function openPicker() {
     setPicked(new Map()); setNotice(''); setAddError(''); setResult(undefined); setPage(0);
-    setCategory(preset?.category ?? 'Разное'); setNewCategory(''); setOpen(true);
+    setCategory(preset?.category ?? 'Разное'); setNewCategory(''); setCategoryOpen(false); setOpen(true);
   }
   async function addSongs() {
     if (!add || checking || !picked.size || picked.size > remaining) return;
@@ -85,26 +86,40 @@ export default function SongLibraryPicker({ selected, add, categories = [], rema
   const current = result?.filter === filter ? result : undefined;
   return <>
     <button type="button" className="secondary" disabled={disabled} onClick={openPicker}>{add ? '+ Из каталога' : 'Каталог песен'}</button>
-    {open && <dialog ref={dialog} className="panel" style={{ maxWidth: 'min(94vw, 42rem)', maxHeight: '85dvh', margin: 'auto', overflow: 'auto' }}
+    {open && <dialog ref={dialog} className="song-library-dialog"
       aria-labelledby="song-library-title" onClose={() => setOpen(false)} onCancel={event => { if (checking) event.preventDefault(); }}>
-      <h2 id="song-library-title">Каталог песен</h2>
-      <p className="muted">{add ? 'Выбранные песни добавятся в подборку. Из неё можно создать комнату.' : 'Чтобы добавить песню в комнату, открой редактор подборки и выбери «Из каталога».'}</p>
-      <label>Песня, исполнитель, жанр или язык<input autoFocus maxLength={120} value={term} onChange={event => { setTerm(event.target.value); setPage(0); }} /></label>
-      <label>Год<input type="number" min={1900} max={2100} value={year} onChange={event => { setYear(event.target.value); setPage(0); }} /></label>
-      <button type="button" className="secondary" aria-pressed={mine} onClick={() => { setMine(!mine); setPage(0); }}>{mine ? 'Мои песни ✓' : 'Только мои песни'}</button>
-      {add && <><label>Добавить в категорию<select disabled={checking} value={category} onChange={event => setCategory(event.target.value)}>
-        {[...new Set(['Разное', ...categories.map(c => c.title), category].filter(value => value !== '__new'))].map(title => <option key={title}>{title}</option>)}
-        <option value="__new">Новая категория…</option>
-      </select></label>
-      {category === '__new' && <label>Название категории<input maxLength={60} value={newCategory} disabled={checking} onChange={event => setNewCategory(event.target.value)} /></label>}</>}
+      <div className="song-library-header">
+        <h2 id="song-library-title" tabIndex={-1} autoFocus>Каталог песен</h2>
+        <button type="button" className="secondary" aria-label="Закрыть каталог" disabled={checking} onClick={() => dialog.current?.close()}>×</button>
+      </div>
+      <div className="song-library-body">
+      <label className="song-library-search">Поиск песен<input type="search" placeholder="Название или исполнитель" maxLength={120} value={term} onChange={event => { setTerm(event.target.value); setPage(0); }} /></label>
+      <div className="song-library-filters">
+        <button type="button" className="secondary" aria-pressed={!mine} onClick={() => { setMine(false); setPage(0); }}>Все песни</button>
+        <button type="button" className="secondary" aria-pressed={mine} onClick={() => { setMine(true); setPage(0); }}>Мои песни</button>
+        <label>Год<input type="text" inputMode="numeric" placeholder="Любой" maxLength={4} value={year} onChange={event => { setYear(event.target.value.replace(/[^0-9]/g, '')); setPage(0); }} /></label>
+      </div>
+      {add && <div className="song-library-category">
+        <button type="button" className="secondary" disabled={checking} aria-expanded={categoryOpen} onClick={() => setCategoryOpen(!categoryOpen)}>
+          <span>Категория: {category === '__new' ? newCategory || 'Новая' : category}</span><span aria-hidden="true">⌄</span>
+        </button>
+        {categoryOpen && <div role="group" aria-label="Добавить в категорию" className="song-library-category-list">
+          {[...new Set(['Разное', ...categories.map(c => c.title)])].map(title =>
+            <button type="button" className="secondary" key={title} aria-pressed={category === title} onClick={() => { setCategory(title); setCategoryOpen(false); }}>{title}</button>)}
+          <button type="button" className="secondary" onClick={() => { setCategory('__new'); setCategoryOpen(false); }}>Новая категория…</button>
+        </div>}
+        {category === '__new' && <label>Название категории<input maxLength={60} value={newCategory} disabled={checking} onChange={event => setNewCategory(event.target.value)} /></label>}
+      </div>}
       {notice && <p role="status">{notice}</p>}
       {!current && <p role="status">Ищем песни…</p>}
       {addError && <p role="alert">{addError}</p>}
       {current?.error && <p role="alert">{current.error}</p>}
-      {current && !current.error && !current.songs.length && <p className="muted">Пока ничего не найдено. Каталог пополняется при сохранении подборок с проверенными видео.</p>}
-      {current?.songs.map(song => <article key={song.youtubeId} style={{ marginBlock: '0.75rem' }}>
-        <strong>{song.title}</strong> · {song.artist}
-        <p className="muted">{[song.metadata.year,song.metadata.language,...(song.metadata.genres ?? [])].filter(Boolean).join(' · ')}</p>
+      {current && !current.error && !current.songs.length && <p className="muted">{term || year.length === 4 ? 'По этому запросу песен нет. Попробуй изменить фильтры.' : mine ? 'В твоих подборках пока нет песен с YouTube ID.' : 'Общий каталог пока пуст. Открой «Мои песни», чтобы выбрать треки из сохранённых подборок.'}</p>}
+      {current?.songs.map(song => <article className="song-library-row" key={song.youtubeId}>
+        <div className="song-library-track">
+        <strong>{song.title}</strong><span>{song.artist}</span>
+        <p className="muted">{[song.metadata.year,song.metadata.language,...(song.metadata.genres ?? []), song.pending ? 'Из подборки, ссылка проверится при добавлении' : ''].filter(Boolean).join(' · ')}</p>
+        </div>
         {add && <button className="secondary" type="button" aria-pressed={picked.has(song.youtubeId)}
           disabled={checking || selected.has(song.youtubeId) || (!picked.has(song.youtubeId) && picked.size >= remaining)}
           onClick={() => setPicked(current => {
@@ -113,7 +128,8 @@ export default function SongLibraryPicker({ selected, add, categories = [], rema
             return next;
           })}>{selected.has(song.youtubeId) ? 'Уже в подборке' : picked.has(song.youtubeId) ? 'Выбрано' : 'Выбрать'}</button>}
       </article>)}
-      <div className="editor-actions">
+      </div>
+      <div className="song-library-footer">
         {page > 0 && <button type="button" className="secondary" onClick={() => setPage(Math.max(0,page-20))}>Назад</button>}
         {current?.nextOffset != null && page < 5000 && <button type="button" className="secondary" onClick={() => setPage(current.nextOffset!)}>Дальше</button>}
         {onBuild && <button type="button" onClick={onBuild}>Собрать игру</button>}

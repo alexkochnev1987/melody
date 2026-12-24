@@ -4,7 +4,7 @@ import { titleLooksRelevant } from './youtube';
 
 type Db = Pick<DatabaseClient, 'query'>;
 export type Song = { youtubeId: string; title: string; artist: string };
-export type LibrarySong = Song & { metadata: { year?: number | null; genres?: string[]; language?: string | null }; mine: boolean };
+export type LibrarySong = Song & { metadata: { year?: number | null; genres?: string[]; language?: string | null }; mine: boolean; pending?: boolean };
 
 export function catalogCandidates(value: unknown): Song[] {
   if (!Array.isArray(value)) return [];
@@ -81,22 +81,55 @@ export async function syncSavedSongs(db: Db, owner: string, setId: string, key: 
   return insertLibrarySongs(db, matching);
 }
 
+const ownedSongsSql = `
+  SELECT DISTINCT ON (s->>'youtubeId') s->>'youtubeId' AS id, s->>'title' AS title, s->>'artist' AS artist
+  FROM game_sets g CROSS JOIN LATERAL jsonb_array_elements(
+    CASE WHEN jsonb_typeof(g.songs)='array' THEN g.songs ELSE '[]'::jsonb END
+  ) s
+  WHERE g.owner_id=$1 AND s->>'youtubeId' ~ '^[A-Za-z0-9_-]{11}$'
+    AND length(btrim(s->>'title')) BETWEEN 1 AND 120 AND length(btrim(s->>'artist')) BETWEEN 1 AND 120
+  ORDER BY s->>'youtubeId', g.updated_at DESC, g.id, s->>'title', s->>'artist'
+`;
+
 export async function searchLibrary(db: Db, owner: string, query: string, mine: boolean, offset: number, year?: number) {
   const escaped = query.replace(/[\\%_]/g, '\\$&');
   const result = await db.query<LibrarySong>(`
-    WITH owned AS (
-      SELECT DISTINCT s->>'youtubeId' AS id
-      FROM game_sets g CROSS JOIN LATERAL jsonb_array_elements(g.songs) s
-      WHERE g.owner_id=$1
+    WITH owned AS (${ownedSongsSql}), tracks AS (
+      SELECT l.youtube_id AS id, l.title, l.artist, l.metadata, (o.id IS NOT NULL) AS mine, false AS pending
+      FROM song_library l LEFT JOIN owned o ON o.id=l.youtube_id
+      WHERE NOT $3::boolean OR o.id IS NOT NULL
+      UNION ALL
+      SELECT o.id, o.title, o.artist, '{}'::jsonb, true, true
+      FROM owned o WHERE $3::boolean AND NOT EXISTS (SELECT 1 FROM song_library l WHERE l.youtube_id=o.id)
     )
-    SELECT l.youtube_id AS "youtubeId", l.title, l.artist, l.metadata, (o.id IS NOT NULL) AS mine
-    FROM song_library l LEFT JOIN owned o ON o.id=l.youtube_id
-    WHERE (NOT $3::boolean OR o.id IS NOT NULL)
-      AND (l.title || ' ' || l.artist || ' ' || COALESCE(l.metadata->>'genres', '') || ' ' || COALESCE(l.metadata->>'language', '')) ILIKE $2
-      AND ($5::text IS NULL OR l.metadata->>'year'=$5)
-    ORDER BY lower(l.title), lower(l.artist), l.youtube_id LIMIT 21 OFFSET $4
+    SELECT id AS "youtubeId", title, artist, metadata, mine, pending
+    FROM tracks
+    WHERE (title || ' ' || artist || ' ' || COALESCE(metadata->>'genres', '') || ' ' || COALESCE(metadata->>'language', '')) ILIKE $2
+      AND ($5::text IS NULL OR metadata->>'year'=$5)
+    ORDER BY lower(title), lower(artist), id LIMIT 21 OFFSET $4
   `, [owner, '%' + escaped + '%', mine, offset, year?.toString() ?? null]);
   return { songs: result.rows.slice(0,20), nextOffset: result.rows.length > 20 ? offset+20 : null };
+}
+
+export async function confirmOwnedLibrarySongs(db: Db, owner: string, ids: string[], key?: string, fetchMetadata = fetchLibraryVideoMetadata) {
+  if (!ids.length) return { verified: [], unavailable: [], retry: [] };
+  const { rows } = await db.query<Song>(`
+    WITH owned AS (${ownedSongsSql})
+    SELECT id AS "youtubeId", title, artist FROM owned WHERE id=ANY($2::text[])
+  `, [owner, ids]);
+  const owned = new Map(rows.map(song => [song.youtubeId,song]));
+  const candidates = ids.filter(id => owned.has(id));
+  const unavailable = ids.filter(id => !owned.has(id));
+  if (!key || !candidates.length) return { verified: [], unavailable, retry: candidates };
+  try {
+    const metadata = await fetchMetadata(candidates,key);
+    const verified = candidates.filter(id => {
+      const song = owned.get(id), video = metadata.get(id);
+      return song && video && matchesLibrarySong(song,video);
+    });
+    const good = new Set(verified);
+    return { verified, unavailable: [...unavailable,...candidates.filter(id => !good.has(id))], retry: [] };
+  } catch { return { verified: [], unavailable, retry: candidates }; }
 }
 
 export async function confirmLibrarySong(db: Db, id: string, key: string, verify = verifyLibraryVideos) {
