@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
-import { catalogCandidates, confirmLibrarySong, searchLibrary, syncSavedSongs, verifyLibraryVideos } from './song-library';
+import { catalogCandidates, confirmLibrarySong, searchLibrary, syncSavedSongs, fetchLibraryVideoMetadata } from './song-library';
 import { songLibrarySchemaSql } from './song-library-schema';
 
 const first = 'test_song_1', second = 'test_song_2', third = 'test_song_3';
@@ -16,14 +16,14 @@ test('YouTube verification requires processed, public and embeddable videos', as
   const fake = (async (input: URL) => {
     calls++;
     assert.equal(input.hostname,'www.googleapis.com');
-    assert.equal(input.searchParams.get('part'),'status');
+    assert.equal(input.searchParams.get('part'),'status,snippet');
     return Response.json({ items: [
       { id: first, status: { privacyStatus:'public', embeddable: true, uploadStatus:'processed' } },
       { id: second, status: { privacyStatus:'unlisted', embeddable: true, uploadStatus:'processed' } },
       { id: third, status: { privacyStatus:'public', embeddable: false, uploadStatus:'processed' } },
     ] });
   }) as typeof fetch;
-  assert.deepEqual([...await verifyLibraryVideos([first,second,third],'fixture',fake)],[first]);
+  assert.deepEqual([...(await fetchLibraryVideoMetadata([first,second,third],'fixture',fake)).keys()],[first]);
   assert.equal(calls,1);
 });
 
@@ -33,7 +33,7 @@ test('save-derived catalog is deduplicated and previous tracks are scoped to the
   await db.exec('CREATE TABLE game_sets(id text PRIMARY KEY,owner_id text,songs jsonb);' + songLibrarySchemaSql);
   await db.exec(songLibrarySchemaSql);
   await db.query('INSERT INTO game_sets VALUES ($1,$2,$3),($4,$5,$6)', ['a','alice',JSON.stringify([track(first),track(second)]),'b','bob',JSON.stringify([track(first,'Different'),track(third,'Other')])]);
-  const verify = async (ids: readonly string[]) => new Set(ids.filter(id => id !== second));
+  const verify = async (ids: readonly string[]) => new Map(ids.filter(id => id !== second).map(id => [id, { title: id === first ? '100% Test' : 'Other', channel: 'Fixture Artist' }]));
   await syncSavedSongs(db,'alice','a','key',verify);
   await syncSavedSongs(db,'bob','b','key',verify);
   const alice = await searchLibrary(db,'alice','',false,0);

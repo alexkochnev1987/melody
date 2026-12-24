@@ -45,8 +45,8 @@ CREATE TABLE IF NOT EXISTS "verification" (id text PRIMARY KEY, identifier text 
 CREATE TABLE IF NOT EXISTS game_sets (id text PRIMARY KEY, owner_id text REFERENCES "user"(id), title text NOT NULL, description text NOT NULL DEFAULT '', songs jsonb NOT NULL DEFAULT '[]', created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now());
 CREATE TABLE IF NOT EXISTS ai_usage (user_id text NOT NULL REFERENCES "user"(id) ON DELETE CASCADE, window_start timestamptz NOT NULL, requests integer NOT NULL, PRIMARY KEY (user_id, window_start));
 ${manualEditorSchemaSql}
-${songLibrarySchemaSql}
 ${aiWizardSchemaSql}
+${songLibrarySchemaSql}
 ${sandboxBillingSchemaSql}
 ${liveBillingSchemaSql}
 INSERT INTO game_sets (id, owner_id, title, description, songs) VALUES

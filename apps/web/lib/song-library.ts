@@ -1,8 +1,9 @@
 import type { DatabaseClient } from './db';
 import { songInput } from './song-input';
+import { titleLooksRelevant } from './youtube';
 
 type Db = Pick<DatabaseClient, 'query'>;
-type Song = { youtubeId: string; title: string; artist: string };
+export type Song = { youtubeId: string; title: string; artist: string };
 export type LibrarySong = Song & { metadata: { year?: number | null; genres?: string[]; language?: string | null }; mine: boolean };
 
 export function catalogCandidates(value: unknown): Song[] {
@@ -17,26 +18,47 @@ export function catalogCandidates(value: unknown): Song[] {
   return [...unique.values()];
 }
 
+type VideoMetadata = { title: string; channel: string };
 /** Read video metadata only; do not download or play media. Throws on provider failure. */
-export async function verifyLibraryVideos(ids: readonly string[], key: string, request = fetch): Promise<Set<string>> {
+export async function fetchLibraryVideoMetadata(ids: readonly string[], key: string, request = fetch): Promise<Map<string, VideoMetadata>> {
   const unique = [...new Set(ids.filter(id => /^[A-Za-z0-9_-]{11}$/.test(id)))];
-  const accepted = new Set<string>();
+  const accepted = new Map<string, VideoMetadata>();
   for (let offset = 0; offset < unique.length; offset += 50) {
     const batch = unique.slice(offset, offset + 50);
     const url = new URL('https://www.googleapis.com/youtube/v3/videos');
-    url.search = new URLSearchParams({ part: 'status', id: batch.join(',') }).toString();
+    url.search = new URLSearchParams({ part: 'status,snippet', id: batch.join(',') }).toString();
     const res = await request(url, { headers: { 'x-goog-api-key': key }, cache: 'no-store', signal: AbortSignal.timeout(6000) });
     if (!res.ok) throw new Error('YouTube metadata unavailable');
-    const data = await res.json() as { items?: { id: string; status?: { embeddable?: boolean; privacyStatus?: string; uploadStatus?: string } }[] };
+    const data = await res.json() as { items?: { id: string; snippet?: { title?: string; channelTitle?: string }; status?: { embeddable?: boolean; privacyStatus?: string; uploadStatus?: string } }[] };
     if (!Array.isArray(data.items)) throw new Error('Invalid YouTube response');
     for (const video of data.items) {
-      if (batch.includes(video.id) && video.status?.embeddable === true && video.status.privacyStatus === 'public' && video.status.uploadStatus === 'processed') accepted.add(video.id);
+      if (batch.includes(video.id) && video.status?.embeddable === true && video.status.privacyStatus === 'public' && video.status.uploadStatus === 'processed') accepted.set(video.id, { title: video.snippet?.title ?? '', channel: video.snippet?.channelTitle ?? '' });
     }
   }
   return accepted;
 }
 
-export async function syncSavedSongs(db: Db, owner: string, setId: string, key: string, verify = verifyLibraryVideos): Promise<Song[]> {
+export async function verifyLibraryVideos(ids: readonly string[], key: string): Promise<Set<string>> {
+  return new Set((await fetchLibraryVideoMetadata(ids, key)).keys());
+}
+
+export function matchesLibrarySong(song: Song, video: VideoMetadata) {
+  return titleLooksRelevant(song.title, video.title)
+    && titleLooksRelevant(song.artist, video.title + ' ' + video.channel);
+}
+
+export async function insertLibrarySongs(db: Db, verified: Song[]): Promise<Song[]> {
+  if (!verified.length) return [];
+  return (await db.query<Song>(`
+    INSERT INTO song_library (youtube_id,title,artist,verified_at)
+    SELECT x."youtubeId", x.title, x.artist, now()
+    FROM jsonb_to_recordset($1::jsonb) AS x("youtubeId" text, title text, artist text)
+    ON CONFLICT (youtube_id) DO NOTHING
+    RETURNING youtube_id AS "youtubeId", title, artist
+  `, [JSON.stringify(verified)])).rows;
+}
+
+export async function syncSavedSongs(db: Db, owner: string, setId: string, key: string, fetchMetadata = fetchLibraryVideoMetadata): Promise<Song[]> {
   const result = await db.query<{ songs: unknown }>('SELECT songs FROM game_sets WHERE owner_id=$1 AND id=$2', [owner, setId]);
   const candidates = catalogCandidates(result.rows[0]?.songs);
   if (!candidates.length) return [];
@@ -47,20 +69,16 @@ export async function syncSavedSongs(db: Db, owner: string, setId: string, key: 
   const fresh = new Set(seen.rows.map(s => s.youtube_id));
   const unknown = candidates.filter(s => !fresh.has(s.youtubeId));
   if (!unknown.length) return [];
-  const checked = await verify(unknown.map(s => s.youtubeId), key);
-  const verified = unknown.filter(s => checked.has(s.youtubeId));
+  const checked = await fetchMetadata(unknown.map(s => s.youtubeId), key);
+  const matching = unknown.filter(s => {
+    const video = checked.get(s.youtubeId);
+    return video && matchesLibrarySong(s, video);
+  });
   const invalid = unknown.filter(s => !checked.has(s.youtubeId)).map(s => s.youtubeId);
-  // Expire only checks that were older than this run's threshold. A provider outage never removes songs.
+  // A metadata mismatch isn't an outage or proof that an existing label is wrong.
   if (invalid.length) await db.query("DELETE FROM song_library WHERE youtube_id=ANY($1::text[]) AND verified_at <= now() - interval '7 days'", [invalid]);
-  if (!verified.length) return [];
-  const rows = await db.query<Song>(`
-    INSERT INTO song_library (youtube_id,title,artist,verified_at)
-    SELECT x."youtubeId", x.title, x.artist, now()
-    FROM jsonb_to_recordset($1::jsonb) AS x("youtubeId" text, title text, artist text)
-    ON CONFLICT (youtube_id) DO UPDATE SET verified_at=EXCLUDED.verified_at
-    RETURNING youtube_id AS "youtubeId", title, artist
-  `, [JSON.stringify(verified)]);
-  return rows.rows;
+  await db.query("UPDATE song_library SET verified_at=now() WHERE youtube_id=ANY($1::text[])", [matching.map(s => s.youtubeId)]);
+  return insertLibrarySongs(db, matching);
 }
 
 export async function searchLibrary(db: Db, owner: string, query: string, mine: boolean, offset: number, year?: number) {
