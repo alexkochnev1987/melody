@@ -112,3 +112,28 @@ export async function confirmLibrarySong(db: Db, id: string, key: string, verify
   await db.query("DELETE FROM song_library WHERE youtube_id=$1 AND verified_at <= now() - interval '24 hours'", [id]);
   return false;
 }
+
+export async function confirmLibrarySongs(db: Db, ids: string[], key?: string, verify = verifyLibraryVideos) {
+  const { rows } = await db.query<{ id: string; fresh: boolean }>(
+    "SELECT youtube_id AS id, verified_at > now() - interval '24 hours' AS fresh FROM song_library WHERE youtube_id=ANY($1::text[])", [ids],
+  );
+  const fresh = new Set(rows.filter(row => row.fresh).map(row => row.id));
+  const stale = rows.filter(row => !row.fresh).map(row => row.id);
+  const known = new Set(rows.map(row => row.id));
+  const unavailable = ids.filter(id => !known.has(id));
+  const retry: string[] = [];
+  if (stale.length) {
+    let checked: Set<string> | undefined;
+    if (key) try { checked = await verify(stale, key); } catch { /* No negative result on provider failure. */ }
+    if (!checked) retry.push(...stale);
+    else {
+      const confirmed = stale.filter(id => checked.has(id));
+      const failed = stale.filter(id => !checked.has(id));
+      if (confirmed.length) await db.query('UPDATE song_library SET verified_at=now() WHERE youtube_id=ANY($1::text[])', [confirmed]);
+      if (failed.length) await db.query("DELETE FROM song_library WHERE youtube_id=ANY($1::text[]) AND verified_at <= now() - interval '24 hours'", [failed]);
+      confirmed.forEach(id => fresh.add(id));
+      unavailable.push(...failed);
+    }
+  }
+  return { verified: ids.filter(id => fresh.has(id)), unavailable, retry };
+}

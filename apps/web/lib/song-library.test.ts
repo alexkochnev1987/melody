@@ -49,3 +49,20 @@ test('save-derived catalog is deduplicated and previous tracks are scoped to the
   assert.equal(await confirmLibrarySong(db, third, 'key', async () => new Set()), false);
   assert.deepEqual((await searchLibrary(db,'alice','',false,0)).songs.map(s=>s.youtubeId),[first]);
 });
+
+test('batch confirmation preserves fresh entries on provider outage and returns partial results', async t => {
+  const { confirmLibrarySongs } = await import('./song-library');
+  const db = new PGlite();
+  t.after(() => db.close());
+  await db.exec('CREATE TABLE game_sets(id text PRIMARY KEY,owner_id text,songs jsonb);' + songLibrarySchemaSql);
+  await db.query("INSERT INTO song_library VALUES ($1,'Fresh','Artist',now(),'{}'),($2,'Stale','Artist',now()-interval '2 days','{}')",[first,second]);
+  const result = await confirmLibrarySongs(db,[first,second,third],'key',async ids=>{
+    assert.deepEqual(ids,[second]);
+    throw Error('YouTube outage');
+  });
+  assert.deepEqual(result,{verified:[first],unavailable:[third],retry:[second]});
+  assert.equal((await db.query('SELECT youtube_id FROM song_library')).rows.length,2);
+  assert.deepEqual(await confirmLibrarySongs(db,[first,second,third],'key',async()=>new Set()),{
+    verified:[first],unavailable:[third,second],retry:[],
+  });
+});

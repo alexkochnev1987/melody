@@ -14,13 +14,9 @@ const output = z.object({ entries: z.array(z.object({
   genres: z.array(z.string().max(40)).max(4),
 })).max(12) });
 
-export function catalogEnabled(env = process.env) {
-  return env.SONG_LIBRARY_ENABLED === 'true';
-}
-
 export function refreshCatalogAfterSave(db: DatabaseClient, owner: string, setId: string) {
   const youtubeKey = process.env.YOUTUBE_API_KEY;
-  if (!catalogEnabled() || !youtubeKey) return;
+  if (!youtubeKey) return;
   after(async () => {
     try {
       const songs = await syncSavedSongs(db, owner, setId, youtubeKey);

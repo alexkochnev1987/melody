@@ -1,4 +1,4 @@
-import { catalogEnabled, refreshCatalogAfterSave } from '@/lib/song-library-refresh';
+import { refreshCatalogAfterSave } from '@/lib/song-library-refresh';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { database } from '@/lib/db';
@@ -35,7 +35,7 @@ export async function GET(req: Request) {
   const session = await (await getAuth()).api.getSession({ headers: req.headers });
   const db = await database();
   const result = await db.query<GameSet>('SELECT id, owner_id, title, description, songs, music_brief, categories, starting_points FROM game_sets WHERE owner_id IS NULL OR owner_id = $1 ORDER BY owner_id NULLS FIRST, updated_at DESC', [session?.user.id ?? '']);
-  return json({ games: result.rows, songLibraryEnabled: catalogEnabled(), aiWizardEnabled: wizardEnabled(), googleConfigured: Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET), user: session?.user ? { id: session.user.id, name: session.user.name, email: session.user.email } : null });
+  return json({ games: result.rows, aiWizardEnabled: wizardEnabled(), googleConfigured: Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET), user: session?.user ? { id: session.user.id, name: session.user.name, email: session.user.email } : null });
 }
 
 export async function POST(req: Request) {
