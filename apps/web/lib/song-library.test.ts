@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
-import { catalogCandidates, confirmLibrarySong, searchLibrary, syncSavedSongs, fetchLibraryVideoMetadata } from './song-library';
+import { catalogCandidates, confirmLibrarySong, listLibraryCategories, searchLibrary, syncSavedSongs, fetchLibraryVideoMetadata } from './song-library';
 import { songLibrarySchemaSql } from './song-library-schema';
 
 const first = 'test_song_1', second = 'test_song_2', third = 'test_song_3';
@@ -65,4 +65,32 @@ test('batch confirmation preserves fresh entries on provider outage and returns 
   assert.deepEqual(await confirmLibrarySongs(db,[first,second,third],'key',async()=>new Set()),{
     verified:[first],unavailable:[third,second],retry:[],
   });
+});
+
+test('category filters follow visible game sets and preserve cursor order across shared sort keys', async t => {
+  const db = new PGlite();
+  t.after(() => db.close());
+  await db.exec('CREATE TABLE game_sets(id text PRIMARY KEY,owner_id text,songs jsonb);' + songLibrarySchemaSql);
+  const ids = Array.from({ length: 22 }, (_, index) => String(index).padStart(11, '0'));
+  await db.query("INSERT INTO song_library (youtube_id,title,artist,verified_at) SELECT id,'Same title','Same artist',now() FROM unnest($1::text[]) id", [ids]);
+  const publicTracks = ids.map(youtubeId => ({ youtubeId, category: 'Рок' }));
+  await db.query("INSERT INTO game_sets VALUES ('public',NULL,$1),('alice','alice',$2),('bob','bob',$3)", [
+    JSON.stringify([...publicTracks, { youtubeId: first, category: 'Непроверенные' }]),
+    JSON.stringify([{ youtubeId: ids[0], category: 'Диско' }, { youtubeId: ids[0], category: 'Ретро' }]),
+    JSON.stringify([{ youtubeId: ids[0], category: 'Личная категория' }]),
+  ]);
+  assert.deepEqual(new Set(await listLibraryCategories(db, 'alice', false)), new Set(['Рок', 'Диско', 'Ретро']));
+  assert.deepEqual(new Set(await listLibraryCategories(db, 'alice', true)), new Set(['Диско', 'Ретро']));
+  for (const category of ['Диско', 'Ретро']) {
+    assert.deepEqual((await searchLibrary(db, 'alice', '', false, 0, undefined, category)).songs.map(song => song.youtubeId), [ids[0]]);
+  }
+  assert.deepEqual((await searchLibrary(db, 'alice', '', false, 0, undefined, 'Личная категория')).songs, []);
+  assert.deepEqual((await searchLibrary(db, 'alice', '', true, 0, undefined, 'Рок')).songs, []);
+
+  const firstPage = await searchLibrary(db, 'alice', '', false, 0, undefined, 'Рок');
+  assert.deepEqual(firstPage.songs.map(song => song.youtubeId), ids.slice(0, 20));
+  assert.ok(firstPage.nextCursor);
+  const lastPage = await searchLibrary(db, 'alice', '', false, 0, undefined, 'Рок', firstPage.nextCursor);
+  assert.deepEqual(lastPage.songs.map(song => song.youtubeId), ids.slice(20));
+  assert.equal(lastPage.nextCursor, null);
 });
