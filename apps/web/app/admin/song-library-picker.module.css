@@ -191,3 +191,11 @@
     border-radius: 0;
   }
 }
+
+.usage { display: none; }
+
+@media (min-width: 900px) {
+  .usage { display: block; font-size: 13px; color: #bcc0d0; }
+  .usage summary { cursor: pointer; }
+  .usage ul { margin: 4px 0 0; padding-inline-start: 20px; }
+}

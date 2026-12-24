@@ -130,6 +130,40 @@ try {
     } finally { await phone.close(); }
   }
 
+  {
+    const song = { youtubeId:'12345678901', title:'Synthetic catalog song', artist:'Test artist', metadata:{}, mine:true };
+    const game = (id, title) => ({ ...legacy, id, title });
+
+    for (const width of [390, 1280]) {
+      const page = await browser.newPage({ viewport:{width,height:844}, isMobile:width<500, hasTouch:width<500 });
+      try {
+        await page.route('**/api/sets', r => r.fulfill({ json:{ games:[
+          game('one','Saved game A'), game('two','Saved game B'), game('three','Saved game C'), sharedGame,
+        ],user,googleConfigured:true } }));
+        await page.route('**/api/history', r => r.fulfill({ json:{games:[]} }));
+        await page.route('**/api/song-library?*', r => r.fulfill({ json:{ songs:[
+          song, { ...song, youtubeId:'not_in_game', title:'Unused synthetic song', mine:false },
+        ], nextCursor:null } }));
+        await page.route('**/api/song-library/categories?*', r => r.fulfill({ json:{categories:[]} }));
+        await page.goto(origin+'/admin');
+        await page.getByRole('button',{name:'Каталог песен',exact:true}).click();
+        const dialog = page.getByRole('dialog',{name:'Каталог песен'});
+        await dialog.getByText(song.title,{exact:true}).waitFor();
+        const usage = dialog.getByText('В моих играх (3)', {exact:true});
+        if (width < 900) {
+          assert.equal(await usage.isVisible(),false,'Usage should not change the phone layout');
+        } else {
+          await usage.click();
+          for (const title of ['Saved game A','Saved game B','Saved game C']) {
+            await dialog.getByText(title,{exact:true}).waitFor();
+          }
+          assert.equal(await dialog.getByText(sharedGame.title,{exact:true}).count(),0);
+          await dialog.getByText('В моих играх: пока нет',{exact:true}).waitFor();
+        }
+      } finally { await page.close(); }
+    }
+  }
+
   for (const width of [320,375,393,430,1280]) {
     const page = await browser.newPage({ viewport:{width,height:844}, isMobile:width<500, hasTouch:width<500 });
     let calls=0, hintCalls=0, closed=0, saved;
