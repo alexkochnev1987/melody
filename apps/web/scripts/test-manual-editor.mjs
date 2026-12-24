@@ -43,10 +43,15 @@ try {
     await phone.route('**/api/song-library/categories?*', r => r.fulfill({ json:{categories:[]} }));
     try {
       await phone.goto(origin+'/admin');
-      await phone.getByRole('button',{name:'Каталог песен',exact:true}).click();
+      const openCatalog = phone.getByRole('button',{name:'Каталог песен',exact:true});
+      await openCatalog.click();
       const catalog = phone.getByRole('dialog',{name:'Каталог песен'});
       await catalog.getByText('Общий каталог пока пуст',{exact:false}).waitFor();
       assert.equal(await catalog.getByRole('searchbox').evaluate(el=>el===document.activeElement),false,'Search must not open the phone keyboard automatically');
+      await phone.keyboard.press('Escape');
+      await catalog.waitFor({state:'hidden'});
+      assert.equal(await openCatalog.evaluate(el=>el===document.activeElement),true,'Closing the catalog restores focus to its button');
+      await openCatalog.click();
       await catalog.getByRole('button',{name:'Мои песни',exact:true}).click();
       await catalog.getByText('Автор',{exact:true}).waitFor();
       await catalog.getByRole('button',{name:'Собрать игру',exact:true}).click();

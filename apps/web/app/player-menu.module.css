@@ -25,7 +25,7 @@
   border: 1px solid #42465b;
   border-radius: 14px;
   background: #222432;
-  color: #f6f4ff;
+  color: var(--color-text);
   overflow: auto;
   overscroll-behavior: contain;
 }
@@ -79,7 +79,7 @@
 .trigger:focus-visible,
 .action:focus-visible,
 .danger:focus-visible {
-  outline: 2px solid #c7f763;
+  outline: 2px solid var(--color-accent);
   outline-offset: 2px;
 }
 

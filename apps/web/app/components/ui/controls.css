@@ -1,0 +1,58 @@
+button,
+input,
+select {
+  font: inherit;
+}
+
+button {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  border: 0;
+  border-radius: var(--radius-button);
+  cursor: pointer;
+  font-weight: 700;
+  min-height: var(--control-height);
+  padding: 12px 18px;
+  width: 100%;
+}
+
+button:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+
+button.secondary,
+button[data-variant="secondary"] {
+  background: var(--color-surface-secondary);
+  color: var(--color-text-strong);
+}
+
+input,
+select,
+textarea {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-field);
+  background: var(--color-field);
+  color: var(--color-text-strong);
+  padding: 12px;
+  margin: 7px 0 14px;
+  min-height: var(--control-height);
+}
+
+textarea {
+  min-height: 90px;
+  resize: vertical;
+  font: inherit;
+}
+
+input[data-density="compact"],
+select[data-density="compact"] {
+  font-size: 16px;
+  height: var(--control-height-compact);
+  min-height: var(--control-height-compact);
+  margin: 0;
+  padding: 8px 10px;
+  min-width: 0;
+}

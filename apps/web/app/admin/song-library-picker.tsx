@@ -1,8 +1,10 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { categoryNameSchema, musicKey } from '@/lib/ai-game/categories';
 import type { EditableCategory } from '@/lib/ai-game/game-metadata';
 import type { LibraryCursor, LibrarySong } from '@/lib/song-library';
+import { Button, Input, Select } from '../components/ui/controls';
+import { Dialog } from '../components/ui/dialog';
 import styles from './song-library-picker.module.css';
 
 type SearchRequest = { after: LibraryCursor | null };
@@ -32,14 +34,11 @@ export default function SongLibraryPicker({ selected, add, categories = [], rema
   const [categoryOpen, setCategoryOpen] = useState(false);
   const [addError, setAddError] = useState('');
   const [result, setResult] = useState<SearchResult>();
-  const dialog = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
   const body = useRef<HTMLDivElement>(null);
   const sentinel = useRef<HTMLDivElement>(null);
   const loading = result?.request !== request;
   const nextCursor = !loading && !result?.error ? result?.nextCursor : null;
-  useEffect(() => {
-    if (open && dialog.current && !dialog.current.open) dialog.current.showModal();
-  }, [open]);
   useEffect(() => {
     if (!open) return;
     const controller = new AbortController();
@@ -143,72 +142,155 @@ export default function SongLibraryPicker({ selected, add, categories = [], rema
     } finally { setChecking(false); }
   }
   const visibleCategories = categoryOptions?.mine === mine ? categoryOptions : undefined;
-  return <>
-    <button type="button" className="secondary" disabled={disabled} onClick={openPicker}>{add ? '+ Из каталога' : 'Каталог песен'}</button>
-    {open && <dialog ref={dialog} className={styles.dialog}
-      aria-labelledby="song-library-title" onClose={() => setOpen(false)} onCancel={event => { if (checking) event.preventDefault(); }}>
-      <div className={styles.header}>
-        <h2 id="song-library-title" tabIndex={-1} autoFocus>Каталог песен</h2>
-        <button type="button" className="secondary" aria-label="Закрыть каталог" disabled={checking} onClick={() => dialog.current?.close()}>×</button>
-      </div>
-      <div className={styles.body} ref={body} role="region" aria-label="Результаты поиска песен" tabIndex={0}>
-      <label>Поиск песен<input type="search" placeholder="Название или исполнитель" maxLength={120} value={term} onChange={event => { setTerm(event.target.value); restartSearch(); }} /></label>
-      <div className={styles.filters}>
-        <button type="button" className="secondary" aria-pressed={!mine} onClick={() => switchScope(false)}>Все песни</button>
-        <button type="button" className="secondary" aria-pressed={mine} onClick={() => switchScope(true)}>Мои песни</button>
-        <label>Год<input type="text" inputMode="numeric" placeholder="Любой" maxLength={4} value={year} onChange={event => { setYear(event.target.value.replace(/[^0-9]/g, '')); restartSearch(); }} /></label>
-      </div>
-      <label className={styles.categoryFilter}>Категория каталога
-        <select value={categoryFilter} disabled={!visibleCategories?.categories.length} onChange={event => {
-          setCategoryFilter(event.target.value); restartSearch();
-        }}>
-          <option value="">{visibleCategories ? 'Все категории' : 'Загружаем категории…'}</option>
-          {visibleCategories?.categories.map(option => <option key={option} value={option}>{option}</option>)}
-        </select>
-      </label>
-      {visibleCategories?.error && <p role="status">{visibleCategories.error}</p>}
-      {add && <div className={styles.destination}>
-        <button type="button" className="secondary" disabled={checking} aria-expanded={categoryOpen} onClick={() => setCategoryOpen(!categoryOpen)}>
-          <span>Категория: {category === '__new' ? newCategory || 'Новая' : category}</span><span aria-hidden="true">⌄</span>
-        </button>
-        {categoryOpen && <div role="group" aria-label="Добавить в категорию" className={styles.destinationList}>
-          {[...new Set(['Разное', ...categories.map(c => c.title)])].map(title =>
-            <button type="button" className="secondary" key={title} aria-pressed={category === title} onClick={() => { setCategory(title); setCategoryOpen(false); }}>{title}</button>)}
-          <button type="button" className="secondary" onClick={() => { setCategory('__new'); setCategoryOpen(false); }}>Новая категория…</button>
-        </div>}
-        {category === '__new' && <label>Название категории<input maxLength={60} value={newCategory} disabled={checking} onChange={event => setNewCategory(event.target.value)} /></label>}
-      </div>}
-      {notice && <p role="status">{notice}</p>}
-      {loading && !request.after && <p role="status">Ищем песни…</p>}
-      {addError && <p role="alert">{addError}</p>}
-      {!loading && result && !result.error && !result.songs.length && <p className="muted">{term || year.length === 4 || categoryFilter ? 'По этому запросу песен нет. Попробуй изменить фильтры.' : mine ? 'Пока нет твоих песен, добавленных в каталог.' : 'Общий каталог пока пуст. Песни появятся после проверки сохранённых подборок.'}</p>}
-      {result?.songs.map(song => <article className={styles.row} key={song.youtubeId}>
-        <div className={styles.track}>
-        <strong>{song.title}</strong><span>{song.artist}</span>
-        <p className="muted">{[song.metadata.year,song.metadata.language,...(song.metadata.genres ?? [])].filter(Boolean).join(' · ')}</p>
+  return (
+    <>
+      <Button variant="secondary" disabled={disabled} onClick={openPicker}>
+        {add ? '+ Из каталога' : 'Каталог песен'}
+      </Button>
+      <Dialog
+        open={open}
+        className={styles.dialog}
+        aria-labelledby={titleId}
+        onClose={() => setOpen(false)}
+        onCancel={event => { if (checking) event.preventDefault(); }}
+      >
+        <div className={styles.header}>
+          <h2 id={titleId} tabIndex={-1} autoFocus>Каталог песен</h2>
+          <Button variant="secondary" aria-label="Закрыть каталог" disabled={checking} onClick={() => setOpen(false)}>
+            ×
+          </Button>
         </div>
-        {add && <button className="secondary" type="button" aria-pressed={picked.has(song.youtubeId)}
-          disabled={checking || (loading && !request.after) || selected.has(song.youtubeId) || (!picked.has(song.youtubeId) && picked.size >= remaining)}
-          onClick={() => setPicked(current => {
-            const next = new Map(current);
-            if (next.has(song.youtubeId)) next.delete(song.youtubeId); else if (next.size < remaining) next.set(song.youtubeId,song);
-            return next;
-          })}>{selected.has(song.youtubeId) ? 'Уже в подборке' : picked.has(song.youtubeId) ? 'Выбрано' : 'Выбрать'}</button>}
-      </article>)}
-      {loading && request.after && <p role="status">Загружаем ещё песни…</p>}
-      {!loading && result?.error && <div>
-        <p role="alert">{result.error}</p>
-        <button type="button" className="secondary" onClick={() => setRequest({ after: request.after })}>Повторить загрузку</button>
-      </div>}
-      {nextCursor && <div className={styles.sentinel} ref={sentinel} aria-hidden="true" />}
-      </div>
-      <div className={styles.footer}>
-        {onBuild && <button type="button" onClick={onBuild}>Собрать игру</button>}
-        {add && <button type="button" disabled={checking || !picked.size || picked.size > remaining} onClick={addSongs}>
-          {checking ? 'Проверяем…' : 'Добавить выбранные (' + picked.size + ')'}
-        </button>}
-        <button type="button" disabled={Boolean(checking)} onClick={() => dialog.current?.close()}>Готово</button>
-      </div>
-    </dialog>}
-  </>;
+
+        <div className={styles.body} ref={body} role="region" aria-label="Результаты поиска песен" tabIndex={0}>
+          <label>
+            Поиск песен
+            <Input
+              density="compact"
+              type="search"
+              placeholder="Название или исполнитель"
+              maxLength={120}
+              value={term}
+              onChange={event => { setTerm(event.target.value); restartSearch(); }}
+            />
+          </label>
+          <div className={styles.filters}>
+            <Button variant="secondary" aria-pressed={!mine} onClick={() => switchScope(false)}>Все песни</Button>
+            <Button variant="secondary" aria-pressed={mine} onClick={() => switchScope(true)}>Мои песни</Button>
+            <label>
+              Год
+              <Input
+                density="compact"
+                type="text"
+                inputMode="numeric"
+                placeholder="Любой"
+                maxLength={4}
+                value={year}
+                onChange={event => { setYear(event.target.value.replace(/[^0-9]/g, '')); restartSearch(); }}
+              />
+            </label>
+          </div>
+          <label className={styles.categoryFilter}>
+            Категория каталога
+            <Select
+              density="compact"
+              value={categoryFilter}
+              disabled={!visibleCategories?.categories.length}
+              onChange={event => { setCategoryFilter(event.target.value); restartSearch(); }}
+            >
+              <option value="">{visibleCategories ? 'Все категории' : 'Загружаем категории…'}</option>
+              {visibleCategories?.categories.map(option => <option key={option} value={option}>{option}</option>)}
+            </Select>
+          </label>
+          {visibleCategories?.error && <p role="status">{visibleCategories.error}</p>}
+
+          {add && (
+            <div className={styles.destination}>
+              <Button variant="secondary" disabled={checking} aria-expanded={categoryOpen} onClick={() => setCategoryOpen(!categoryOpen)}>
+                <span>Категория: {category === '__new' ? newCategory || 'Новая' : category}</span>
+                <span aria-hidden="true">⌄</span>
+              </Button>
+              {categoryOpen && (
+                <div role="group" aria-label="Добавить в категорию" className={styles.destinationList}>
+                  {[...new Set(['Разное', ...categories.map(c => c.title)])].map(title => (
+                    <Button
+                      variant="secondary"
+                      key={title}
+                      aria-pressed={category === title}
+                      onClick={() => { setCategory(title); setCategoryOpen(false); }}
+                    >
+                      {title}
+                    </Button>
+                  ))}
+                  <Button variant="secondary" onClick={() => { setCategory('__new'); setCategoryOpen(false); }}>
+                    Новая категория…
+                  </Button>
+                </div>
+              )}
+              {category === '__new' && (
+                <label>
+                  Название категории
+                  <Input density="compact" maxLength={60} value={newCategory} disabled={checking} onChange={event => setNewCategory(event.target.value)} />
+                </label>
+              )}
+            </div>
+          )}
+
+          {notice && <p role="status">{notice}</p>}
+          {loading && !request.after && <p role="status">Ищем песни…</p>}
+          {addError && <p role="alert">{addError}</p>}
+          {!loading && result && !result.error && !result.songs.length && (
+            <p className="muted">
+              {term || year.length === 4 || categoryFilter
+                ? 'По этому запросу песен нет. Попробуй изменить фильтры.'
+                : mine
+                  ? 'Пока нет твоих песен, добавленных в каталог.'
+                  : 'Общий каталог пока пуст. Песни появятся после проверки сохранённых подборок.'}
+            </p>
+          )}
+          {result?.songs.map(song => (
+            <article className={styles.row} key={song.youtubeId}>
+              <div className={styles.track}>
+                <strong>{song.title}</strong>
+                <span>{song.artist}</span>
+                <p className="muted">{[song.metadata.year,song.metadata.language,...(song.metadata.genres ?? [])].filter(Boolean).join(' · ')}</p>
+              </div>
+              {add && (
+                <Button
+                  variant="secondary"
+                  aria-pressed={picked.has(song.youtubeId)}
+                  disabled={checking || (loading && !request.after) || selected.has(song.youtubeId) || (!picked.has(song.youtubeId) && picked.size >= remaining)}
+                  onClick={() => setPicked(current => {
+                    const next = new Map(current);
+                    if (next.has(song.youtubeId)) next.delete(song.youtubeId);
+                    else if (next.size < remaining) next.set(song.youtubeId, song);
+                    return next;
+                  })}
+                >
+                  {selected.has(song.youtubeId) ? 'Уже в подборке' : picked.has(song.youtubeId) ? 'Выбрано' : 'Выбрать'}
+                </Button>
+              )}
+            </article>
+          ))}
+          {loading && request.after && <p role="status">Загружаем ещё песни…</p>}
+          {!loading && result?.error && (
+            <div>
+              <p role="alert">{result.error}</p>
+              <Button variant="secondary" onClick={() => setRequest({ after: request.after })}>Повторить загрузку</Button>
+            </div>
+          )}
+          {nextCursor && <div className={styles.sentinel} ref={sentinel} aria-hidden="true" />}
+        </div>
+
+        <div className={styles.footer}>
+          {onBuild && <Button onClick={onBuild}>Собрать игру</Button>}
+          {add && (
+            <Button disabled={checking || !picked.size || picked.size > remaining} onClick={addSongs}>
+              {checking ? 'Проверяем…' : 'Добавить выбранные (' + picked.size + ')'}
+            </Button>
+          )}
+          <Button disabled={checking} onClick={() => setOpen(false)}>Готово</Button>
+        </div>
+      </Dialog>
+    </>
+  );
 }

@@ -1,0 +1,22 @@
+:root {
+  color-scheme: dark;
+  --color-canvas: #0d0e17;
+  --color-surface: #1a1b29;
+  --color-surface-secondary: #292b3c;
+  --color-field: #151623;
+  --color-text: #f6f4ff;
+  --color-text-strong: #fff;
+  --color-text-muted: #a7a7b9;
+  --color-text-label: #c9c8d8;
+  --color-text-detail: #bcc0d0;
+  --color-border: #3b3d50;
+  --color-accent: #c7f763;
+  --color-on-accent: #171c0c;
+  --color-error: #ff9c9c;
+  --color-backdrop: color-mix(in srgb, var(--color-canvas) 80%, transparent);
+  --radius-button: 12px;
+  --radius-field: 10px;
+  --radius-dialog: 18px;
+  --control-height: 48px;
+  --control-height-compact: 44px;
+}

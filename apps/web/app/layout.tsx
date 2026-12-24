@@ -1,4 +1,6 @@
 import type { Metadata } from 'next';
+import './theme.css';
+import './components/ui/controls.css';
 import './globals.css';
 import { ToastProvider } from './components/toast-provider';
 export const metadata: Metadata = { title: 'Melody — угадай мелодию', description: 'Музыкальная игра для друзей' };

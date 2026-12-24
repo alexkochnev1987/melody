@@ -15,9 +15,9 @@
 .metrics { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin:12px 0; }
 .metrics span { display:grid; gap:4px; padding:8px; background:#242138; border-radius:10px; font-size:12px; min-width:0; }
 .metrics strong { font-size:20px; }
-.progress { width:100%; height:12px; accent-color:#c7f763; margin-bottom:12px; }
+.progress { width:100%; height:12px; accent-color:var(--color-accent); margin-bottom:12px; }
 .trackGroup { border:1px solid #49445f; border-radius:12px; margin:12px 0; padding:12px; min-width:0; }
 .trackGroup summary { cursor:pointer; padding:8px 0; overflow-wrap:anywhere; }
 .check { display:flex; gap:10px; align-items:flex-start; line-height:1.45; }
-.check input { width:22px; height:22px; flex:0 0 22px; min-height:0; margin:0; accent-color:#c7f763; }
+.check input { width:22px; height:22px; flex:0 0 22px; min-height:0; margin:0; accent-color:var(--color-accent); }
 @media(max-width:480px){.metrics strong{font-size:17px}.metrics span{padding:6px}.trackGroup{padding:9px}}
