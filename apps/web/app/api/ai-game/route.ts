@@ -1,3 +1,4 @@
+import { refreshCatalogAfterSave } from '@/lib/song-library-refresh';
 import { getAuth } from '@/lib/auth';
 import { database } from '@/lib/db';
 import { acquireAI, AIAdmissionError } from '@/lib/ai-game/admission';
@@ -68,7 +69,11 @@ export async function POST(req: Request) {
       await deleteDraft(db,userId,action.id,action.revision);
       return json({ draft:null });
     }
-    if(action.action==='publish')return json({draft:null,publication:await publishWizard(db,userId,action.id,action.revision,action.launch)});
+    if(action.action==='publish'){
+      const publication=await publishWizard(db,userId,action.id,action.revision,action.launch);
+      refreshCatalogAfterSave(db,userId,publication.setId);
+      return json({draft:null,publication});
+    }
     const first = await requireDraft(db,userId,action.id,action.revision);
     const state=first.state;
     const save=(next:WizardState)=>writeDraft(db,userId,first.id,first.revision,next);

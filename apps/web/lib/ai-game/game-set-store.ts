@@ -57,5 +57,5 @@ export async function saveGameSnapshotInTransaction(tx: Pick<DatabaseClient,'que
     const game = createGame(room, body.songs.map(song => ({ ...songInput.parse(song), id: randomUUID() })), owner, body.startingPoints);
     await tx.query('INSERT INTO rooms(id,host_token,state) VALUES ($1,$2,$3)', [room, token, JSON.stringify(game)]);
     await tx.query('INSERT INTO game_set_starts(user_id,request_id,fingerprint,room_id) VALUES ($1,$2,$3,$4)', [owner, body.requestId, fingerprint, room]);
-    return { status: 201, value: { room, token } };
+    return { status: 201, value: { room, token }, setId: id };
 }
