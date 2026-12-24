@@ -38,7 +38,7 @@ try {
         return r.fulfill({json:{verified:['test_song_1'],unavailable:[],retry:[]}});
       }
       const mine = new URL(r.request().url()).searchParams.get('mine') === '1';
-      return r.fulfill({json:{songs:mine?[{youtubeId:'test_song_1',title:'Очень длинное название песни, которое переносится в несколько строк на телефоне',artist:'Автор',metadata:{},mine:true,pending:true}]:[],nextOffset:null}});
+      return r.fulfill({json:{songs:mine?[{youtubeId:'test_song_1',title:'Очень длинное название песни, которое переносится в несколько строк на телефоне',artist:'Автор',metadata:{},mine:true}]:[],nextOffset:null}});
     });
     try {
       await phone.goto(origin+'/admin');
@@ -47,7 +47,7 @@ try {
       await catalog.getByText('Общий каталог пока пуст',{exact:false}).waitFor();
       assert.equal(await catalog.getByRole('searchbox').evaluate(el=>el===document.activeElement),false,'Search must not open the phone keyboard automatically');
       await catalog.getByRole('button',{name:'Мои песни',exact:true}).click();
-      await catalog.getByText('Из подборки, ссылка проверится при добавлении',{exact:false}).waitFor();
+      await catalog.getByText('Автор',{exact:true}).waitFor();
       await catalog.getByRole('button',{name:'Собрать игру',exact:true}).click();
       await catalog.getByRole('button',{name:'Категория: Разное',exact:false}).click();
       await catalog.getByRole('button',{name:'Новая категория…',exact:true}).click();

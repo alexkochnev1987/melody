@@ -114,11 +114,11 @@ export default function SongLibraryPicker({ selected, add, categories = [], rema
       {!current && <p role="status">Ищем песни…</p>}
       {addError && <p role="alert">{addError}</p>}
       {current?.error && <p role="alert">{current.error}</p>}
-      {current && !current.error && !current.songs.length && <p className="muted">{term || year.length === 4 ? 'По этому запросу песен нет. Попробуй изменить фильтры.' : mine ? 'В твоих подборках пока нет песен с YouTube ID.' : 'Общий каталог пока пуст. Открой «Мои песни», чтобы выбрать треки из сохранённых подборок.'}</p>}
+      {current && !current.error && !current.songs.length && <p className="muted">{term || year.length === 4 ? 'По этому запросу песен нет. Попробуй изменить фильтры.' : mine ? 'Пока нет твоих песен, добавленных в каталог.' : 'Общий каталог пока пуст. Песни появятся после проверки сохранённых подборок.'}</p>}
       {current?.songs.map(song => <article className="song-library-row" key={song.youtubeId}>
         <div className="song-library-track">
         <strong>{song.title}</strong><span>{song.artist}</span>
-        <p className="muted">{[song.metadata.year,song.metadata.language,...(song.metadata.genres ?? []), song.pending ? 'Из подборки, ссылка проверится при добавлении' : ''].filter(Boolean).join(' · ')}</p>
+        <p className="muted">{[song.metadata.year,song.metadata.language,...(song.metadata.genres ?? [])].filter(Boolean).join(' · ')}</p>
         </div>
         {add && <button className="secondary" type="button" aria-pressed={picked.has(song.youtubeId)}
           disabled={checking || selected.has(song.youtubeId) || (!picked.has(song.youtubeId) && picked.size >= remaining)}
