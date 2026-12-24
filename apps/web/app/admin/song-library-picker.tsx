@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { categoryNameSchema, musicKey } from '@/lib/ai-game/categories';
 import type { EditableCategory } from '@/lib/ai-game/game-metadata';
 import type { LibraryCursor, LibrarySong } from '@/lib/song-library';
+import type { SongUsageGame } from '@/lib/song-usage';
 import { Button, Input, Select } from '../components/ui/controls';
 import { Dialog } from '../components/ui/dialog';
 import styles from './song-library-picker.module.css';
@@ -11,7 +12,7 @@ import layoutStyles from '../components/ui/layout.module.css';
 type SearchRequest = { after: LibraryCursor | null };
 type SearchResult = { request: SearchRequest; songs: LibrarySong[]; nextCursor: LibraryCursor | null; error?: string };
 
-export default function SongLibraryPicker({ selected, add, categories = [], remaining = 100, preset, onBuild, disabled }: {
+export default function SongLibraryPicker({ selected, add, categories = [], remaining = 100, preset, onBuild, disabled, gameUsage }: {
   selected: ReadonlySet<string>;
   add?: (songs: LibrarySong[], category: string) => void;
   categories?: EditableCategory[];
@@ -19,6 +20,7 @@ export default function SongLibraryPicker({ selected, add, categories = [], rema
   preset?: { category: string };
   onBuild?: () => void;
   disabled?: boolean;
+  gameUsage: ReadonlyMap<string, readonly SongUsageGame[]>;
 }) {
   const [open, setOpen] = useState(Boolean(preset));
   const [term, setTerm] = useState('');
@@ -254,6 +256,7 @@ export default function SongLibraryPicker({ selected, add, categories = [], rema
                 <strong>{song.title}</strong>
                 <span>{song.artist}</span>
                 <p className={layoutStyles.muted}>{[song.metadata.year,song.metadata.language,...(song.metadata.genres ?? [])].filter(Boolean).join(' · ')}</p>
+                <GameUsage games={gameUsage.get(song.youtubeId)} />
               </div>
               {add && (
                 <Button
@@ -294,4 +297,15 @@ export default function SongLibraryPicker({ selected, add, categories = [], rema
       </Dialog>
     </>
   );
+}
+
+function GameUsage({ games }: { games?: readonly SongUsageGame[] }) {
+  if (!games?.length) return <p className={styles.usage}>В моих играх: пока нет</p>;
+  if (games.length <= 2) {
+    return <p className={styles.usage}>В моих играх: {games.map(game => game.title).join(' · ')}</p>;
+  }
+  return <details className={styles.usage}>
+    <summary>В моих играх ({games.length})</summary>
+    <ul>{games.map(game => <li key={game.id}>{game.title}</li>)}</ul>
+  </details>;
 }
