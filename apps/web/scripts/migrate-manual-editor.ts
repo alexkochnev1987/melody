@@ -1,5 +1,6 @@
 import { Pool } from '@neondatabase/serverless';
 import { aiWizardSchemaSql, manualEditorSchemaSql } from '../lib/schema';
+import { ensureSongLibrarySchema } from '../lib/song-library-schema';
 
 // Vercel runs this after a successful production build and before serving the
 // deployment. No credentials are downloaded, printed, or sent to GitHub.
@@ -33,6 +34,7 @@ async function main() {
       const gateReadiness = "SELECT to_regclass('ai_generation_gate') IS NOT NULL AS ready";
       if ((await client.query(wizardReadiness)).rows[0]?.ready !== true || (await client.query(publicationReadiness)).rows[0]?.ready !== true || (await client.query(gateReadiness)).rows[0]?.ready !== true) await client.query(aiWizardSchemaSql);
       if ((await client.query(wizardReadiness)).rows[0]?.ready !== true || (await client.query(publicationReadiness)).rows[0]?.ready !== true || (await client.query(gateReadiness)).rows[0]?.ready !== true) throw new Error('AI wizard schema verification failed.');
+      await ensureSongLibrarySchema(client);
       await client.query('COMMIT');
       console.log('Melody manual editor schema verified.');
     } catch (error) {
