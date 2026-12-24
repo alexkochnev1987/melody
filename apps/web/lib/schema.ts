@@ -1,3 +1,4 @@
+import { songLibrarySchemaSql } from './song-library-schema';
 import { sandboxBillingSchemaSql } from './billing/schema';
 import { liveBillingSchemaSql } from './billing/live-schema';
 
@@ -45,6 +46,7 @@ CREATE TABLE IF NOT EXISTS game_sets (id text PRIMARY KEY, owner_id text REFEREN
 CREATE TABLE IF NOT EXISTS ai_usage (user_id text NOT NULL REFERENCES "user"(id) ON DELETE CASCADE, window_start timestamptz NOT NULL, requests integer NOT NULL, PRIMARY KEY (user_id, window_start));
 ${manualEditorSchemaSql}
 ${aiWizardSchemaSql}
+${songLibrarySchemaSql}
 ${sandboxBillingSchemaSql}
 ${liveBillingSchemaSql}
 INSERT INTO game_sets (id, owner_id, title, description, songs) VALUES
