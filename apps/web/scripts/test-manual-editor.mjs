@@ -27,6 +27,42 @@ try {
   }
   assert.ok(ready, 'Next server did not start');
   browser = await chromium.launch({ headless:true });
+  {
+    const phone = await browser.newPage({ viewport:{ width:320,height:568 }, isMobile:true, hasTouch:true });
+    const suffix = 'Новая категория с названием, которое не должно расширить мобильное окно';
+    await phone.route('**/api/sets', r => r.fulfill({ json:{ games:[],user,googleConfigured:true } }));
+    await phone.route('**/api/history', r => r.fulfill({ json:{games:[]} }));
+    await phone.route('**/api/song-library**', r => {
+      if (r.request().method()==='POST') {
+        assert.deepEqual(r.request().postDataJSON().youtubeIds,['test_song_1']);
+        return r.fulfill({json:{verified:['test_song_1'],unavailable:[],retry:[]}});
+      }
+      const mine = new URL(r.request().url()).searchParams.get('mine') === '1';
+      return r.fulfill({json:{songs:mine?[{youtubeId:'test_song_1',title:'Очень длинное название песни, которое переносится в несколько строк на телефоне',artist:'Автор',metadata:{},mine:true}]:[],nextOffset:null}});
+    });
+    try {
+      await phone.goto(origin+'/admin');
+      await phone.getByRole('button',{name:'Каталог песен',exact:true}).click();
+      const catalog = phone.getByRole('dialog',{name:'Каталог песен'});
+      await catalog.getByText('Общий каталог пока пуст',{exact:false}).waitFor();
+      assert.equal(await catalog.getByRole('searchbox').evaluate(el=>el===document.activeElement),false,'Search must not open the phone keyboard automatically');
+      await catalog.getByRole('button',{name:'Мои песни',exact:true}).click();
+      await catalog.getByText('Автор',{exact:true}).waitFor();
+      await catalog.getByRole('button',{name:'Собрать игру',exact:true}).click();
+      await catalog.getByRole('button',{name:'Категория: Разное',exact:false}).click();
+      await catalog.getByRole('button',{name:'Новая категория…',exact:true}).click();
+      await catalog.getByLabel('Название категории').fill(suffix.slice(0,59));
+      await catalog.getByRole('button',{name:'Мои песни',exact:true}).click();
+      await catalog.getByRole('button',{name:'Выбрать',exact:true}).click();
+      const box = await catalog.boundingBox();
+      const footer = await catalog.getByRole('button',{name:'Добавить выбранные (1)',exact:true}).boundingBox();
+      assert.ok(box && box.x>=0 && box.y>=0 && box.x+box.width<=320 && box.y+box.height<=568);
+      assert.ok(footer && footer.y+footer.height<=568,'Add action should remain visible');
+      await catalog.getByRole('button',{name:'Добавить выбранные (1)',exact:true}).click();
+      await catalog.getByText('Добавлено: 1',{exact:false}).waitFor();
+    } finally { await phone.close(); }
+  }
+
   for (const width of [320,375,393,430,1280]) {
     const page = await browser.newPage({ viewport:{width,height:844}, isMobile:width<500, hasTouch:width<500 });
     let calls=0, hintCalls=0, closed=0, saved;
