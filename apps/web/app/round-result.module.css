@@ -1,0 +1,76 @@
+.result {
+  display: grid;
+  gap: 8px;
+  padding: clamp(18px, 3vw, 32px);
+  margin: 12px 0;
+  border-radius: 18px;
+  border: 1px solid #88b766;
+  background: #263527;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.eyebrow {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1.4px;
+  color: var(--color-accent);
+}
+
+.result h2 {
+  margin: 0;
+  font-size: clamp(26px, 5vw, 46px);
+  line-height: 1.15;
+  color: #f9fbed;
+}
+
+.artist {
+  margin: 0;
+  color: #d2e7c5;
+  font-size: clamp(17px, 3.5vw, 25px);
+}
+
+.winner {
+  padding: 10px 12px;
+  margin: 8px 0 0;
+  border-radius: 10px;
+  background: #3b5535;
+  font-weight: 800;
+  color: #d8ffac;
+  font-variant-numeric: tabular-nums;
+}
+
+.noWinner {
+  margin: 6px 0 0;
+  color: #c1c9b8;
+  font-size: 14px;
+}
+
+:global(.player-screen) .result {
+  margin: 4px 0;
+  padding: 14px;
+  width: 100%;
+  gap: 6px;
+}
+
+:global(.player-screen) .result h2 {
+  font-size: clamp(23px, 6vw, 32px);
+}
+
+:global(.player-screen) .artist {
+  font-size: 17px;
+}
+
+:global(.display-game) .result {
+  gap: 4px;
+  margin: 8px 0;
+  padding: 10px;
+}
+
+:global(.display-game) .result h2 {
+  font-size: clamp(20px, 4vw, 34px);
+}
+
+:global(.display-game) .artist {
+  font-size: clamp(16px, 2vw, 21px);
+}

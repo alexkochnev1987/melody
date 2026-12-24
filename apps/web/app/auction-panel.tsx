@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { DEFAULT_BID_SECONDS, MIN_BID_SECONDS, MAX_BID_POINTS, type Player } from '@/lib/game';
+import styles from './auction-panel.module.css';
 type PublicBid = { playerId: string; points: number; seconds: number; commandId: string };
 
 type Shared = {
@@ -15,20 +16,20 @@ type Shared = {
 /** Same read-only auction snapshot is shown on player, host and TV. */
 export function AuctionSummary({ bid, players, category, nominal, introHint, compact = false, host = false, withoutAuction = false }: Shared & { compact?: boolean; host?: boolean; withoutAuction?: boolean }) {
   const leader = bid ? players.find(player => player.id === bid.playerId) : null;
-  return <section className={`auction-summary${compact ? ' auction-summary--player' : ''}`} aria-live="polite">
-    <div className="auction-summary__heading">
+  return <section className={compact ? `${styles.summary} ${styles.compactSummary}` : styles.summary} aria-live="polite">
+    <div className={styles.heading}>
       <span>♫ {category}</span><span>Номинал: {nominal} очков</span>
     </div>
-    {introHint && <blockquote className="auction-summary__hint"><span>ШУТОЧНАЯ ПОДСКАЗКА</span>{introHint}</blockquote>}
-    {bid ? <div className="auction-summary__leader">
-      <div className="auction-summary__label">ЛИДИРУЮЩАЯ СТАВКА</div>
+    {introHint && <blockquote className={styles.hint}><span>ШУТОЧНАЯ ПОДСКАЗКА</span>{introHint}</blockquote>}
+    {bid ? <div className={styles.leader} role="group" aria-label="Лидирующая ставка">
+      <div className={styles.leaderLabel}>ЛИДИРУЮЩАЯ СТАВКА</div>
       <strong>{leader?.name ?? 'Игрок'}</strong>
-      <div className="auction-summary__values">
+      <div className={styles.values}>
         <div><b>{bid.points}</b><span>очков</span></div>
-        <span className="auction-summary__divider">/</span>
+        <span className={styles.divider}>/</span>
         <div><b>{bid.seconds}</b><span>секунд</span></div>
       </div>
-    </div> : <div className="auction-summary__empty">{withoutAuction ? 'Свободный ответ · без ставок' : host ? 'Ставок пока нет' : 'Ставок пока нет — стань первым!'}</div>}
+    </div> : <div className={styles.empty}>{withoutAuction ? 'Свободный ответ · без ставок' : host ? 'Ставок пока нет' : 'Ставок пока нет — стань первым!'}</div>}
   </section>;
 }
 
@@ -76,12 +77,12 @@ export function AuctionBidForm({ bid, nominal, balance, disabled, onBid }: FormP
     <button type="button" className="secondary" disabled={nudgeDisabled[key]} onClick={nudges[key]} aria-label={label}>{short}</button>
   );
 
-  return <section className="auction-bid-form" aria-label="Сделать ставку">
-    <p className="auction-bid-form__balance">Твой баланс: <strong>{balance} очков</strong></p>
-    <div className="auction-bid-form__fields">
+  return <section className={styles.bidForm} aria-label="Сделать ставку">
+    <p className={styles.balance}>Твой баланс: <strong>{balance} очков</strong></p>
+    <div className={styles.fields}>
       <div>
         <label htmlFor="auction-points">Очки</label>
-        <div className="auction-bid-form__stepper">
+        <div className={styles.stepper}>
           {nudge('lessPoints', 'Уменьшить ставку на 10 очков', '−')}
           <input id="auction-points" type="number" inputMode="numeric" min={bid?.points ?? nominal} max={Math.min(balance, MAX_BID_POINTS)} step="10" disabled={disabled || atMinimum}
             value={pointsInput} onChange={e => setPointsInput(e.target.value)} aria-label="Очки ставки" />
@@ -90,7 +91,7 @@ export function AuctionBidForm({ bid, nominal, balance, disabled, onBid }: FormP
       </div>
       <div>
         <label htmlFor="auction-seconds">Секунды</label>
-        <div className="auction-bid-form__stepper">
+        <div className={styles.stepper}>
           {nudge('lessTime', 'Уменьшить время на 1 секунду', '−')}
           <input id="auction-seconds" type="number" inputMode="numeric" min={MIN_BID_SECONDS} max={maxSeconds} step="1" disabled={disabled || atMinimum}
             value={secondsInput} onChange={e => setSecondsInput(e.target.value)} aria-label="Время ставки в секундах" />
@@ -98,19 +99,19 @@ export function AuctionBidForm({ bid, nominal, balance, disabled, onBid }: FormP
         </div>
       </div>
     </div>
-    <div className="auction-bid-form__quick">
+    <div className={styles.quick}>
       {nudge('lessPoints', 'Уменьшить ставку на 10 очков', '−10 очков')}
       {nudge('morePoints', 'Увеличить ставку на 10 очков', '+10 очков')}
       {nudge('lessTime', 'Уменьшить время на 1 секунду', '−1 секунда')}
       {nudge('moreTime', 'Увеличить время на 1 секунду', '+1 секунда')}
     </div>
-    <div className="auction-bid-form__feedback">
-      {reason && <p className="auction-bid-form__error" role="status">{reason}</p>}
-      <p className="auction-bid-form__rules">Угадал: +{pointsInput && Number.isSafeInteger(points) ? points : '—'} · Ошибка или время вышло: −{pointsInput && Number.isSafeInteger(points) ? points : '—'}</p>
+    <div className={styles.feedback}>
+      {reason && <p className={styles.error} role="status">{reason}</p>}
+      <p className={styles.rules}>Угадал: +{pointsInput && Number.isSafeInteger(points) ? points : '—'} · Ошибка или время вышло: −{pointsInput && Number.isSafeInteger(points) ? points : '—'}</p>
     </div>
-    <button type="button" className="auction-bid-form__submit" disabled={disabled || !good} onClick={() => onBid(points, seconds)}>
+    <button type="button" className={styles.submit} disabled={disabled || !good} onClick={() => onBid(points, seconds)}>
       <span>{bid ? 'Перебить ставку' : 'Сделать ставку'}</span>
-      {good && <span className="auction-bid-form__amount"> · {points} очк. / {seconds} с</span>}
+      {good && <span className={styles.amount}> · {points} очк. / {seconds} с</span>}
     </button>
   </section>;
 }

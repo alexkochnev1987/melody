@@ -1,0 +1,528 @@
+.catalogHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  margin: 35px 0;
+}
+
+.catalogHeader h1 {
+  font-size: clamp(32px,4vw,52px);
+  letter-spacing: -2px;
+  margin: 12px 0;
+}
+
+.newGame {
+  width: auto;
+  white-space: nowrap;
+}
+
+.catalogGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(260px,340px));
+  gap: 18px;
+}
+
+.gameCard {
+  display: grid;
+  gap: 10px;
+}
+
+.gameCard h2,
+.gameCard p {
+  margin: 0;
+}
+
+.gameCard button {
+  margin: 0;
+}
+
+.gameMark {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  font-size: 30px;
+  color: #1b1d14;
+  background: var(--color-accent);
+  margin-bottom: 8px;
+}
+
+.sectionTitle {
+  margin-top: 48px;
+}
+
+.loginHint {
+  padding: 16px;
+  border-radius: 12px;
+  background: #29243c;
+  color: #ddd2ff;
+  margin-bottom: 32px;
+}
+
+.back {
+  margin: 0;
+}
+
+.editorActions {
+  display: grid;
+  gap: 10px;
+  min-width: 200px;
+}
+
+.editorMeta {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+
+.aiActions {
+  display: flex;
+  gap: 16px;
+  align-items: end;
+}
+
+.aiActions label {
+  width: 130px;
+}
+
+.aiActions button {
+  width: auto;
+  margin-bottom: 14px;
+}
+
+.tableHeading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 30px 0 12px;
+}
+
+.tableAdd {
+  width: auto;
+}
+
+.tableScroll {
+  overflow-x: auto;
+}
+
+.tableScroll table {
+  border-collapse: collapse;
+  width: 100%;
+  min-width: 850px;
+  text-align: left;
+}
+
+.tableScroll th {
+  font-size: 13px;
+  color: var(--color-text-muted);
+  font-weight: 600;
+  padding: 8px;
+}
+
+.tableScroll td {
+  border-top: 1px solid #343647;
+  padding: 8px;
+}
+
+.tableScroll td input {
+  margin: 0;
+  min-width: 115px;
+}
+
+.tableScroll td input.pointsInput {
+  min-width: 75px;
+  width: 85px;
+}
+
+.tableScroll td :global(.text-button) {
+  margin: 0;
+  white-space: nowrap;
+}
+
+.rowActions {
+  display: flex;
+  gap: 4px;
+}
+
+.rowActions button {
+  padding: 5px 9px;
+  width: auto;
+  min-height: 35px;
+  background: #303244;
+  color: white;
+}
+
+.previewBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: #000b;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+
+.previewDialog {
+  width: min(760px,100%);
+}
+
+.previewHeader {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.previewHeader h2 {
+  font-size: 20px;
+}
+
+.previewHeader button {
+  width: auto;
+}
+
+@media (max-width:750px) {
+  .catalogHeader {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .editorMeta {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  .catalogGrid {
+    grid-template-columns: 1fr;
+  }
+  .editorActions,
+  .newGame {
+    width: 100%;
+  }
+}
+
+.history {
+  display: grid;
+  gap: 14px;
+  margin-top: 12px;
+}
+
+.history article {
+  border-top: 1px solid #343647;
+  padding-top: 12px;
+}
+
+.history ol {
+  margin: 8px 0;
+  padding-left: 24px;
+}
+
+.history li {
+  margin: 4px 0;
+}
+
+.history time {
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+.mobileList {
+  display: none;
+}
+
+@media (max-width: 750px) {
+  .catalogHeader,
+  .editorMeta {
+    min-width: 0;
+  }
+  .tableScroll {
+    display: none;
+  }
+  .mobileList {
+    display: grid;
+    gap: 10px;
+  }
+  .mobileCard {
+    min-width: 0;
+    border: 1px solid #414358;
+    border-radius: 14px;
+    background: #222435;
+    overflow: hidden;
+  }
+  .mobileCard summary {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 14px 12px;
+    min-height: 64px;
+    cursor: pointer;
+    list-style: none;
+  }
+  .mobileCard summary::-webkit-details-marker {
+    display: none;
+  }
+  .withPreview {
+    position: relative;
+  }
+  .withPreview summary {
+    padding-right: 64px;
+  }
+  .previewButton {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    width: 44px;
+    min-height: 44px;
+    padding: 0;
+  }
+  .previewButton:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+  .cardIndex {
+    display: grid;
+    place-items: center;
+    flex: 0 0 32px;
+    height: 32px;
+    border-radius: 9px;
+    background: #363a4c;
+  }
+  .cardTitle {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+    flex: 1;
+    overflow-wrap: anywhere;
+  }
+  .cardTitle small {
+    color: #b7b9c9;
+    line-height: 1.4;
+  }
+  .cardFields {
+    padding: 0 12px 14px;
+  }
+  .cardNumbers {
+    display: grid;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    gap: 10px;
+  }
+  .cardActions {
+    display: grid;
+    grid-template-columns: repeat(3,minmax(0,1fr));
+    gap: 6px;
+    margin-top: 12px;
+  }
+  .cardActions button {
+    padding: 8px 4px;
+    font-size: 12px;
+  }
+  .editorActions {
+    position: sticky;
+    bottom: 0;
+    z-index: 6;
+    background: var(--color-canvas);
+    padding: 8px 0 max(8px,env(safe-area-inset-bottom));
+  }
+  .aiActions {
+    flex-wrap: wrap;
+  }
+  .aiActions button {
+    width: 100%;
+  }
+  .previewBackdrop {
+    align-items: start;
+    overflow-y: auto;
+  }
+  .previewDialog {
+    max-height: calc(100dvh - 32px);
+    overflow-y: auto;
+  }
+}
+
+@media (max-width: 750px) {
+  .editorMeta {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .catalogHeader,
+  .tableHeading {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .catalogHeader > *,
+  .tableHeading > * {
+    min-width: 0;
+  }
+  .cardFields input {
+    width: 100%;
+    min-width: 0;
+  }
+  .cardActions button {
+    min-height: 44px;
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (max-width: 350px) {
+  .cardActions {
+    grid-template-columns: 1fr 1fr;
+  }
+  .cardActions button:last-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 750px) {
+  .previewDialog,
+  .previewHeader {
+    min-width: 0;
+  }
+  .previewHeader {
+    flex-wrap: wrap;
+  }
+}
+
+.editorFields {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.aiWizardEntry {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 12px;
+  border: 1px solid #7670a2;
+  border-radius: 12px;
+  color: #d0c3ff;
+  text-decoration: none;
+  text-align: center;
+  font-weight: 700;
+}
+
+.roomActions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  margin: 8px 0;
+  align-items: stretch;
+}
+
+.roomActions button {
+  min-width: 0;
+  margin: 0;
+  min-height: 44px;
+}
+
+.roomActions .deleteRoom {
+  color: #ffb4b4;
+  border: 1px solid #865051;
+}
+
+@media (max-width: 420px) {
+  .roomActions {
+    grid-template-columns: 1fr;
+  }
+}
+
+.hintTone {
+  display: grid;
+  gap: 12px;
+  padding: 18px;
+  margin: 12px 0 0;
+  min-width: 0;
+  border: 1px solid #54506f;
+  border-radius: 16px;
+  background: #222032;
+}
+
+.hintTone h3 {
+  margin: 0;
+  font-size: 19px;
+}
+
+.hintTone p {
+  margin: 0;
+  font-size: 13px;
+}
+
+.hintTone label {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.hintTone textarea {
+  margin: 8px 0 0;
+  width: 100%;
+  min-height: 88px;
+}
+
+.hintToneOptions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+  gap: 9px;
+}
+
+.hintToneOption {
+  width: 100%;
+  min-height: 82px;
+  display: grid;
+  align-content: center;
+  gap: 5px;
+  text-align: left;
+  padding: 12px;
+  border: 1px solid #4b4b65;
+  background: #2e2c40;
+  color: #f1f0fc;
+}
+
+.hintToneOption strong {
+  font-size: 13px;
+}
+
+.hintToneOption span {
+  color: #b7b7ca;
+  font-weight: 450;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.hintToneSelected {
+  border-color: var(--color-accent);
+  background: #323e2c;
+}
+
+.hintToneOption:focus-visible {
+  outline: 3px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.hintJobSuccess {
+  margin: 4px 0;
+  padding: 9px 12px;
+  border-radius: 9px;
+  font-size: 13px;
+  line-height: 1.4;
+  background: #24362a;
+  color: #ccf6c4;
+}
+
+@media (max-width: 620px) {
+  .hintTone {
+    padding: 12px;
+  }
+  .hintToneOptions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .hintToneOption {
+    min-height: 86px;
+    padding: 9px;
+  }
+  .hintToneOption strong {
+    font-size: 12px;
+  }
+}

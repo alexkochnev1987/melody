@@ -189,11 +189,11 @@ try {
     await page.route('https://www.youtube.com/embed/**', route=>route.fulfill({ contentType:'text/html', body:'<!doctype html><title>Mock video</title>' }));
     await page.goto(origin+'/admin');
     await page.getByRole('button',{name:'Посмотреть песни',exact:true}).click();
-    const mobileSongs = page.locator('.mobile-song-list');
-    const desktopSongs = page.locator('.table-scroll');
+    const mobileSongs = page.getByRole('region',{name:'Песни в игре'});
+    const desktopSongs = page.locator('table');
     assert.equal(await mobileSongs.isVisible(), mobile);
     assert.equal(await desktopSongs.isVisible(), !mobile);
-    const sharedCard = mobileSongs.locator('.mobile-song-card').first();
+    const sharedCard = mobileSongs.getByRole('article').first();
     const sharedDetails = sharedCard.locator('details');
     const openSharedPreview = mobile
       ? sharedCard.getByRole('button',{name:'Посмотреть видео: Shared song',exact:true})
@@ -213,7 +213,7 @@ try {
     await modal.waitFor({state:'hidden'});
     if (mobile) {
       assert.equal(await sharedDetails.getAttribute('open'), null);
-      const noVideo = mobileSongs.locator('.mobile-song-card').nth(1);
+      const noVideo = mobileSongs.getByRole('article').nth(1);
       assert.equal(await noVideo.getByRole('button',{name:/Посмотреть видео/}).count(), 0);
       await noVideo.locator('summary').click();
       assert.equal(await noVideo.getByRole('link',{name:'Найти видео'}).isVisible(), true);
@@ -232,8 +232,9 @@ try {
     await page.getByRole('button',{name:'Предложить категории'}).click();
     await page.getByRole('button',{name:'+ Выбрать',exact:true}).first().click();
     await page.getByRole('button',{name:'+ Выбрать',exact:true}).first().click();
-    const dance=page.locator('.manual-category-card').filter({has:page.getByText('Дискотека',{exact:true})});
-    const rock=page.locator('.manual-category-card').filter({has:page.getByText('Рок-вечер',{exact:true})});
+    const generation = page.getByRole('region',{name:'Подбор песен с AI'});
+    const dance=generation.getByRole('article').filter({has:page.getByText('Дискотека',{exact:true})});
+    const rock=generation.getByRole('article').filter({has:page.getByText('Рок-вечер',{exact:true})});
     await dance.getByRole('spinbutton',{name:'Всего песен'}).fill('2');
     await dance.getByRole('spinbutton',{name:'Баллы без оценки AI'}).fill('20');
     await rock.getByRole('spinbutton',{name:'Всего песен'}).fill('1');
@@ -241,9 +242,9 @@ try {
     await page.getByText('Настройки шуток (необязательно)',{exact:true}).click();
     await page.getByRole('button',{name:/С иронией/}).click();
     assert.equal(await generate.isDisabled(),false);
-    const clipped=await page.locator('.manual-generation').evaluate(element=>{
+    const clipped=await generation.evaluate(element=>{
       const width=document.documentElement.clientWidth;
-      return [...element.querySelectorAll('button,input,textarea,.manual-category-card')].filter(el=>{
+      return [...element.querySelectorAll('button,input,textarea,article')].filter(el=>{
         const r=el.getBoundingClientRect();
         return r.width>0 && r.height>0 && (r.left < -1 || r.right > width+1);
       }).map(el=>el.textContent || el.getAttribute('aria-label') || el.tagName);
@@ -268,7 +269,7 @@ try {
     assert.equal(await firstHint.inputValue(),'Новая подсказка');
     await firstHint.fill('Ручная подсказка');
     if (mobile) {
-      const editable = mobileSongs.locator('.mobile-song-card').first();
+      const editable = mobileSongs.getByRole('article').first();
       await editable.getByRole('button',{name:'Посмотреть видео: Song 1',exact:true}).click();
       await modal.getByRole('button',{name:'Закрыть'}).click();
       assert.equal(await editable.locator('details').getAttribute('open'), null);

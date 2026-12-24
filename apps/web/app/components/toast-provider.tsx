@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import styles from './toast-provider.module.css';
 
 type Toast = { id: string; message: string };
 type ToastActions = { show: (toast: Toast) => void; dismiss: (id: string) => void };
@@ -17,11 +18,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const actions = useMemo(() => ({ show, dismiss }), [show, dismiss]);
   return <ToastContext.Provider value={actions}>
     {children}
-    <section className="toast-viewport" aria-label="Уведомления">
-      {toasts.map(toast => <div className="toast-error" key={toast.id}>
-        <span className="toast-error-icon" aria-hidden="true">!</span>
+    <section className={styles.viewport} aria-label="Уведомления">
+      {toasts.map(toast => <div className={styles.message} key={toast.id}>
+        <span className={styles.icon} aria-hidden="true">!</span>
         <p role="alert">{toast.message}</p>
-        <button type="button" className="toast-dismiss" aria-label="Закрыть уведомление" onClick={() => dismiss(toast.id)}>×</button>
+        <button type="button" className={styles.dismiss} aria-label="Закрыть уведомление" onClick={() => dismiss(toast.id)}>×</button>
       </div>)}
     </section>
   </ToastContext.Provider>;

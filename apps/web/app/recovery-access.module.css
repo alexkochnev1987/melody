@@ -1,0 +1,102 @@
+.trigger {
+  background: transparent;
+  border: 0;
+  color: var(--color-accent);
+  font-size: 12px;
+  font-weight: 700;
+  padding: 2px 0;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.overlay {
+  position: fixed;
+  z-index: 100;
+  inset: 0;
+  background: #0c0f19ef;
+  display: grid;
+  place-items: center;
+  padding: 14px;
+  overflow: auto;
+}
+
+.dialog {
+  position: relative;
+  display: grid;
+  gap: 12px;
+  width: min(100%, 440px);
+  background: #242635;
+  border: 1px solid #63667a;
+  border-radius: 20px;
+  padding: 26px 18px;
+  box-shadow: 0 30px 100px #0009;
+}
+
+.dialog h2 {
+  font-size: 26px;
+  margin: 0;
+}
+
+.dialog p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #c8cad6;
+}
+
+.dialog button {
+  min-height: 44px;
+}
+
+.close {
+  position: absolute;
+  right: 7px;
+  top: 7px;
+  width: 38px;
+  min-height: 38px !important;
+  padding: 5px;
+  background: transparent;
+  border: 0;
+  font-size: 20px;
+}
+
+.eyebrow {
+  color: var(--color-accent);
+  font-size: 10px;
+  letter-spacing: 1.1px;
+  font-weight: 800;
+}
+
+.room {
+  font-size: 13px;
+  color: #d4d4df;
+  font-weight: 700;
+}
+
+.secret {
+  padding: 16px 8px;
+  background: #171a26;
+  border: 1px solid #8cba64;
+  border-radius: 12px;
+  text-align: center;
+  font-size: clamp(20px, 6vw, 28px);
+  letter-spacing: 1px;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-accent);
+  overflow-wrap: anywhere;
+}
+
+.dialog p.details {
+  font-size: 12px;
+  color: #acb0bb;
+}
+
+.dialog p.empty {
+  font-size: 13px;
+}
+
+@media (max-width:550px) {
+  .dialog {
+    padding: 24px 14px;
+  }
+}

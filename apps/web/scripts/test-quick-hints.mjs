@@ -74,8 +74,10 @@ export async function testQuickHints(browser, origin) {
 
       const secondCard = cards.nth(1);
       await secondCard.getByRole('button', { name: 'Повторить поиск подсказки' }).click();
-      const toast = page.locator('.toast-error').filter({ hasText: 'Слишком много запросов. Попробуй позже.' });
-      await toast.getByRole('alert').waitFor();
+      const alert = page.getByRole('region', { name: 'Уведомления' }).getByRole('alert')
+        .filter({ hasText: 'Слишком много запросов. Попробуй позже.' });
+      await alert.waitFor();
+      const toast = alert.locator('..');
       assert.equal(await picker.getByRole('alert').count(), 0, 'Request errors belong to the global viewport');
       const bounds = await toast.boundingBox();
       assert.ok(bounds && bounds.x >= 0 && bounds.y >= 0 && bounds.x + bounds.width <= width, 'Toast fits the viewport');

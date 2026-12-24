@@ -1,0 +1,148 @@
+.panel {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.panel h2,
+.panel h3,
+.panel p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.panel label {
+  min-width: 0;
+}
+
+.actions {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) minmax(0,1fr);
+  align-items: end;
+  gap: 10px;
+}
+
+.actions input {
+  margin-bottom: 0;
+}
+
+.categories {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,240px),1fr));
+  gap: 10px;
+  min-width: 0;
+}
+
+.category {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid #49445f;
+  background: #1b192b;
+  border-radius: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.categorySelect {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.categorySelect input[type=checkbox] {
+  width: 22px;
+  height: 22px;
+  min-height: 0;
+  margin: 0;
+  flex: 0 0 22px;
+  accent-color: var(--color-accent);
+}
+
+.categorySelect span {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.categorySelect small {
+  color: #b9b7cb;
+  font-size: 12px;
+}
+
+.numbers,
+.buttons {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 8px;
+}
+
+.numbers label {
+  font-size: 13px;
+}
+
+.numbers input {
+  margin: 6px 0 0;
+  min-width: 0;
+}
+
+.buttons button {
+  padding: 10px 8px;
+  font-size: 14px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.categoryForm {
+  border: 1px solid #49445f;
+  border-radius: 12px;
+  padding: 12px;
+}
+
+.categoryForm summary {
+  cursor: pointer;
+  min-height: 36px;
+  font-weight: 700;
+}
+
+.categoryForm label {
+  display: block;
+  margin-top: 10px;
+}
+
+.progress,
+.feedback {
+  padding: 12px;
+  border: 1px solid #7670a2;
+  border-radius: 10px;
+  background: #1b192b;
+  overflow-wrap: anywhere;
+}
+
+.feedback {
+  display: grid;
+  gap: 8px;
+}
+
+@media (max-width:480px) {
+  .panel {
+    padding: 12px;
+  }
+  .actions {
+    grid-template-columns: minmax(0,1fr);
+  }
+  .categories {
+    grid-template-columns: minmax(0,1fr);
+  }
+}
+
+.fields {
+  display: grid;
+  gap: 12px;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}

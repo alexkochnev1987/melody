@@ -129,13 +129,11 @@ export async function testHostAuction(browser, origin) {
         await full(host.locator('.host-auction-setting'), width, height);
         await full(launch, width, height);
         const area = host.locator('.host-round-body');
-        const clue = area.locator('.auction-summary__hint');
+        const clue = area.locator('blockquote').filter({ hasText: hint });
         assert.ok((await clue.textContent()).includes(hint));
-        const geometry = await area.evaluate(el => {
-          const hint = el.querySelector('.auction-summary__hint').getBoundingClientRect();
-          return { hint: hint.toJSON(), parent: el.getBoundingClientRect().toJSON(), visible: hint.bottom <= el.getBoundingClientRect().bottom + 1 };
-        });
-        assert.ok(geometry.visible, 'The entire clue is readable on ' + width + ': ' + JSON.stringify(geometry));
+        const [hintBox, areaBox] = await Promise.all([clue.boundingBox(), area.boundingBox()]);
+        assert.ok(hintBox && areaBox && hintBox.y + hintBox.height <= areaBox.y + areaBox.height + 1,
+          'The entire clue is readable on ' + width + ': ' + JSON.stringify({ hintBox, areaBox }));
         await table.click();
         await host.getByRole('region', { name: 'Таблица лидеров' }).waitFor();
         await full(launch, width, height);

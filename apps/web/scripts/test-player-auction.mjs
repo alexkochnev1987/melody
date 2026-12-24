@@ -49,6 +49,7 @@ export async function testPlayerAuction(browser, origin) {
       const submit = page.getByRole('button', { name: /Перебить ставку/ });
       const points = page.getByRole('spinbutton', { name: 'Очки ставки' });
       const seconds = page.getByRole('spinbutton', { name: 'Время ставки в секундах' });
+      const leader = page.getByRole('group', { name: 'Лидирующая ставка' });
       await submit.waitFor();
       assert.equal(await submit.isEnabled(), true);
       assert.equal(await points.inputValue(), '30');
@@ -60,15 +61,16 @@ export async function testPlayerAuction(browser, origin) {
           assert.ok(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= width + 1 &&
             box.y + box.height <= height + 1, JSON.stringify({ width, height, box, locator: locator.toString() }));
         };
-        const hintBlock = page.locator('.auction-summary__hint');
+        const hintBlock = page.locator('blockquote').filter({ hasText: hint });
         assert.ok((await hintBlock.textContent()).includes(hint));
         await fullyVisible(hintBlock);
-        await fullyVisible(page.locator('.auction-summary__leader'));
+        await fullyVisible(leader);
         await fullyVisible(submit);
         const box = await submit.boundingBox();
         assert.ok(height - box.y - box.height <= 16, 'Submit stays at bottom');
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-        const steppers = await page.locator('.auction-bid-form__stepper button').all();
+        const steppers = await page.getByRole('region', { name: 'Сделать ставку' })
+          .getByRole('button', { name: /^(Уменьшить|Увеличить) (ставку|время) на / }).all();
         assert.equal(steppers.length, 4);
         for (const step of steppers) {
           await fullyVisible(step);
@@ -77,7 +79,7 @@ export async function testPlayerAuction(browser, origin) {
         }
       } else {
         assert.equal(await page.getByRole('button', { name: 'Таблица →' }).isVisible(), false);
-        assert.equal(await page.locator('.auction-bid-form__quick').isVisible(), true);
+        assert.equal(await page.getByRole('button', { name: 'Увеличить ставку на 10 очков' }).isVisible(), true);
       }
 
       await page.getByRole('button', { name: 'Увеличить ставку на 10 очков' }).click();
@@ -94,7 +96,7 @@ export async function testPlayerAuction(browser, origin) {
         await page.getByRole('button', { name: '← К игре' }).click();
         assert.equal(await points.inputValue(), '40');
         assert.equal(await seconds.inputValue(), '8');
-        await page.locator('.auction-summary__values').getByText('50', { exact: true }).waitFor();
+        await leader.getByText('50', { exact: true }).waitFor();
         assert.equal(await submit.isEnabled(), false, 'A draft cannot beat the updated leader');
       }
       await points.fill('65');

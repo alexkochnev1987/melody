@@ -1,3 +1,5 @@
+import styles from './round-result.module.css';
+
 type RoundResultProps = {
   song: { title?: string; artist?: string };
   result?: { playerId: string; points: number } | null;
@@ -9,12 +11,12 @@ export default function RoundResult({ song, result, players }: RoundResultProps)
   if (!song.title || !song.artist) return null;
   const winner = result ? players.find(player => player.id === result.playerId) : null;
 
-  return <section className="round-result" aria-label="Правильный ответ" role="status">
-    <span className="round-result__eyebrow">♫ ПРАВИЛЬНЫЙ ОТВЕТ</span>
+  return <section className={styles.result} aria-label="Правильный ответ" role="status">
+    <span className={styles.eyebrow}>♫ ПРАВИЛЬНЫЙ ОТВЕТ</span>
     <h2>{song.title}</h2>
-    <p className="round-result__artist">{song.artist}</p>
-    {result ? <p className="round-result__winner">
+    <p className={styles.artist}>{song.artist}</p>
+    {result ? <p className={styles.winner}>
       ✓ Угадал {winner?.name ?? 'Игрок'} · +{result.points} очков
-    </p> : <p className="round-result__no-winner">Никто не угадал — ведущий открыл ответ</p>}
+    </p> : <p className={styles.noWinner}>Никто не угадал — ведущий открыл ответ</p>}
   </section>;
 }

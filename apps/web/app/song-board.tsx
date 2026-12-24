@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import styles from './song-board.module.css';
 
 export type BoardChoice = {
   id: string;
@@ -23,16 +24,16 @@ export default function SongBoard({ songs, onChoose, disabled = false, compact =
   const [expanded, setExpanded] = useState<string | null>(null);
   const active = expanded ?? groups.find(category => songs.some(song => (song.category || 'Разное') === category && !song.played));
   return (
-    <div className={`song-board${compact ? " song-board--compact" : ""}`} aria-label="Выбор следующей песни">
+    <div className={compact ? `${styles.board} ${styles.compact}` : styles.board} aria-label="Выбор следующей песни">
       {groups.map(category => (
-        <section className="song-board__category" key={category}>
-          {compact ? <button type="button" className="song-board__category-toggle secondary" aria-expanded={active === category} onClick={() => setExpanded(active === category ? "" : category)}><span>{category}</span><small>{songs.filter(song => (song.category || "Разное") === category && !song.played).length} осталось {active === category ? "⌃" : "⌄"}</small></button> : <h3>{category}</h3>}
-          <div className="song-board__choices" hidden={compact && active !== category}>
+        <section className={styles.category} key={category}>
+          {compact ? <button type="button" className={`${styles.categoryToggle} secondary`} aria-expanded={active === category} onClick={() => setExpanded(active === category ? "" : category)}><span>{category}</span><small>{songs.filter(song => (song.category || "Разное") === category && !song.played).length} осталось {active === category ? "⌃" : "⌄"}</small></button> : <h3>{category}</h3>}
+          <div className={styles.choices} hidden={compact && active !== category}>
             {songs.filter(song => (song.category || 'Разное') === category).map(song => (
               <button
                 key={song.id}
                 type="button"
-                className={`song-board__tile${song.played ? ' song-board__tile--played' : ''}${song.selected ? ' song-board__tile--selected' : ''}`}
+                className={[styles.tile, song.played && styles.played, song.selected && styles.selected].filter(Boolean).join(' ')}
                 disabled={disabled || song.played || !onChoose}
                 aria-label={song.played ? `${category}, ${song.points} очков, сыграно` : `Выбрать категорию ${category}, ${song.points} очков`}
                 onClick={() => onChoose?.(song.id)}

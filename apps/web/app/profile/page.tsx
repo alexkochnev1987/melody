@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import styles from './page.module.css';
 
 type GameHistory = {
   room: string;
@@ -86,12 +87,12 @@ export default function GuestProfile() {
     { label: 'Лучший результат', value: data.bestScore ?? '—' },
   ] : [];
 
-  return <main className="shell profile-page">
+  return <main className={`shell ${styles.page}`}>
     <header>
       <div className="brand"><span className="brand-icon">♫</span> melody<span className="brand-dot">.</span></div>
       <Link className="display-link" href="/">← В игру</Link>
     </header>
-    <section className="panel profile-intro">
+    <section className={`panel ${styles.intro}`}>
       <span className="eyebrow">ЛИЧНАЯ ИСТОРИЯ</span>
       <h1>Моя статистика</h1>
       <p>Результаты из всех комнат, в которые ты заходил с этого браузера.</p>
@@ -100,26 +101,26 @@ export default function GuestProfile() {
     {loading && <section className="panel" role="status">Загружаем историю игр…</section>}
     {error && <section className="notice" role="alert">{error}</section>}
     {data && <>
-      <section className="profile-stats" aria-label="Общая статистика">
-        {stats.map(stat => <div className="profile-stat" key={stat.label}>
+      <section className={styles.stats} aria-label="Общая статистика">
+        {stats.map(stat => <div className={styles.stat} key={stat.label}>
           <span>{stat.label}</span><strong>{stat.value}</strong>
         </div>)}
       </section>
       {data.truncated && <p role="status" className="muted">
         Показаны последние 1000 комнат; сводка рассчитана по отображаемой истории.
       </p>}
-      <section className="panel profile-history">
+      <section className={`panel ${styles.history}`}>
         <h2>Мои игры и результаты</h2>
         {data.history.length === 0 && <p className="muted">
           Пока нет связанных игр. Присоединяйся к комнате — результаты появятся здесь автоматически.
         </p>}
-        <div className="profile-history__items">
-          {data.history.map(game => <article className="profile-history__game" key={game.room}>
-            <div className="profile-history__top">
+        <div className={styles.items}>
+          {data.history.map(game => <article className={styles.game} key={game.room}>
+            <div className={styles.gameHeader}>
               <strong>{game.name} · Комната {game.room}</strong>
               <span>{game.status === 'finished' ? 'Завершена' : 'В процессе'}</span>
             </div>
-            <div className="profile-history__score">
+            <div className={styles.score}>
               <strong>{game.score} очков</strong>
               <span>{game.place}-е место из {game.participants}</span>
             </div>
