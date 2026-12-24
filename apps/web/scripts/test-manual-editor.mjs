@@ -40,6 +40,7 @@ try {
       const mine = new URL(r.request().url()).searchParams.get('mine') === '1';
       return r.fulfill({json:{songs:mine?[{youtubeId:'test_song_1',title:'Очень длинное название песни, которое переносится в несколько строк на телефоне',artist:'Автор',metadata:{},mine:true}]:[],nextOffset:null}});
     });
+    await phone.route('**/api/song-library/categories?*', r => r.fulfill({ json:{categories:[]} }));
     try {
       await phone.goto(origin+'/admin');
       await phone.getByRole('button',{name:'Каталог песен',exact:true}).click();
@@ -64,6 +65,72 @@ try {
   }
 
   {
+    const phone = await browser.newPage({ viewport:{ width:375,height:720 }, isMobile:true, hasTouch:true });
+    const songs = Array.from({ length:70 }, (_, index) => ({
+      youtubeId:String(index).padStart(11,'0'), title:'Каталог ' + String(index + 1).padStart(2,'0'), artist:'Артист',
+      metadata:{}, mine:false,
+    }));
+    let categoryRequests = 0;
+    let categoryExists = true;
+    let retry = false;
+    const loadedOffsets = [];
+    await phone.route('**/api/sets', r => r.fulfill({ json:{ games:[],user,googleConfigured:true } }));
+    await phone.route('**/api/history', r => r.fulfill({ json:{games:[]} }));
+    await phone.route('**/api/song-library?*', async r => {
+      const { searchParams } = new URL(r.request().url());
+      const after = JSON.parse(searchParams.get('after') ?? 'null');
+      if (searchParams.get('category') === 'Рок') {
+        assert.equal(after, null);
+        await sleep(350);
+        return r.fulfill({ json:{ songs:categoryExists ? [songs.at(-1)] : [], nextCursor:null } });
+      }
+      const offset = after ? songs.findIndex(song => song.youtubeId === after[2]) + 1 : 0;
+      loadedOffsets.push(offset);
+      if (offset === 20 && !retry) {
+        retry = true;
+        return r.fulfill({ status:503, json:{ error:'Ошибка загрузки' } });
+      }
+      const page = songs.slice(offset, offset + 20);
+      const last = page.at(-1);
+      return r.fulfill({ json:{ songs:page, nextCursor:offset + 20 < songs.length ? [last.title,last.artist,last.youtubeId] : null } });
+    });
+    await phone.route('**/api/song-library/categories?*', r => {
+      categoryRequests++;
+      return r.fulfill({ json:{categories:categoryExists ? ['Рок','Поп'] : []} });
+    });
+    try {
+      await phone.goto(origin+'/admin');
+      await phone.getByRole('button',{name:'Каталог песен',exact:true}).click();
+      const catalog = phone.getByRole('dialog',{name:'Каталог песен'});
+      const body = catalog.getByRole('region',{name:'Результаты поиска песен'});
+      await catalog.getByText('Каталог 20',{exact:true}).waitFor();
+      await body.evaluate(el => { el.scrollTop = el.scrollHeight; });
+      await catalog.getByRole('alert').getByText('Ошибка загрузки').waitFor();
+      assert.equal(await catalog.locator('article').count(),20);
+      await catalog.getByRole('button',{name:'Повторить загрузку'}).click();
+      await catalog.getByText('Каталог 40',{exact:true}).waitFor();
+      await body.evaluate(el => { el.scrollTop = el.scrollHeight; });
+      await catalog.getByText('Каталог 60',{exact:true}).waitFor();
+      await body.evaluate(el => { el.scrollTop = el.scrollHeight; });
+      await catalog.getByText('Каталог 70',{exact:true}).waitFor();
+      assert.equal(await catalog.locator('article').count(),70);
+      assert.deepEqual(loadedOffsets,[0,20,20,40,60]);
+      assert.equal(categoryRequests,1);
+      assert.equal(await catalog.getByRole('button',{name:'Дальше',exact:true}).count(),0);
+      await catalog.getByLabel('Категория каталога').selectOption('Рок');
+      assert.equal(await catalog.locator('article').count(),70,'Previous results remain visible until the new response');
+      await catalog.getByText('Каталог 01',{exact:true}).waitFor({state:'detached'});
+      assert.equal(await catalog.locator('article').count(),1);
+      assert.equal(categoryRequests,1);
+      await catalog.getByRole('button',{name:'Готово',exact:true}).click();
+      categoryExists = false;
+      await phone.getByRole('button',{name:'Каталог песен',exact:true}).click();
+      await catalog.getByText('Каталог 01',{exact:true}).waitFor();
+      assert.equal(await catalog.getByLabel('Категория каталога').inputValue(),'');
+    } finally { await phone.close(); }
+  }
+
+  {
     const song = { youtubeId:'12345678901', title:'Synthetic catalog song', artist:'Test artist', metadata:{}, mine:true };
     const game = (id, title) => ({ ...legacy, id, title });
 
@@ -74,9 +141,10 @@ try {
           game('one','Saved game A'), game('two','Saved game B'), game('three','Saved game C'), sharedGame,
         ],user,googleConfigured:true } }));
         await page.route('**/api/history', r => r.fulfill({ json:{games:[]} }));
-        await page.route('**/api/song-library**', r => r.fulfill({ json:{ songs:[
+        await page.route('**/api/song-library?*', r => r.fulfill({ json:{ songs:[
           song, { ...song, youtubeId:'not_in_game', title:'Unused synthetic song', mine:false },
-        ], nextOffset:null } }));
+        ], nextCursor:null } }));
+        await page.route('**/api/song-library/categories?*', r => r.fulfill({ json:{categories:[]} }));
         await page.goto(origin+'/admin');
         await page.getByRole('button',{name:'Каталог песен',exact:true}).click();
         const dialog = page.getByRole('dialog',{name:'Каталог песен'});

@@ -81,22 +81,53 @@ export async function syncSavedSongs(db: Db, owner: string, setId: string, key: 
   return insertLibrarySongs(db, matching);
 }
 
-export async function searchLibrary(db: Db, owner: string, query: string, mine: boolean, offset: number, year?: number) {
+export type LibraryCursor = [title: string, artist: string, youtubeId: string];
+
+export async function listLibraryCategories(db: Db, owner: string, mine: boolean) {
+  const { rows } = await db.query<{ category: string }>(`
+    SELECT min(c.category) AS category
+    FROM song_library_categories c
+    JOIN game_sets g ON g.id=c.game_set_id
+    JOIN song_library l ON l.youtube_id=c.youtube_id
+    WHERE g.owner_id=$1 OR (g.owner_id IS NULL AND NOT $2::boolean)
+    GROUP BY lower(c.category)
+    ORDER BY lower(c.category)
+  `, [owner, mine]);
+  return rows.map(row => row.category);
+}
+
+export async function searchLibrary(
+  db: Db, owner: string, query: string, mine: boolean, offset: number, year?: number,
+  category?: string, cursor?: LibraryCursor,
+) {
   const escaped = query.replace(/[\\%_]/g, '\\$&');
   const result = await db.query<LibrarySong>(`
-    WITH owned AS (
-      SELECT DISTINCT s->>'youtubeId' AS id
-      FROM game_sets g CROSS JOIN LATERAL jsonb_array_elements(g.songs) s
-      WHERE g.owner_id=$1
-    )
-    SELECT l.youtube_id AS "youtubeId", l.title, l.artist, l.metadata, (o.id IS NOT NULL) AS mine
-    FROM song_library l LEFT JOIN owned o ON o.id=l.youtube_id
-    WHERE (NOT $3::boolean OR o.id IS NOT NULL)
+    SELECT l.youtube_id AS "youtubeId", l.title, l.artist, l.metadata, EXISTS (
+      SELECT 1 FROM song_library_categories c JOIN game_sets g ON g.id=c.game_set_id
+      WHERE c.youtube_id=l.youtube_id AND g.owner_id=$1
+    ) AS mine
+    FROM song_library l
+    WHERE (NOT $3::boolean OR EXISTS (
+      SELECT 1 FROM song_library_categories c JOIN game_sets g ON g.id=c.game_set_id
+      WHERE c.youtube_id=l.youtube_id AND g.owner_id=$1
+    ))
       AND (l.title || ' ' || l.artist || ' ' || COALESCE(l.metadata->>'genres', '') || ' ' || COALESCE(l.metadata->>'language', '')) ILIKE $2
       AND ($5::text IS NULL OR l.metadata->>'year'=$5)
+      AND ($6::text IS NULL OR l.youtube_id IN (
+        SELECT c.youtube_id FROM song_library_categories c JOIN game_sets g ON g.id=c.game_set_id
+        WHERE lower(c.category)=lower($6)
+          AND (g.owner_id=$1 OR (g.owner_id IS NULL AND NOT $3::boolean))
+      ))
+      AND ($9::text IS NULL OR (lower(l.title), lower(l.artist), l.youtube_id) > (lower($7), lower($8), $9))
     ORDER BY lower(l.title), lower(l.artist), l.youtube_id LIMIT 21 OFFSET $4
-  `, [owner, '%' + escaped + '%', mine, offset, year?.toString() ?? null]);
-  return { songs: result.rows.slice(0,20), nextOffset: result.rows.length > 20 ? offset+20 : null };
+  `, [owner, '%' + escaped + '%', mine, offset, year?.toString() ?? null, category ?? null,
+    cursor?.[0] ?? null, cursor?.[1] ?? null, cursor?.[2] ?? null]);
+  const songs = result.rows.slice(0, 20);
+  const last = songs.at(-1);
+  const nextCursor: LibraryCursor | null = result.rows.length > 20 && last
+    ? [last.title, last.artist, last.youtubeId]
+    : null;
+  return { songs, nextCursor, nextOffset: nextCursor ? offset + 20 : null };
 }
 
 export async function confirmLibrarySong(db: Db, id: string, key: string, verify = verifyLibraryVideos) {
