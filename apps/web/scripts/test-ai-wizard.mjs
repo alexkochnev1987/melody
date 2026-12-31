@@ -128,4 +128,48 @@ try{
     console.log('AI wizard browser smoke passed at '+width+'px');
     await page.close();
   }
+  // Explicit independent track requests, complete out of order, retain both results and one failure.
+  const page=await browser.newPage({viewport:{width:393,height:844},isMobile:true,hasTouch:true});
+  const state=normalizeSuggestions({...initialWizardState,title:'Parallel test',musicBrief:'Music for party'},[{title:'Pop',musicBrief:'Party songs'}]);
+  const tracks=Array.from({length:4},(_,i)=>({id:crypto.randomUUID(),categoryId:state.categories[0].id,title:'Old '+i,artist:'Fixture',youtubeId:'testvid000'+i,points:10,startSeconds:0,hints:[],introHint:'',verification:'verified',hintAttempts:0}));
+  let draft={id:crypto.randomUUID(),revision:0,state:{...state,confirmed:true,tracks,calls:40}};
+  const requests=new Map();
+  await page.route('**/api/ai-game',async route=>{
+    if(route.request().method()==='GET')return route.fulfill({json:{draft}});
+    const a=route.request().postDataJSON();assert.ok(a.requestId);
+    if(a.action==='addAITrack'){requests.set(`add:${a.categoryId}`,route);return;}
+    assert.equal(a.action,'replaceTrack');assert.ok(a.expectedTrack.id===a.trackId);requests.set(a.trackId,route);
+  });
+  page.on('dialog',dialog=>dialog.accept());
+  try{
+    await page.goto(origin+'/admin/ai-game');
+    await page.getByText('Pop · 4/5 песен',{exact:true}).click();
+    const card=i=>page.locator('article').filter({hasText:'Old '+i+' — Fixture'});
+    for(let i=0;i<3;i++)await card(i).getByRole('button',{name:'Заменить песню с AI'}).click();
+    await page.getByText('Идёт поиск: 3 из 3',{exact:false}).waitFor();
+    assert.equal(requests.size,3);
+    assert.equal(await card(3).getByRole('button',{name:'Заменить песню с AI'}).isDisabled(),true);
+    assert.equal(await page.getByRole('button',{name:'Сохранить готовую игру'}).isDisabled(),true);
+    // Return a newer snapshot before an older response: it must never roll back the other replacement.
+    draft={...draft,revision:1,state:{...draft.state,trackCalls:1,tracks:draft.state.tracks.map((t,i)=>i===0?{...t,title:'New 0'}:t)}};
+    const previous=structuredClone(draft);
+    draft={...draft,revision:2,state:{...draft.state,trackCalls:2,tracks:draft.state.tracks.map((t,i)=>i===1?{...t,title:'New 1'}:t)}};
+    await requests.get(tracks[1].id).fulfill({json:{draft,warning:''}});
+    await page.getByText('New 1 — Fixture',{exact:true}).waitFor();
+    await requests.get(tracks[0].id).fulfill({json:{draft:previous,warning:''}});
+    await page.getByText('Идёт поиск: 1 из 3',{exact:false}).waitFor();
+    assert.equal(await page.getByText('New 0 — Fixture',{exact:true}).count(),1);
+    assert.equal(await page.getByText('New 1 — Fixture',{exact:true}).count(),1);
+    await requests.get(tracks[2].id).fulfill({json:{draft,warning:'Не нашли подходящую замену. Исходная песня сохранена.'}});
+    await card(2).getByText(/Не нашли подходящую замену/).waitFor();
+    assert.equal(await card(3).getByRole('button',{name:'Заменить песню с AI'}).isEnabled(),true);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    await page.getByRole('button',{name:'+ Добавить песню с AI',exact:true}).click();
+    await page.getByText('Ищем новую песню для категории…',{exact:true}).waitFor();
+    const addKey=`add:${tracks[0].categoryId}`;assert.ok(requests.has(addKey));
+    draft={...draft,revision:3,state:{...draft.state,tracks:[...draft.state.tracks,{...tracks[0],id:crypto.randomUUID(),title:'Extra song',youtubeId:'extra000001'}]}};
+    await requests.get(addKey).fulfill({json:{draft,warning:''}});
+    await page.getByText('Extra song — Fixture',{exact:true}).waitFor();
+    console.log('Parallel track browser smoke passed: 3 active, stale reply ignored, old song retained.');
+  }finally{await page.close();}
 }finally{await browser?.close();server.kill();}

@@ -6,6 +6,7 @@ import { lockWizardOwner, readDraft } from './wizard-store';
 import { AI_HOURLY_REQUEST_LIMIT, reserveLeaseSql, reserveQuotaSql, releaseWorkflowStepSql, finishWorkflowSql, deleteClosedWorkflowSql, releaseStandaloneSql, releaseWizardStepSql } from './admission-queries';
 import { liveBillingMode } from '../billing/live-config';
 import { reserveProviderBudget } from './provider-budget';
+import { assertNoTrackWork, activeGlobalCount } from './track-admission';
 
 export class AIAdmissionError extends Error {
   constructor(message: string, public readonly status: number) { super(message); }
@@ -26,14 +27,14 @@ export async function acquireAI(userId: string, workflowId?: string, options: { 
     }
     if (wizardEnabled() || options.wizard) {
       await lockWizardOwner(tx, userId);
+      await assertNoTrackWork(tx,userId);
       const draft = await readDraft(tx, userId);
       if (options.wizard ? (!draft || draft.id !== workflowId) : Boolean(draft)) {
         throw new AIAdmissionError(options.wizard ? 'Черновик не найден.' : 'Сначала заверши или удали AI-черновик игры.', 409);
       }
       // A tiny admission-only lock; never hold it while calling an AI provider.
       await tx.query('SELECT id FROM ai_generation_gate WHERE id=1 FOR UPDATE');
-      const active=await tx.query<{count:string}>('SELECT count(*)::text AS count FROM ai_work_leases WHERE token IS NOT NULL AND expires_at>now()');
-      if(Number(active.rows[0]?.count??0)>=5)throw new AIAdmissionError('Сейчас выполняется много AI-запросов. Попробуй немного позже.',429);
+      if(await activeGlobalCount(tx)>=5)throw new AIAdmissionError('Сейчас выполняется много AI-запросов. Попробуй немного позже.',429);
     }
     const lease = await tx.query<{ token: string }>(reserveLeaseSql, [userId, token, workflowId ?? null]);
     if (!lease.rows.length) throw new AIAdmissionError('Уже выполняется AI-генерация. Дождитесь завершения.', 409);

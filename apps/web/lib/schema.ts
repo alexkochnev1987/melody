@@ -23,6 +23,12 @@ export const aiWizardSchemaSql = `CREATE TABLE IF NOT EXISTS ai_game_drafts (
 );
 CREATE TABLE IF NOT EXISTS ai_generation_gate (id integer PRIMARY KEY CHECK(id=1));
 INSERT INTO ai_generation_gate(id) VALUES (1) ON CONFLICT DO NOTHING;
+CREATE TABLE IF NOT EXISTS ai_track_leases (
+  owner_id text NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
+  draft_id text NOT NULL, track_id text NOT NULL, token text NOT NULL, expires_at timestamptz NOT NULL,
+  PRIMARY KEY(owner_id,track_id)
+);
+CREATE INDEX IF NOT EXISTS ai_track_leases_expiry_idx ON ai_track_leases(expires_at);
 CREATE TABLE IF NOT EXISTS ai_game_publications (
   draft_id text PRIMARY KEY, owner_id text NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
   revision integer NOT NULL, launch boolean NOT NULL,

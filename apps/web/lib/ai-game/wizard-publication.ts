@@ -2,6 +2,7 @@ import type { DatabaseClient } from '../db';
 import { saveGameActionSchema, saveAndStartActionSchema, saveGameSnapshotInTransaction } from './game-set-store';
 import { wizardPublicationStatus } from './wizard-model';
 import { lockWizardOwner, requireDraft, WizardConflict } from './wizard-store';
+import { assertNoTrackWork } from './track-admission';
 import { finishWorkflowSql, deleteClosedWorkflowSql } from './admission-queries';
 
 export type Publication = { setId:string; room?:string; token?:string };
@@ -16,6 +17,7 @@ export async function publishWizard(db:DatabaseClient,owner:string,id:string,rev
       if(previous.revision!==revision||previous.launch!==launch)throw new WizardConflict('Черновик уже опубликован с другими настройками.');
       return {setId:previous.set_id,...(previous.room_id&&previous.token?{room:previous.room_id,token:previous.token}:{})};
     }
+    await assertNoTrackWork(tx,owner);
     const draft=await requireDraft(tx,owner,id,revision);
     const state=draft.state;
     const {problems,tracks:playableTracks}=wizardPublicationStatus(state);

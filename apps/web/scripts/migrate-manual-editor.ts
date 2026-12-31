@@ -31,7 +31,7 @@ async function main() {
       if (after.rows[0]?.ready !== true) throw new Error('Manual editor schema verification failed.');
       const wizardReadiness = "SELECT count(*) = 6 AS ready FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='ai_game_drafts' AND column_name IN ('id','owner_id','revision','state','created_at','updated_at')";
       const publicationReadiness = "SELECT count(*) = 7 AS ready FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='ai_game_publications' AND column_name IN ('draft_id','owner_id','revision','launch','set_id','room_id','created_at')";
-      const gateReadiness = "SELECT to_regclass('ai_generation_gate') IS NOT NULL AS ready";
+      const gateReadiness = "SELECT to_regclass('ai_generation_gate') IS NOT NULL AND to_regclass('ai_track_leases') IS NOT NULL AS ready";
       if ((await client.query(wizardReadiness)).rows[0]?.ready !== true || (await client.query(publicationReadiness)).rows[0]?.ready !== true || (await client.query(gateReadiness)).rows[0]?.ready !== true) await client.query(aiWizardSchemaSql);
       if ((await client.query(wizardReadiness)).rows[0]?.ready !== true || (await client.query(publicationReadiness)).rows[0]?.ready !== true || (await client.query(gateReadiness)).rows[0]?.ready !== true) throw new Error('AI wizard schema verification failed.');
       await ensureSongLibrarySchema(client);
