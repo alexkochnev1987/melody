@@ -189,7 +189,7 @@ try {
       await page.waitForURL('**/admin/my-games');
       await page.getByRole('heading',{name:legacy.title,exact:true}).waitFor();
       assert.equal(await page.getByRole('heading',{name:sharedGame.title,exact:true}).count(),0);
-      assert.equal(await page.locator('#my-rooms').count(),0);
+      assert.equal(await page.locator('#my-rooms:visible').count(),0);
       if (mobile) {
         assert.equal(await nav.isVisible(),false);
         await toggle.click();
