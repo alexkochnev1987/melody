@@ -174,7 +174,7 @@ export default function AIWizardPage(){
           <button disabled={busy||dirty||!nextWizardStep(local)} onClick={()=>perform(generate)}>{local.tracks.length?'Продолжить генерацию':'Начать генерацию'}</button>
           {busy&&progress&&<button className="secondary" onClick={()=>{pause.current=true;setNote('Останавливаемся после текущего шага…');}}>Остановить после шага</button>}
           <p className="hint">Для новых песен AI оценивает сложность от 10 до 100 баллов. Для каждой песни AI готовит одну подсказку по источнику. Проверь её перед игрой.</p>
-          <p className="hint">Каждый готовый пакет сохраняется. Можно закрыть страницу и продолжить позже. Общий лимит аккаунта — 10 AI-запросов в час.</p>
+          <p className="hint">Каждый готовый пакет сохраняется. Можно закрыть страницу и продолжить позже. Лимит аккаунта — 100 AI-запросов в час.</p>
         </div>
         {local.categories.filter(c=>c.id).map(c=>{
           const tracks=local.tracks.filter(t=>t.categoryId===c.id);

@@ -19,12 +19,10 @@ export async function acquireAI(userId: string, workflowId?: string, options: { 
   await db.transaction(async tx => {
     if(liveBillingMode()==='ready'){
       const monthlyCents=Number(process.env.AI_MONTHLY_BUDGET_CENTS??'1000');
-      const dailyLimit=Number(process.env.AI_GLOBAL_DAILY_LIMIT??'20');
       let blocked;
-      try{blocked=await reserveProviderBudget(tx,monthlyCents,dailyLimit);}
+      try{blocked=await reserveProviderBudget(tx,monthlyCents);}
       catch{throw new AIAdmissionError('Лимит расходов AI настроен неверно.',503);}
       if(blocked==='monthly')throw new AIAdmissionError('Лимит расходов на AI в этом месяце достигнут.',503);
-      if(blocked==='daily')throw new AIAdmissionError('Дневной лимит AI-запросов достигнут. Попробуйте завтра.',429);
     }
     if (wizardEnabled() || options.wizard) {
       await lockWizardOwner(tx, userId);
