@@ -7,6 +7,7 @@ import { humorStyleSchema } from '../humor-style';
 import { songKey } from './song-selection';
 
 export const MAX_WIZARD_CALLS = 40;
+export const MAX_PARALLEL_TRACKS = 3;
 export const MAX_STEP_ATTEMPTS = 3;
 export const wizardCategorySchema = z.object({
   id: z.string().uuid().optional(),
@@ -83,8 +84,8 @@ export const wizardActionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('confirm'), ...identity }),
   z.object({ action: z.literal('next'), ...identity }),
   z.object({ action: z.literal('review'), ...identity }),
-  z.object({ action: z.literal('replaceTrack'), ...identity, trackId:z.string().uuid() }),
-  z.object({ action: z.literal('refreshHint'), ...identity, trackId:z.string().uuid() }),
+  z.object({ action: z.literal('replaceTrack'), ...identity, trackId:z.string().uuid(), expectedTrack:wizardTrackSchema.optional(), requestId:z.string().uuid().optional() }),
+  z.object({ action: z.literal('refreshHint'), ...identity, trackId:z.string().uuid(), expectedTrack:wizardTrackSchema.optional(), requestId:z.string().uuid().optional() }),
   z.object({ action: z.literal('publish'), ...identity, launch:z.boolean(), acknowledged:z.literal(true) }),
   z.object({ action: z.literal('editTrack'), ...identity, trackId:z.string().uuid(), track:wizardTrackInputSchema }),
   z.object({ action: z.literal('removeTrack'), ...identity, trackId:z.string().uuid() }),

@@ -59,7 +59,10 @@ export async function reserveCredits(db:DatabaseClient,user:string,id:string,kin
 }
 
 export async function settleCredits(db:DatabaseClient,user:string,id:string,token:string,used:number,result:unknown):Promise<void>{
-  await db.transaction(async tx=>{
+  await db.transaction(tx=>settleCreditsInTransaction(tx,user,id,token,used,result));
+}
+
+export async function settleCreditsInTransaction(tx:Tx,user:string,id:string,token:string,used:number,result:unknown):Promise<void>{
     const {rows}=await tx.query<Operation>('SELECT * FROM ai_credit_operations WHERE id=$1 AND user_id=$2 FOR UPDATE',[id,user]);
     const op=rows[0];
     if(!op||op.lease_token!==token||op.settled!==null)throw new CreditError('Операция уже завершена.',409);
@@ -72,5 +75,4 @@ export async function settleCredits(db:DatabaseClient,user:string,id:string,toke
     }
     await tx.query('UPDATE ai_credit_operations SET settled=$3,result=$4,updated_at=now() WHERE id=$1 AND user_id=$2',
       [id,user,used,JSON.stringify(result)]);
-  });
 }

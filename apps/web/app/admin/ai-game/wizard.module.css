@@ -26,3 +26,10 @@
 .videoPreview summary { color: #c7f763; font-weight: 600; }
 .videoPreview[open] { display: grid; }
 .videoPreview p { margin: 8px 0; }
+.trackLoading { display:flex; align-items:center; gap:10px; min-height:46px; color:#c7f763; font-weight:600; }
+.trackLoading small { display:block; font-size:12px; color:#a7a7b9; font-weight:400; margin-top:3px; }
+.spinner { width:20px; height:20px; flex:0 0 20px; border:2px solid #49445f; border-top-color:#c7f763; border-radius:50%; animation:trackSpin .85s linear infinite; }
+@keyframes trackSpin { to { transform:rotate(360deg); } }
+@media (prefers-reduced-motion:reduce) { .spinner { animation:none; } }
+.trackWarning { color:#ffd596; font-size:13px; }
+.trackQueue { font-size:14px; color:#c7f763; }
