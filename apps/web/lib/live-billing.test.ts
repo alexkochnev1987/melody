@@ -109,17 +109,18 @@ test('refund delivered before checkout completion cannot leave credited funds be
   }finally{await pg.close();}
 });
 
-test('global daily and monthly provider limits stop new AI calls',async()=>{
+test('daily count no longer blocks paid AI calls; monthly cost guard remains',async()=>{
   const pg=new PGlite();
   try{
     await pg.exec('CREATE TABLE "user"(id text PRIMARY KEY);');
     await pg.exec(liveBillingSchemaSql);
     const tx={query:async<T>(sql:string,params?:unknown[])=>({rows:(await pg.query<T>(sql,params)).rows})};
-    assert.equal(await reserveProviderBudget(tx,1000,2),null);
-    assert.equal(await reserveProviderBudget(tx,1000,2),null);
-    assert.equal(await reserveProviderBudget(tx,1000,2),'daily');
+    await pg.query('INSERT INTO ai_global_daily_requests(day,requests) VALUES(current_date,20)');
+    assert.equal(await reserveProviderBudget(tx,1000),null);
+    assert.equal(await reserveProviderBudget(tx,1000),null);
+    assert.equal((await pg.query<{requests:number}>('SELECT requests FROM ai_global_daily_requests')).rows[0].requests,22);
     await pg.query(`INSERT INTO ai_model_usage(id,kind,model,pricing_version,usage,web_search_calls,estimated_cost_micro_usd)
       VALUES($1,'test','gpt-5.4-mini','2026-12-13','{}',0,10000000)`,[crypto.randomUUID()]);
-    assert.equal(await reserveProviderBudget(tx,1000,100),'monthly');
+    assert.equal(await reserveProviderBudget(tx,1000),'monthly');
   }finally{await pg.close();}
 });
