@@ -1,6 +1,7 @@
 'use client';
 import { ErrorToast } from '../../components/toast-provider';
 import Link from 'next/link';
+import SiteNavigation from '@/app/components/site-navigation';
 import { useRouter } from 'next/navigation';
 import { useCallback,useEffect,useRef,useState } from 'react';
 import { canSuggestCategories, wizardConfigSchema, changedCategoryIds, nextWizardStep, wizardPublicationStatus, MAX_WIZARD_CALLS, type WizardDraft, type WizardState, type WizardAction } from '@/lib/ai-game/wizard-model';
@@ -114,7 +115,7 @@ export default function AIWizardPage(){
     }
   }
   return <main className="shell admin-shell">
-    <header><Link className="brand" href="/">♫ melody<span className="brand-dot">.</span></Link><Link className="admin-link" href="/admin">Все игры</Link></header>
+    <header><Link className="brand" href="/">♫ melody<span className="brand-dot">.</span></Link><SiteNavigation /></header>
     <div className={styles.head}><span className="eyebrow">AI-КОНСТРУКТОР</span><h1>Создай музыкальную игру</h1><p className="muted">От общей идеи к готовому набору. Черновик хранится отдельно от ручного редактора.</p></div>
     {loading&&<p role="status">Загружаем черновик…</p>}
     <ErrorToast message={error} />
@@ -122,7 +123,7 @@ export default function AIWizardPage(){
     {note&&<p className={styles.status} role="status">{note}</p>}
     {loginNeeded&&<button onClick={()=>perform(async()=>{await authClient.signIn.social({provider:'google',callbackURL:'/admin/ai-game'});})}>Войти через Google</button>}
     {!loading&&!available&&!loginNeeded&&<Link href="/admin">Вернуться к ручному редактору</Link>}
-    {publication&&<section className="panel"><h2>Игра сохранена</h2><p>Набор доступен в твоей коллекции.</p><Link className="search-link" href="/admin">Открыть мои игры</Link>{publication.room&&publication.token&&<button className="secondary" onClick={()=>{localStorage.setItem('melody-session',JSON.stringify({room:publication.room,token:publication.token,role:'host'}));router.push('/?room='+encodeURIComponent(publication.room!));}}>Открыть созданную комнату</button>}</section>}
+    {publication&&<section className="panel"><h2>Игра сохранена</h2><p>Набор доступен в твоей коллекции.</p><Link className="search-link" href="/admin/my-games">Открыть мои игры</Link>{publication.room&&publication.token&&<button className="secondary" onClick={()=>{localStorage.setItem('melody-session',JSON.stringify({room:publication.room,token:publication.token,role:'host'}));router.push('/?room='+encodeURIComponent(publication.room!));}}>Открыть созданную комнату</button>}</section>}
     {available&&!draft&&<section className="panel"><h2>Новая игра с AI</h2><p className="muted">На аккаунт можно создать один активный AI-черновик.</p><button disabled={busy} onClick={()=>perform(async()=>receive(await request({action:'create'})))}>Создать AI-черновик</button></section>}
     {draft&&local&&<>
       <section className="panel" aria-busy={busy}>
