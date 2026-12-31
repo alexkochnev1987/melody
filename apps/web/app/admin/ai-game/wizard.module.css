@@ -21,3 +21,8 @@
 .check { display:flex; gap:10px; align-items:flex-start; line-height:1.45; }
 .check input { width:22px; height:22px; flex:0 0 22px; min-height:0; margin:0; accent-color:#c7f763; }
 @media(max-width:480px){.metrics strong{font-size:17px}.metrics span{padding:6px}.trackGroup{padding:9px}}
+
+.videoPreview { min-width: 0; }
+.videoPreview summary { color: #c7f763; font-weight: 600; }
+.videoPreview[open] { display: grid; }
+.videoPreview p { margin: 8px 0; }

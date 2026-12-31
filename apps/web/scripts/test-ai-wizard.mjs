@@ -16,6 +16,9 @@ try{
   for(const {width,partial} of [{width:320,partial:true},...[320,375,393,430,1280].map(width=>({width,partial:false}))]){
     const page=await browser.newPage({viewport:{width,height:844},isMobile:width<500,hasTouch:width<500});
     let draft=null,publication=null,steps=0;
+    let previewLoads=0;
+    // Never play or download external media in automated tests.
+    await page.route('https://www.youtube.com/embed/**',route=>{previewLoads++;return route.fulfill({contentType:'text/html',body:'<p>Test video placeholder</p>'});});
     const brief='Хиты 2000-х для друзей';
     const bump=state=>{draft={...draft,revision:draft.revision+1,state};return draft;};
     await page.route('**/api/ai-game',async route=>{
@@ -75,8 +78,30 @@ try{
     }
     await page.reload();
     await page.getByRole('button',{name:'Продолжить генерацию'}).click();
-    await page.getByText('Рок · 1/1 песен',{exact:true}).click();
+    const category=page.getByText('Рок · 1/1 песен',{exact:true});
+    await category.click();
+    const frame=page.locator('iframe[title="Предпросмотр Song"]');
+    assert.equal(await frame.count(),0);
+    assert.equal(previewLoads,0);
+    await page.getByText('▶ Проверить видео',{exact:true}).click();
+    await frame.waitFor();
+    assert.match(await frame.getAttribute('src'),/embed\/12345678901\?start=0&playsinline=1/);
+    await page.frameLocator('iframe[title="Предпросмотр Song"]').getByText('Test video placeholder').waitFor();
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    await category.click();
+    await frame.waitFor({state:'detached'});
+    await category.click();
+    await page.getByText('▶ Проверить видео',{exact:true}).click();
+    await frame.waitFor();
+    await page.getByText('Свернуть видео',{exact:true}).click();
+    await frame.waitFor({state:'detached'});
     await page.getByRole('button',{name:'Изменить',exact:true}).click();
+    await page.getByRole('spinbutton',{name:'Начало, сек.'}).fill('15');
+    await page.getByText('▶ Проверить видео',{exact:true}).click();
+    await frame.waitFor();
+    assert.match(await frame.getAttribute('src'),/start=15&playsinline=1/);
+    await page.getByRole('spinbutton',{name:'Начало, сек.'}).fill('0');
+    await frame.waitFor({state:'detached'});
     const hintInput = page.getByRole('textbox',{name:'Подсказка перед мелодией'});
     assert.equal(await hintInput.inputValue(),'Шутка 1');
     const source=page.getByRole('link',{name:'Источник подсказки',exact:true});
