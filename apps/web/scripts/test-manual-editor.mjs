@@ -164,6 +164,56 @@ try {
     }
   }
 
+  for (const width of [320, 390, 1280]) {
+    const page = await browser.newPage({ viewport:{width,height:720}, isMobile:width<500, hasTouch:width<500 });
+    const mobile = width<500;
+    await page.route('**/api/sets', r => r.fulfill({ json:{ games:[sharedGame, legacy], user, googleConfigured:true } }));
+    await page.route('**/api/history', r => r.fulfill({ json:{games:[],nextOffset:null} }));
+    try {
+      await page.goto(origin+'/admin');
+      await page.getByRole('heading',{name:sharedGame.title,exact:true}).waitFor();
+      assert.equal(await page.getByRole('heading',{name:legacy.title,exact:true}).count(),0);
+      const nav = page.getByRole('navigation',{name:'Главная навигация'});
+      const toggle = page.getByRole('button',{name:'Открыть меню'});
+      if (mobile) {
+        assert.equal(await nav.isVisible(),false);
+        await toggle.click();
+        assert.equal(await nav.isVisible(),true);
+        await page.keyboard.press('Escape');
+        assert.equal(await nav.isVisible(),false);
+        await toggle.click();
+        const box = await nav.boundingBox();
+        assert.ok(box && box.x>=0 && box.x+box.width<=width,'Mobile navigation must stay on-screen');
+      }
+      await nav.getByRole('link',{name:'Мои игры',exact:true}).click();
+      await page.waitForURL('**/admin/my-games');
+      await page.getByRole('heading',{name:legacy.title,exact:true}).waitFor();
+      assert.equal(await page.getByRole('heading',{name:sharedGame.title,exact:true}).count(),0);
+      assert.equal(await page.locator('#my-rooms:visible').count(),0);
+      if (mobile) {
+        assert.equal(await nav.isVisible(),false);
+        await toggle.click();
+      }
+      assert.equal(await nav.getByRole('link',{name:'Мои игры',exact:true}).getAttribute('aria-current'),'page');
+      await nav.getByRole('link',{name:'Мои комнаты',exact:true}).click();
+      await page.waitForURL('**/admin#my-rooms');
+      await page.getByRole('heading',{name:'Мои комнаты',exact:true}).waitFor();
+      assert.equal(await page.getByRole('heading',{name:legacy.title,exact:true}).count(),0);
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth),'No horizontal overflow');
+    } finally { await page.close(); }
+  }
+  {
+    const guest = await browser.newPage({viewport:{width:375,height:720}});
+    await guest.route('**/api/sets', r => r.fulfill({json:{games:[sharedGame],user:null,googleConfigured:true}}));
+    try {
+      await guest.goto(origin+'/admin/my-games');
+      await guest.getByRole('heading',{name:'Мои игры',exact:true}).waitFor();
+      assert.equal(await guest.getByRole('button',{name:'+ Создать игру',exact:true}).isDisabled(),true);
+      await guest.getByRole('button',{name:'Открыть меню'}).click();
+      assert.equal(await guest.getByRole('button',{name:'Войти через Google',exact:true}).isVisible(),true);
+    } finally { await guest.close(); }
+  }
+
   for (const width of [320,375,393,430,1280]) {
     const page = await browser.newPage({ viewport:{width,height:844}, isMobile:width<500, hasTouch:width<500 });
     let calls=0, hintCalls=0, closed=0, saved;
@@ -249,10 +299,11 @@ try {
       assert.equal(await noVideo.getByRole('textbox',{name:'Название',exact:true}).isDisabled(), true);
     }
     await page.getByRole('button',{name:'← Все игры'}).click();
+    await page.goto(origin+'/admin/my-games');
     await page.getByRole('button',{name:'Редактировать',exact:true}).click();
     await page.getByRole('heading',{name:'Старая игра',exact:true}).waitFor();
     assert.equal(await page.getByRole('textbox',{name:'Общий музыкальный запрос'}).inputValue(),'');
-    await page.getByRole('button',{name:'← Все игры'}).click();
+    await page.getByRole('button',{name:'← Мои игры'}).click();
     await page.getByRole('button',{name:'+ Создать игру',exact:true}).click();
     await page.getByRole('textbox',{name:'Название игры'}).fill('Новая тестовая игра');
     const generate=page.getByRole('button',{name:/Подобрать.*песен и подсказки/});

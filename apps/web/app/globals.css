@@ -964,3 +964,29 @@ button.toast-dismiss { background: transparent; color: #f6f4ff; padding: 0; widt
 .team-manager__row { display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap; }
 .team-manager__row select { width: auto; max-width: 100%; min-width: 8rem; }
 .host-ranking li > div { min-width: 0; overflow-wrap: anywhere; }
+/* Shared navigation for regular pages; live mobile players keep their compact game header. */
+.site-nav { position: relative; margin-left: auto; min-width: 0; }
+.site-nav__toggle { display: none; }
+.site-nav__links { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 8px 18px; }
+.site-nav__links a { color: #d7d7e4; text-decoration: none; font-weight: 600; white-space: nowrap; padding: 8px 0; }
+.site-nav__links a:hover, .site-nav__links a[aria-current="page"] { color: #c7f763; }
+.site-nav__links a[aria-current="page"] { text-decoration: underline; text-underline-offset: 6px; }
+.site-nav__account { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; min-width: 0; }
+.site-nav__account span { color: #a7a7b9; font-size: 13px; overflow-wrap: anywhere; max-width: 180px; }
+.site-nav__account button { width: auto; margin: 0; white-space: normal; }
+.shell > header > .brand { color: #f6f4ff; text-decoration: none; }
+@media (max-width: 1100px) {
+  .site-nav-tag { display: none; }
+  .site-nav__links { gap: 8px 12px; }
+}
+@media (max-width: 1050px) {
+  .site-nav__toggle { display: grid; place-items: center; width: 44px; height: 44px; min-height: 44px; padding: 8px; }
+  .site-nav__links { display: none; position: absolute; top: calc(100% + 8px); right: 0; z-index: 20; width: min(280px, calc(100vw - 24px)); max-height: calc(100dvh - 100px); overflow-y: auto; padding: 8px; background: #1a1b29; border: 1px solid #3b3d50; border-radius: 14px; box-shadow: 0 10px 24px #0008; }
+  .site-nav__links--open { display: grid; gap: 4px; }
+  .site-nav__links a { display: flex; align-items: center; min-height: 44px; padding: 10px 12px; border-radius: 8px; }
+  .site-nav__links a[aria-current="page"] { background: #303e2b; text-decoration: none; }
+  .site-nav__account { display: grid; gap: 8px; border-top: 1px solid #3b3d50; padding: 8px 12px; }
+  .site-nav__account span { max-width: none; }
+  .site-nav__account button { min-height: 44px; width: 100%; }
+  .shell:has(.host-auction-grid) > header > .site-nav { flex-shrink: 0; }
+}
