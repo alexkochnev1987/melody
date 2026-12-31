@@ -15,6 +15,8 @@ import SongBoard from './song-board';
 import { AuctionSummary } from './auction-panel';
 import RoundResult from './round-result';
 import HostRanking from './host-ranking';
+import { TeamManager } from './team-manager';
+import { competitorLabel, teamFor, sameCompetitor, competitors, contribution } from '@/lib/competitors';
 import SiteNavigation from './components/site-navigation';
 import HintSourceLink from './components/hint-source-link';
 import { ErrorToast } from './components/toast-provider';
@@ -100,6 +102,7 @@ export default function Home() {
   const generationAttempt = useRef<{fingerprint:string;id:string}|null>(null);
   const [hintRun, setHintRun] = useState<{ targets: Map<number, number>; finished: boolean; error?: string } | null>(null);
   const [awardTo, setAwardTo] = useState('');
+  const [answerer, setAnswerer] = useState<{songId:string; playerId:string} | null>(null);
   const [scorePlayerId, setScorePlayerId] = useState('');
   const [adjustment, setAdjustment] = useState('0');
   const [copiedDisplayRoom, setCopiedDisplayRoom] = useState<string>();
@@ -551,6 +554,9 @@ export default function Home() {
   const winner = state?.players.find(p => p.id === state.winnerId);
   const roundWinner = state?.players.find(p => p.id === state.roundResult?.playerId);
   const bidLeader = state?.players.find(p => p.id === state.currentBid?.playerId);
+  const bidTeam = state && teamFor(state,state.currentBid?.playerId);
+  const answererId = state && answerer && answerer.songId === state.song.id && sameCompetitor(state, answerer.playerId, state.currentBid?.playerId) ? answerer.playerId : state?.winnerId;
+  const bidLabel = state ? competitorLabel(state,state.currentBid?.playerId) : 'Игрок';
   const share = inviteOrigin && session ? `${inviteOrigin}/?room=${encodeURIComponent(session.room)}` : '';
   const invalidAiCount = !Number.isInteger(aiCount) || aiCount < 1 || aiCount > 30;
   const playerReadyToView = session?.role === 'player' && !!state && !roomMissing;
@@ -649,7 +655,7 @@ export default function Home() {
         : state.status === 'selected' ? (state.skipAuction && !state.currentBid ? 'Раунд без торгов — ведущий готовит музыку' : 'Торги закрыты — ведущий готовит музыку')
         : state.status === 'playing' ? (state.playbackActive ? 'Играет выбранный фрагмент' : 'Фрагмент на паузе — ведущий может включить музыку')
         : state.status === 'awaitingJudgment' ? (session.role === 'display'
-          ? `${bidLeader?.name ?? 'Победитель торгов'} отвечает`
+          ? `${bidTeam ? bidLabel : bidLeader?.name ?? 'Победитель торгов'} отвечает`
           : 'Фрагмент окончен. Ведущий оценивает ответ победителя торгов')
         : state.status === 'openAnswer' ? (state.currentBid ? 'Второй шанс: другие участники могут остановить мелодию, пока она звучит' : 'Раунд без торгов: кто первым нажмёт «Ответить», пока звучит музыка')
         : session.role === 'display' && ['buzzed', 'secondBuzzed'].includes(state.status) ? `STOP · ${winner?.name ?? 'Игрок'} отвечает`
@@ -667,7 +673,7 @@ export default function Home() {
       <select aria-label="Игрок для изменения счёта" value={adjustmentPlayer}
         onChange={event => (controlsDisplay ? setScorePlayerId : setAwardTo)(event.target.value)}>
         <option value="">Выбрать игрока</option>
-        {state.players.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}
+        {state.players.map(person => <option key={person.id} value={person.id}>{person.name}{person.teamId ? ` · ${teamFor(state, person.id)?.name ?? ''}` : ''}</option>)}
       </select>
       <input aria-label="Изменение баллов" type="number" step={1} value={adjustment}
         onChange={event => setAdjustment(event.target.value)} />
@@ -790,7 +796,7 @@ export default function Home() {
         </div>
         {session.role === 'display' && roundStatus}
         {hostTableOpen && <section className="host-table-pane" aria-label="Таблица лидеров">
-          <HostRanking players={state.players} bidLeaderId={state.currentBid?.playerId} />
+          <HostRanking players={state.players} teams={state.teams} startingPoints={state.startingPoints} auctionEnabled={state.auctionEnabled} bidLeaderId={state.currentBid?.playerId} />
         </section>}
         <div className={hostTableOpen ? 'host-round-body host-round-body--table' : 'host-round-body'}
           tabIndex={session.role === 'display' ? 0 : undefined}
@@ -817,11 +823,12 @@ export default function Home() {
             onPlaybackBlocked={playbackBlocked} onError={playbackError} />
           </div>{(playerFailed || playerMessage) && <p className="notice" role="status">{playerFailed ? 'Музыка не загрузилась. Комната и ставка сохранены. Попробуйте перезагрузить плеер.' : playerMessage}</p>}</>}
         {session.role !== 'display' && roundStatus}
+        {session.role === 'host' && state.teamsEditable && <details className="host-team-management"><summary>Управление командами</summary><TeamManager state={state} disabled={busy || !connected} onCommand={command} makeId={commandId}/></details>}
         {['revealed','finished'].includes(state.status) &&
-          <RoundResult song={state.song} result={state.roundResult} players={state.players} />}
+          <RoundResult song={state.song} result={state.roundResult} players={state.players} teams={state.teams} />}
         {!clipPending && state.auctionEnabled && ['bidding','selected','playing','openAnswer'].includes(state.status) &&
           (state.currentBid || ['bidding','selected'].includes(state.status)) && <AuctionSummary
-          bid={state.currentBid} players={state.players} category={state.song.category ?? 'Разное'}
+          bid={state.currentBid} players={state.players} teams={state.teams} category={state.song.category ?? 'Разное'}
           nominal={state.song.points} introHint={state.introHint} host={controlsPlayback}
           withoutAuction={state.status === 'selected' && state.skipAuction && !state.currentBid} />}
         {!clipPending && state.auctionEnabled && state.status === 'playing' && <p className="auction-timer">
@@ -833,7 +840,7 @@ export default function Home() {
         {(state.status === 'lobby' ||
           (state.status === 'revealed' && (!state.auctionEnabled || state.choiceOpen !== false)) ||
           (!state.auctionEnabled && state.status === 'selected')) &&
-          <section className="host-board"><h2>{session.role === 'host' ? 'Выбор следующей песни' : 'Игровое поле'}</h2><SongBoard songs={state.board ?? []} disabled={busy || !connected} onChoose={controlsPlayback ? songId => command({ type: 'choose', songId }) : undefined} />{session.role === 'host' && state.status === 'revealed' && state.chooserId && <p className="muted">Право выбора у: {state.players.find(p => p.id === state.chooserId)?.name ?? 'игрока'}. Ведущий может выбрать вместо него.</p>}</section>}
+          <section className="host-board"><h2>{session.role === 'host' ? 'Выбор следующей песни' : 'Игровое поле'}</h2><SongBoard songs={state.board ?? []} disabled={busy || !connected} onChoose={controlsPlayback ? songId => command({ type: 'choose', songId }) : undefined} />{session.role === 'host' && state.status === 'revealed' && state.chooserId && <p className="muted">Право выбора у: {competitorLabel(state,state.chooserId)}. Ведущий может выбрать вместо него.</p>}</section>}
         {(managesAuction || (controlsPlayback && state.status === 'selected' && state.skipAuction)) && !state.currentBid &&
           <details className="host-board host-alternate-song"><summary>Выбрать другую песню</summary>
             <SongBoard songs={state.board ?? []} disabled={busy || !connected} onChoose={songId => command({ type: 'choose', songId })} />
@@ -849,7 +856,7 @@ export default function Home() {
           {controlsDisplay && otherScreenPlaying && <p className="muted" role="status">Музыка играет на другом экране.</p>}
           {managesAuction && <>
             {hostAuction && error && <p className="host-auction-error" role="alert">{error}</p>}
-            {bidLeader && <p className="host-sticky-bid host-controls-note">{bidLeader.name} · {state.currentBid?.points} очков · {state.currentBid?.seconds} с</p>}
+            {bidLeader && <p className="host-sticky-bid host-controls-note">{bidLabel} · {state.currentBid?.points} очков · {state.currentBid?.seconds} с</p>}
             {state.players.length === 0 && <p className="host-controls-note">Для начала нужен хотя бы один игрок.</p>}
             <button disabled={busy || !connected || !state.players.length} onClick={() => void beginAuctionRound()}>
               {state.currentBid ? 'Закрыть торги и включить фрагмент' : 'Начать раунд без торгов'}
@@ -897,13 +904,14 @@ export default function Home() {
               <button className="secondary" disabled={busy || !connected} onClick={reloadPlayer}>Перезагрузить плеер</button>
             </details>}
           {state.auctionEnabled && state.status === 'awaitingJudgment' && <>
+            {bidTeam && <label>Кто ответил?<select aria-label="Ответивший участник команды" value={answererId ?? ''} disabled={busy || !connected} onChange={e=>setAnswerer({songId:state.song.id,playerId:e.target.value})}>{state.players.filter(p=>p.teamId===bidTeam.id).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>}
             {!controlsDisplay && <p className="host-controls-note">
-              {bidLeader?.name ?? 'Победитель торгов'} называет ответ.
+              {bidTeam ? bidLabel : bidLeader?.name ?? 'Победитель торгов'} называет ответ.
             </p>}
-            <button disabled={busy || !connected} onClick={() => command({ type: 'judge', correct: true })}>
+            <button disabled={busy || !connected} onClick={() => command({ type: 'judge', correct: true, ...(bidTeam && answererId ? {playerId:answererId} : {}) })}>
               ✓ Верно · +{state.currentBid?.points ?? state.song.points}
             </button>
-            <button className="secondary" disabled={busy || !connected} onClick={() => command({ type: 'judge', correct: false })}>
+            <button className="secondary" disabled={busy || !connected} onClick={() => command({ type: 'judge', correct: false, ...(bidTeam && answererId ? {playerId:answererId} : {}) })}>
               ✕ Неверно · −{state.currentBid?.points ?? state.song.points}
             </button>
             <details className="host-other-actions"><summary>Ещё</summary>
@@ -962,7 +970,7 @@ export default function Home() {
               </button>}
           </>}
         </div>}
-      </section><aside className="stack"><section className="panel host-side-ranking"><span className="eyebrow">УЧАСТНИКИ</span><h2>Таблица лидеров</h2>{state.players.length === 0 ? <p className="muted">Пока никого нет. Поделитесь кодом комнаты.</p> : [...state.players].sort((a,b) => b.score-a.score).map((p,i) => <div className="score" key={p.id}><span className="rank">{i+1}</span><strong>{p.name}</strong><b>{p.score}</b></div>)}</section>{session.role === 'host' && <section className="panel"><span className="eyebrow">ПРИГЛАШЕНИЕ</span><h2>{session.room}</h2>{share ? <><p className="muted">Игроки сканируют QR-код и вводят своё имя.</p><div className="invite-qr"><QRCodeSVG value={share} size={180} marginSize={2} title="QR-код для входа в комнату" /></div><p className="invite-address">{share}</p><button className="secondary" onClick={() => { if (!navigator.clipboard) { setError('Скопируйте адрес приглашения вручную.'); return; } void navigator.clipboard.writeText(share).catch(() => setError('Не удалось скопировать ссылку')); }}>Скопировать ссылку</button></> : <p className="muted">Не удалось определить адрес для телефона. Подключите компьютер к Wi-Fi и обновите страницу.</p>}<a className="display-link" target="_blank" rel="noreferrer" href={displayPath}>Открыть экран для телевизора</a>
+      </section><aside className="stack"><section className="panel host-side-ranking"><span className="eyebrow">УЧАСТНИКИ</span><h2>Таблица лидеров</h2>{state.players.length === 0 ? <p className="muted">Пока никого нет. Поделитесь кодом комнаты.</p> : competitors(state).sort((a,b)=>b.score-a.score).map((p,i)=><div className="score" key={p.id}><span className="rank">{i+1}</span>{p.team ? <div><strong>{p.name}</strong><details><summary>Состав команды</summary>{p.members.map(member=><div key={member.id}>{member.name}: {contribution(state,member)}</div>)}</details></div> : <strong>{p.name}</strong>}<b>{p.score}</b></div>)}</section>{session.role === 'host' && <section className="panel"><span className="eyebrow">ПРИГЛАШЕНИЕ</span><h2>{session.room}</h2>{share ? <><p className="muted">Игроки сканируют QR-код и вводят своё имя.</p><div className="invite-qr"><QRCodeSVG value={share} size={180} marginSize={2} title="QR-код для входа в комнату" /></div><p className="invite-address">{share}</p><button className="secondary" onClick={() => { if (!navigator.clipboard) { setError('Скопируйте адрес приглашения вручную.'); return; } void navigator.clipboard.writeText(share).catch(() => setError('Не удалось скопировать ссылку')); }}>Скопировать ссылку</button></> : <p className="muted">Не удалось определить адрес для телефона. Подключите компьютер к Wi-Fi и обновите страницу.</p>}<a className="display-link" target="_blank" rel="noreferrer" href={displayPath}>Открыть экран для телевизора</a>
         <button className="secondary" onClick={() => void shareDisplay()}>Поделиться экраном ТВ</button>
         {copiedDisplayRoom === session.room && <p className="hint" role="status">Ссылка на экран ТВ скопирована.</p>}
       </section>}
@@ -976,7 +984,7 @@ export default function Home() {
         {error && <p className="notice" role="alert">{error}</p>}
         <div className={controlsDisplay ? 'display-score-dialog__body display-score-dialog__body--editable' : 'display-score-dialog__body'}>
           <div className="display-score-dialog__ranking" tabIndex={0} aria-label="Таблица лидеров">
-            <HostRanking players={state.players} bidLeaderId={state.currentBid?.playerId} />
+            <HostRanking players={state.players} teams={state.teams} startingPoints={state.startingPoints} auctionEnabled={state.auctionEnabled} bidLeaderId={state.currentBid?.playerId} />
           </div>
           {controlsDisplay && scoreEditor}
         </div>

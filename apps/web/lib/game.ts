@@ -1,5 +1,6 @@
+import { type Team, TEAM_COLORS, sameCompetitor, teamFor, competitorBalance, teamsEditable } from './competitors';
 /** Pure game rules. The route serializes every command in a Postgres transaction. */
-export type Player = { id: string; name: string; score: number };
+export type Player = { id: string; name: string; score: number; teamId?: string };
 export type Song = { id: string; title: string; artist: string; youtubeId: string; points: number; startSeconds?: number; category?: string; hints?: string[]; introHint?: string };
 export type ScoreEvent = { id: string; playerId: string; delta: number; songId: string; reason: string };
 export type Bid = { playerId: string; points: number; seconds: number; songId: string; commandId: string };
@@ -10,6 +11,8 @@ export type Game = {
   songs: Song[];
   songIndex: number;
   players: Player[];
+  teams?: Team[];
+  teamsLocked?: boolean;
   /** Private guest fingerprint → playerId. Must never be included in publicGame(). */
   identityHashes?: Record<string, string>;
   /** Private one-time rejoin credentials. Never present in public snapshots. */
@@ -45,6 +48,9 @@ export type Game = {
 
 export type Command =
   | { type: 'join'; id: string; playerId: string; name: string; identityHash?: string }
+  | { type: 'createTeam'; id: string; teamId: string; name: string; color: string }
+  | { type: 'deleteTeam'; id: string; teamId: string }
+  | { type: 'assignTeam'; id: string; playerId: string; teamId: string | null }
   | { type: 'start'; id: string }
   | { type: 'buzz'; id: string; playerId: string; songId: string }
   | { type: 'judge'; id: string; correct: boolean; playerId?: string }
@@ -158,10 +164,14 @@ export function applyCommand(game: Game, command: Command): Game {
   const award = (playerId: string, delta: number, reason: string) => {
     const target = player(playerId);
     if (!Number.isSafeInteger(delta) || Math.abs(delta) > MAX_BID_POINTS ||
-      !Number.isSafeInteger(target.score + delta)) throw new Error('Неверное количество баллов');
+      !Number.isSafeInteger(target.score + delta) || !Number.isSafeInteger(competitorBalance(next, playerId) + delta)) throw new Error('Неверное количество баллов');
     target.score += delta;
     next.scoreEvents.push({ id: command.id, playerId, delta, songId: song.id, reason });
   };
+  const block = (id: string) => {
+    for (const p of next.players) if (sameCompetitor(next, p.id, id) && !next.blockedPlayerIds.includes(p.id)) next.blockedPlayerIds.push(p.id);
+  };
+  const requireTeamsEditable = () => { if (!teamsEditable(next)) throw new Error('Состав команд зафиксирован после начала игры или ставки'); };
   const resetClip = () => {
     next.playbackActive = false;
     next.playbackController = undefined;
@@ -174,6 +184,7 @@ export function applyCommand(game: Game, command: Command): Game {
   };
   const completeRound = (chooserId: string | null) => {
     markPlayed();
+    next.teamsLocked = true;
     next.winnerId = null;
     next.blockedPlayerIds = [];
     next.chooserId = chooserId;
@@ -186,6 +197,31 @@ export function applyCommand(game: Game, command: Command): Game {
   };
 
   switch (command.type) {
+    case 'createTeam': {
+      requireTeamsEditable();
+      const name = command.name.normalize('NFKC').trim().replace(/\s+/g, ' ');
+      if (!name || name.length > 40 || !command.teamId || !TEAM_COLORS.some(color => color === command.color) ||
+          (next.teams?.length ?? 0) >= 20 || next.teams?.some(t => t.id === command.teamId || t.name.toLocaleLowerCase('ru') === name.toLocaleLowerCase('ru'))) throw new Error('Проверьте название и цвет команды');
+      (next.teams ??= []).push({ id: command.teamId, name, color: command.color });
+      break;
+    }
+    case 'deleteTeam': {
+      requireTeamsEditable();
+      if (!next.teams?.some(t => t.id === command.teamId)) throw new Error('Команда не найдена');
+      next.teams = next.teams.filter(t => t.id !== command.teamId);
+      for (const p of next.players) if (p.teamId === command.teamId) delete p.teamId;
+      break;
+    }
+    case 'assignTeam': {
+      requireTeamsEditable();
+      const target = player(command.playerId);
+      if (command.teamId === null) delete target.teamId;
+      else {
+        if (!next.teams?.some(t => t.id === command.teamId)) throw new Error('Команда не найдена');
+        target.teamId = command.teamId;
+      }
+      break;
+    }
     case 'join': {
       const name = command.name.normalize('NFKC').trim().replace(/\s+/g, ' ');
       if (next.status === 'finished' || !command.playerId || !name || name.length > 40 ||
@@ -212,7 +248,7 @@ export function applyCommand(game: Game, command: Command): Game {
       }
       const index = next.songs.findIndex(s => s.id === command.songId);
       if (index < 0 || next.playedSongIds.includes(command.songId)) throw new Error('Песня уже сыграна или недоступна');
-      if (command.playerId && command.playerId !== next.chooserId) throw new Error('Сейчас выбирает другой игрок');
+      if (command.playerId && !sameCompetitor(next, command.playerId, next.chooserId)) throw new Error('Сейчас выбирает другой игрок');
       next.songIndex = index;
       next.status = next.auctionEnabled && !next.skipAuction ? 'bidding' : 'selected';
       next.chooserId = null;
@@ -229,18 +265,20 @@ export function applyCommand(game: Game, command: Command): Game {
       if (!next.auctionEnabled || next.status !== 'bidding' || command.songId !== song.id) {
         throw new Error('Торги сейчас недоступны');
       }
-      const bidder = player(command.playerId);
-      if (next.currentBid?.playerId === command.playerId) {
+      player(command.playerId);
+      const balance = competitorBalance(next, command.playerId);
+      if (sameCompetitor(next, next.currentBid?.playerId, command.playerId)) {
         throw new Error('Нельзя перебивать собственную ставку');
       }
-      if (bidder.score <= 0) throw new Error('Для участия в торгах нужны очки');
+      if (balance <= 0) throw new Error('Для участия в торгах нужны очки');
       validateBid(command.points, command.seconds, song.points, next.currentBid);
-      if (command.points > bidder.score) {
-        throw new Error(`Недостаточно очков: на балансе ${bidder.score}, ставка ${command.points}`);
+      if (command.points > balance) {
+        throw new Error(`Недостаточно очков: на балансе ${balance}, ставка ${command.points}`);
       }
       const bid = { playerId: command.playerId, points: command.points, seconds: command.seconds,
         songId: song.id, commandId: command.id };
       next.currentBid = bid;
+      next.teamsLocked = true;
       next.bidHistory ??= [];
       next.bidHistory.push(bid);
       break;
@@ -340,7 +378,14 @@ export function applyCommand(game: Game, command: Command): Game {
         throw new Error(next.auctionEnabled ? 'STOP недоступен для этой песни после неверного ответа или ставки. Дождись следующей песни.' : 'Нажатие недоступно');
       }
       if (next.auctionEnabled) {
-        if (next.status !== 'openAnswer' || next.currentBid?.playerId === command.playerId ||
+        if (next.status === 'playing' && teamFor(next, command.playerId) &&
+            sameCompetitor(next, next.currentBid?.playerId, command.playerId) && hasActivePlayback(next)) {
+          next.status = 'awaitingJudgment';
+          next.winnerId = command.playerId;
+          resetClip();
+          break;
+        }
+        if (next.status !== 'openAnswer' || sameCompetitor(next, next.currentBid?.playerId, command.playerId) ||
           !hasActivePlayback(next)) {
           throw new Error(next.currentBid ? 'STOP доступен другим игрокам только во время повторного воспроизведения' : 'Кнопка «Ответить» доступна, пока играет музыка');
         }
@@ -371,36 +416,39 @@ export function applyCommand(game: Game, command: Command): Game {
           // The host will replay; other players (except the bidder) may try
           // again, until one of them succeeds or the host closes the round.
           award(next.winnerId, -song.points, next.currentBid ? 'Второй шанс: неправильный ответ' : 'Без торгов: неправильный ответ');
-          next.blockedPlayerIds.push(next.winnerId);
+          block(next.winnerId);
           next.winnerId = null;
           next.status = 'openAnswer';
           next.playbackActive = false;
         }
       } else if (next.auctionEnabled) {
-        if (next.status !== 'awaitingJudgment' || !next.currentBid ||
-          next.winnerId !== next.currentBid.playerId ||
-          (command.playerId && command.playerId !== next.currentBid.playerId)) {
+        const answerer = command.playerId ?? next.winnerId;
+        if (next.status !== 'awaitingJudgment' || !next.currentBid || !answerer ||
+          !sameCompetitor(next, next.winnerId, next.currentBid.playerId) ||
+          !sameCompetitor(next, answerer, next.currentBid.playerId)) {
           throw new Error('Оценить можно только победителя аукциона после фрагмента');
         }
         const points = roundPoints(next);
-        award(next.currentBid.playerId, command.correct ? points : -points,
+        award(answerer, command.correct ? points : -points,
           command.correct ? 'Аукцион: правильный ответ' : 'Аукцион: неправильный ответ');
         if (command.correct) {
-          next.roundResult = { playerId: next.currentBid.playerId, points };
-          completeRound(next.currentBid.playerId);
+          next.roundResult = { playerId: answerer, points };
+          completeRound(answerer);
         } else {
-          next.blockedPlayerIds.push(next.currentBid.playerId);
+          block(next.currentBid.playerId);
           next.status = 'openAnswer';
           next.winnerId = null;
           resetClip();
         }
       } else if (command.correct) {
         const correctId = command.playerId ?? next.winnerId;
+        if (next.teams?.length && !sameCompetitor(next, correctId, next.winnerId)) throw new Error('Оценить можно только ответившего участника соревнования');
         next.roundResult = { playerId: correctId, points: roundPoints(next) };
         award(correctId, roundPoints(next), 'Правильный ответ');
         completeRound(correctId);
       } else {
-        next.blockedPlayerIds.push(next.winnerId);
+        if (teamFor(next,next.winnerId)) award(next.winnerId, -roundPoints(next), 'Неправильный ответ');
+        block(next.winnerId);
         next.winnerId = null;
         next.status = 'playing';
         next.playbackActive = false;
@@ -424,12 +472,13 @@ export function applyCommand(game: Game, command: Command): Game {
     case 'adjust':
       if (!command.reason.trim() || command.reason.length > 200) throw new Error('Укажите причину изменения баллов');
       // Don't silently invalidate an accepted wager with a manual score adjustment.
-      if (next.auctionEnabled && next.currentBid?.playerId === command.playerId &&
+      if (next.auctionEnabled && next.currentBid && sameCompetitor(next, next.currentBid.playerId, command.playerId) &&
         ['bidding','selected','playing','awaitingJudgment','buzzed'].includes(next.status) &&
-        player(command.playerId).score + command.delta < next.currentBid.points) {
+        competitorBalance(next, command.playerId) + command.delta < next.currentBid.points) {
         throw new Error('Нельзя уменьшить баланс ниже уже принятой ставки');
       }
       award(command.playerId, command.delta, command.reason.trim());
+      next.teamsLocked = true;
       break;
     case 'hint':
       if (next.auctionEnabled || next.status !== 'playing') throw new Error('Дополнительные подсказки отключены');
@@ -489,6 +538,7 @@ export function publicGame(game: Game) {
     roundResult: ['revealed', 'finished'].includes(game.status) ? game.roundResult ?? null : null,
     choiceOpen: game.choiceOpen !== false,
     round: Math.min(game.songs.length, Math.max(1, currentRound)), totalRounds: game.songs.length,
+    teams: game.teams ?? [], teamsEditable: teamsEditable(game),
     players: game.players, winnerId: game.winnerId, chooserId: game.chooserId ?? null,
     blockedPlayerIds: game.blockedPlayerIds, playbackActive: hasActivePlayback(game),
     playbackController: game.playbackController ?? null,

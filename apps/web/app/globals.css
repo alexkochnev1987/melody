@@ -955,6 +955,15 @@ button.toast-dismiss { background: transparent; color: #f6f4ff; padding: 0; widt
 .toast-dismiss:focus-visible { outline: 2px solid #c7f763; outline-offset: -2px; }
 @media (max-width: 750px) { .toast-viewport { left: 12px; right: 12px; width: auto; } }
 
+/* Optional hybrid teams: keep host controls compact and mobile-friendly. */
+.host-team-management { margin: .75rem 0; }
+.host-team-management > summary { cursor: pointer; font-weight: 600; }
+.team-manager { display: grid; gap: .65rem; margin-top: .5rem; min-width: 0; }
+.team-manager form { display: grid; gap: .5rem; }
+.team-manager label { min-width: 0; }
+.team-manager__row { display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap; }
+.team-manager__row select { width: auto; max-width: 100%; min-width: 8rem; }
+.host-ranking li > div { min-width: 0; overflow-wrap: anywhere; }
 /* Shared navigation for regular pages; live mobile players keep their compact game header. */
 .site-nav { position: relative; margin-left: auto; min-width: 0; }
 .site-nav__toggle { display: none; }

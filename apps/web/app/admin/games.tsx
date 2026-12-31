@@ -18,7 +18,7 @@ import SiteNavigation from '../components/site-navigation';
 import { useRouter } from 'next/navigation';
 
 type Track = EditorTrack;
-type HistoricGame = { id: string; status: string; startedAt: string | null; endedAt: string | null; startingPoints?: number; bids?: { playerId: string; points: number; seconds: number; songId: string }[]; roundsPlayed: number; totalRounds: number; players: { id: string; name: string; score: number }[]; scoreEvents: { id: string; playerId: string; delta: number; songId: string; reason: string }[] };
+type HistoricGame = { competitors?: {id:string;name:string;score:number;team:boolean;members:{id:string;name:string;contribution:number}[]}[]; id: string; status: string; startedAt: string | null; endedAt: string | null; startingPoints?: number; bids?: { playerId: string; points: number; seconds: number; songId: string }[]; roundsPlayed: number; totalRounds: number; players: { id: string; name: string; score: number }[]; scoreEvents: { id: string; playerId: string; delta: number; songId: string; reason: string }[] };
 type GameSet = { id: string; owner_id: string | null; title: string; description: string; songs: Track[]; music_brief?: string; categories?: EditableCategory[]; starting_points?: number };
 type Viewer = { id: string; name: string; email: string };
 type Catalog = { games: GameSet[]; user: Viewer | null; googleConfigured: boolean; aiWizardEnabled?: boolean; songLibraryEnabled?: boolean };
@@ -419,7 +419,7 @@ export default function AdminGames({ section }: { section: 'catalog' | 'mine' })
               <button disabled={busy} onClick={() => roomAction('resume', game.id)}>{game.status === 'finished' ? 'Открыть результаты' : 'Открыть пульт'}</button>
               <button className="secondary room-delete" disabled={busy} onClick={() => roomAction('delete', game.id)}>Удалить</button>
             </div>
-            {game.players.length > 0 && <details><summary>Результаты игроков</summary><ol>{game.players.map(p => <li key={p.id}>{p.name} — <strong>{p.score}</strong> очков</li>)}</ol></details>}
+            {game.players.length > 0 && <details><summary>{game.competitors ? 'Результаты команд и игроков' : 'Результаты игроков'}</summary><ol>{game.competitors ? game.competitors.map(group=><li key={group.id}>{group.name} — <strong>{group.score}</strong> очков{group.team && <ul>{group.members.map(member=><li key={member.id}>{member.name}: {member.contribution > 0 ? '+' : ''}{member.contribution}</li>)}</ul>}</li>) : game.players.map(p => <li key={p.id}>{p.name} — <strong>{p.score}</strong> очков</li>)}</ol></details>}
           </article>)}
           {historyNext !== null && <button className="secondary" disabled={busy} onClick={loadMoreRooms}>Показать ещё комнаты</button>}
           {history.length > 0 && <button className="secondary" disabled={busy} onClick={downloadHistory}>Скачать историю (JSON)</button>}

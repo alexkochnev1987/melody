@@ -446,5 +446,41 @@ export async function testHostAuction(browser, origin) {
     await emptyHost.getByText('Выберите песню для аукциона').waitFor();
     assert.deepEqual(empty.getGame().playedSongIds, []);
   } finally { await emptyHost.close(); }
+  // Mixed teams and solo competitors, exercised on separate browser sessions.
+  {
+  let hybrid = createGame(room, [firstSong, { ...firstSong, id: randomUUID() }]);
+  for (let i=0;i<3;i++) hybrid=applyCommand(hybrid,{type:'join',id:randomUUID(),playerId:'player-'+i,name:players[i]});
+  const mixed = await setup(hybrid);
+  const teamHost = await mixed.add('host', 393, 852);
+  const first = await mixed.add('player', 393, 852, 'player-0');
+  const second = await mixed.add('player', 393, 852, 'player-1');
+  const solo = await mixed.add('player', 393, 852, 'player-2');
+  try {
+    await teamHost.getByText('Управление командами',{exact:true}).click();
+    await teamHost.getByLabel('Название команды').fill('Синие');
+    await teamHost.getByRole('button',{name:'Создать команду'}).click();
+    await teamHost.getByLabel('Команда игрока Марина').selectOption({label:'Синие'});
+    await teamHost.getByLabel('Команда игрока Саша').selectOption({label:'Синие'});
+    await second.getByText(/Команда «Синие»/).waitFor();
+    assert.equal(mixed.getGame().players.length,3);
+    await teamHost.getByText('Управление командами',{exact:true}).click();
+    await teamHost.locator('.host-board button').first().click();
+    await first.getByRole('button',{name:/Сделать ставку/}).click();
+    await second.getByText('✓ Ставка команды принята').waitFor();
+    await teamHost.getByRole('button',{name:'Закрыть торги и включить фрагмент'}).click();
+    await waitEnabled(second.getByRole('button',{name:'Я знаю ответ. Нажать STOP'}));
+    assert.equal(await solo.getByRole('button',{name:'Я знаю ответ. Нажать STOP'}).count(),0);
+    await second.getByRole('button',{name:'Я знаю ответ. Нажать STOP'}).click();
+    await teamHost.getByLabel('Ответивший участник команды').waitFor();
+    assert.equal(await teamHost.getByLabel('Ответивший участник команды').inputValue(),'player-1');
+    await teamHost.getByRole('button',{name:/Верно ·/}).click();
+    await second.getByText(/мой вклад: \+10/).waitFor();
+    await first.getByText(/мой вклад: 0/).waitFor();
+    assert.equal(mixed.getGame().scoreEvents.length,1);
+    await second.reload();
+    await second.getByText(/мой вклад: \+10/).waitFor();
+    assert.equal(await second.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  } finally { await Promise.all([teamHost,first,second,solo].map(page=>page.close())); }
+  }
   console.log('Host auction browser smoke passed: mobile table, no-bid buzzer, isolated player reload, idempotent clip recovery and safe skips.');
 }
