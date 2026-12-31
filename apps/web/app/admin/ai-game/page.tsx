@@ -9,6 +9,7 @@ import type { Publication } from '@/lib/ai-game/wizard-publication';
 import { authClient } from '@/lib/auth-client';
 import HintSourceLink from '../../components/hint-source-link';
 import WizardTrackEditor from './track-editor';
+import WizardVideoPreview from './video-preview';
 import styles from './wizard.module.css';
 
 type Result={draft:WizardDraft|null;warning?:string;publication?:Publication};
@@ -33,6 +34,7 @@ export default function AIWizardPage(){
   const [progress,setProgress]=useState('');
   const [answers,setAnswers]=useState<string[]>([]);
   const [editing,setEditing]=useState<{categoryId:string;trackId?:string}|null>(null);
+  const [preview,setPreview]=useState<{categoryId:string;trackId:string}|null>(null);
   const [ack,setAck]=useState(false);
   const [publication,setPublication]=useState<Publication|null>(null);
   const pending=useRef(false);
@@ -178,22 +180,22 @@ export default function AIWizardPage(){
         </div>
         {local.categories.filter(c=>c.id).map(c=>{
           const tracks=local.tracks.filter(t=>t.categoryId===c.id);
-          return <details className={styles.trackGroup} key={c.id}>
+          return <details className={styles.trackGroup} key={c.id} onToggle={event=>{if(!event.currentTarget.open)setPreview(current=>current?.categoryId===c.id?null:current);}}>
             <summary>{c.title} · {tracks.length}/{c.targetCount} песен</summary>
             <fieldset className={styles.fields} disabled={busy||dirty}>
               {tracks.map(t=><article className={styles.category} key={t.id}>
-                {editing?.trackId===t.id?<WizardTrackEditor track={t} points={c.points} busy={busy} onCancel={()=>setEditing(null)} onSave={track=>perform(async()=>{receive(await request({action:'editTrack',...identity(draft),trackId:t.id,track}));setEditing(null);})}/>:<>
+                {editing?.trackId===t.id?<WizardTrackEditor track={t} points={c.points} busy={busy} previewOpen={preview?.trackId===t.id} onPreviewChange={open=>setPreview(current=>open?{categoryId:c.id!,trackId:t.id}:current?.trackId===t.id?null:current)} onCancel={()=>{setPreview(null);setEditing(null);}} onSave={track=>perform(async()=>{receive(await request({action:'editTrack',...identity(draft),trackId:t.id,track}));setPreview(null);setEditing(null);})}/>:<>
                   <strong>{t.title} — {t.artist}</strong>
                   <span className={t.youtubeId?'hint':'field-error'}>{t.verification==='verified'?'YouTube проверен по метаданным':t.youtubeId?'Видео добавлено вручную — проверь':'Видео не найдено'} · {t.points} баллов · начало {t.startSeconds} сек.</span>
                   {t.introHint&&<p>{t.introHint}</p>}
                   {t.hints.length === 1 && t.introHint === t.hints[0] && <HintSourceLink url={t.hintSourceUrl} />}
-                  {t.youtubeId&&<a className="search-link" href={'https://www.youtube.com/watch?v='+t.youtubeId+'&t='+t.startSeconds+'s'} target="_blank" rel="noreferrer">▶ Проверить видео</a>}
-                  <div className={styles.numbers}><button className="secondary" onClick={()=>setEditing({categoryId:c.id!,trackId:t.id})}>Изменить</button><button className="secondary" onClick={()=>{if(window.confirm('Удалить эту песню?'))void perform(async()=>receive(await request({action:'removeTrack',...identity(draft),trackId:t.id})));}}>Удалить</button></div>
+                  <WizardVideoPreview youtubeId={t.youtubeId} startSeconds={t.startSeconds} title={t.title} open={preview?.trackId===t.id} onOpenChange={open=>setPreview(current=>open?{categoryId:c.id!,trackId:t.id}:current?.trackId===t.id?null:current)}/>
+                  <div className={styles.numbers}><button className="secondary" onClick={()=>{setPreview(null);setEditing({categoryId:c.id!,trackId:t.id});}}>Изменить</button><button className="secondary" onClick={()=>{if(window.confirm('Удалить эту песню?'))void perform(async()=>receive(await request({action:'removeTrack',...identity(draft),trackId:t.id})));}}>Удалить</button></div>
                   <button className="secondary" disabled={local.calls>=MAX_WIZARD_CALLS-1} onClick={()=>perform(async()=>receive(await request({action:'refreshHint',...identity(draft),trackId:t.id})))}>{t.introHint ? 'Перегенерировать подсказку' : 'Найти подсказку'}</button>
                   <button className="secondary" disabled={local.calls>=MAX_WIZARD_CALLS-1} onClick={()=>{if(window.confirm('Подобрать другую песню? Текущая останется, если замена не найдена.'))void perform(async()=>receive(await request({action:'replaceTrack',...identity(draft),trackId:t.id})));}}>Заменить песню с AI</button>
                 </>}
               </article>)}
-              {editing && editing.categoryId===c.id&&!editing.trackId?<WizardTrackEditor points={c.points} busy={busy} onCancel={()=>setEditing(null)} onSave={track=>perform(async()=>{receive(await request({action:'addTrack',...identity(draft),categoryId:c.id!,track}));setEditing(null);})}/>:<button className="secondary" disabled={tracks.length>=c.targetCount} onClick={()=>setEditing({categoryId:c.id!})}>+ Добавить песню</button>}
+              {editing && editing.categoryId===c.id&&!editing.trackId?<WizardTrackEditor points={c.points} busy={busy} previewOpen={preview?.trackId===`new:${c.id}`} onPreviewChange={open=>setPreview(current=>open?{categoryId:c.id!,trackId:`new:${c.id}`}:current?.trackId===`new:${c.id}`?null:current)} onCancel={()=>{setPreview(null);setEditing(null);}} onSave={track=>perform(async()=>{receive(await request({action:'addTrack',...identity(draft),categoryId:c.id!,track}));setPreview(null);setEditing(null);})}/>:<button className="secondary" disabled={tracks.length>=c.targetCount} onClick={()=>{setPreview(null);setEditing({categoryId:c.id!});}}>+ Добавить песню</button>}
               {tracks.length<c.targetCount&&(local.searchAttempts[c.id!]??0)>=3&&<button className="secondary" onClick={()=>perform(async()=>receive(await request({action:'retry',...identity(draft),categoryId:c.id!})))}>Повторить поиск в категории</button>}
             </fieldset>
           </details>;
