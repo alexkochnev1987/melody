@@ -1,7 +1,7 @@
 import type { DatabaseClient } from '../db';
 import { generateHintBatch } from '../hint-pipeline';
 import { songKey, songSelectionSchema } from './song-selection';
-import { videoIdSchema, wizardTrackSchema, MAX_WIZARD_CALLS, wizardConfigSchema, type WizardDraft, type WizardTrack } from './wizard-model';
+import { videoIdSchema, wizardTrackSchema, wizardConfigSchema, type WizardDraft, type WizardTrack } from './wizard-model';
 import { writeDraft, WizardConflict } from './wizard-store';
 import { requireTrackLease, sameTrack, type TrackLease } from './track-admission';
 import type { WizardProviders } from './wizard-step-core';
@@ -14,8 +14,7 @@ export async function runParallelTrackCore(db:DatabaseClient,lease:TrackLease,ex
     const draft=await requireTrackLease(tx,lease);
     const old=draft.state.tracks.find(t=>t.id===lease.trackId);
     if(!old||!sameTrack(old,expected))throw new WizardConflict('Песня изменилась.');
-    if(draft.state.calls>=MAX_WIZARD_CALLS-1)throw new WizardConflict('Лимит AI-операций для черновика исчерпан.',429);
-    return writeDraft(tx,lease.owner,draft.id,draft.revision,{...draft.state,calls:draft.state.calls+1});
+    return writeDraft(tx,lease.owner,draft.id,draft.revision,{...draft.state,trackCalls:draft.state.trackCalls+1});
   });
   const category=charged.state.categories.find(c=>c.id===expected.categoryId);
   if(!category)throw new WizardConflict('Категория не найдена.',404);

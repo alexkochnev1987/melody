@@ -202,7 +202,7 @@ export default function AIWizardPage(){
       </section>
       <section className="panel" aria-busy={busy}>
         <h2>3. Наполнение игры</h2>
-        <div className={styles.metrics}><span><strong>{local.tracks.length}/{total}</strong> песен</span><span><strong>{hintsReady}/{total}</strong> подсказок</span><span><strong>{local.calls}/{MAX_WIZARD_CALLS}</strong> AI-шагов</span></div>
+        <div className={styles.metrics}><span><strong>{local.tracks.length}/{total}</strong> песен</span><span><strong>{hintsReady}/{total}</strong> подсказок</span><span><strong>{local.calls}/{MAX_WIZARD_CALLS}</strong> AI-шагов автогенерации</span></div>
         <progress className={styles.progress} max={Math.max(total*2,1)} value={Math.min(total*2,local.tracks.length+hintsReady)}/>
         {progress&&<p role="status" aria-live="polite">{progress}</p>}
         <div className={styles.fields}>
@@ -211,6 +211,8 @@ export default function AIWizardPage(){
           <p className="hint">Для новых песен AI оценивает сложность от 10 до 100 баллов. Для каждой песни AI готовит одну подсказку по источнику. Проверь её перед игрой.</p>
           <p className="hint">Каждый готовый пакет сохраняется. Можно закрыть страницу и продолжить позже. Лимит аккаунта — 100 AI-запросов в час.</p>
         </div>
+        {local.calls>=MAX_WIZARD_CALLS-1&&<p className="hint">Лимит автогенерации достигнут. Можно заменять отдельные песни и подсказки за кредиты.</p>}
+        {dirty&&<p className="hint">Сохрани изменения структуры, чтобы снова искать песни.</p>}
         {activeCount>0&&<p role="status" className={styles.trackQueue}>Идёт поиск: {activeCount} из {MAX_PARALLEL_TRACKS} · остальные песни можно просматривать</p>}
         {local.categories.filter(c=>c.id).map(c=>{
           const tracks=local.tracks.filter(t=>t.categoryId===c.id);
@@ -226,8 +228,8 @@ export default function AIWizardPage(){
                   {t.hints.length === 1 && t.introHint === t.hints[0] && <HintSourceLink url={t.hintSourceUrl} />}
                   <WizardVideoPreview youtubeId={t.youtubeId} startSeconds={t.startSeconds} title={t.title} open={preview?.trackId===t.id} onOpenChange={open=>setPreview(current=>open?{categoryId:c.id!,trackId:t.id}:current?.trackId===t.id?null:current)}/>
                   <div className={styles.numbers}><button className="secondary" disabled={wholeBusy} onClick={()=>{setPreview(null);setEditing({categoryId:c.id!,trackId:t.id});}}>Изменить</button><button className="secondary" disabled={wholeBusy} onClick={()=>{if(window.confirm('Удалить эту песню?'))void perform(async()=>receive(await request({action:'removeTrack',...identity(draft),trackId:t.id})));}}>Удалить</button></div>
-                  <button className="secondary" disabled={!!editing||trackJobs[t.id]?.running||activeCount>=MAX_PARALLEL_TRACKS||local.calls>=MAX_WIZARD_CALLS-1} onClick={()=>void searchTrack(t,'refreshHint')}>{trackJobs[t.id]?.running&&trackJobs[t.id]?.kind==='refreshHint'?'Ищем подсказку…':t.introHint ? 'Перегенерировать подсказку' : 'Найти подсказку'}</button>
-                  <button className="secondary" disabled={!!editing||trackJobs[t.id]?.running||activeCount>=MAX_PARALLEL_TRACKS||local.calls>=MAX_WIZARD_CALLS-1} onClick={()=>void searchTrack(t,'replaceTrack')}>{trackJobs[t.id]?.running&&trackJobs[t.id]?.kind==='replaceTrack'?'Поиск…':'Заменить песню с AI'}</button>
+                  <button className="secondary" disabled={!!editing||trackJobs[t.id]?.running||activeCount>=MAX_PARALLEL_TRACKS} onClick={()=>void searchTrack(t,'refreshHint')}>{trackJobs[t.id]?.running&&trackJobs[t.id]?.kind==='refreshHint'?'Ищем подсказку…':t.introHint ? 'Перегенерировать подсказку' : 'Найти подсказку'}</button>
+                  <button className="secondary" disabled={!!editing||trackJobs[t.id]?.running||activeCount>=MAX_PARALLEL_TRACKS} onClick={()=>void searchTrack(t,'replaceTrack')}>{trackJobs[t.id]?.running&&trackJobs[t.id]?.kind==='replaceTrack'?'Поиск…':'Заменить песню с AI'}</button>
                 </>}
               </article>)}
               {editing && editing.categoryId===c.id&&!editing.trackId?<WizardTrackEditor points={c.points} busy={busy} previewOpen={preview?.trackId===`new:${c.id}`} onPreviewChange={open=>setPreview(current=>open?{categoryId:c.id!,trackId:`new:${c.id}`}:current?.trackId===`new:${c.id}`?null:current)} onCancel={()=>{setPreview(null);setEditing(null);}} onSave={track=>perform(async()=>{receive(await request({action:'addTrack',...identity(draft),categoryId:c.id!,track}));setPreview(null);setEditing(null);})}/>:<button className="secondary" disabled={wholeBusy||tracks.length>=c.targetCount} onClick={()=>{setPreview(null);setEditing({categoryId:c.id!});}}>+ Добавить песню</button>}

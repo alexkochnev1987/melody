@@ -1,7 +1,7 @@
 import type { DatabaseClient } from '../db';
 import { WizardConflict, lockWizardOwner, readDraft } from './wizard-store';
 import { activeTrackCount, activeGlobalCount } from './track-lease-queries';
-import { MAX_WIZARD_CALLS, MAX_PARALLEL_TRACKS, canSuggestCategories, wizardTrackSchema, type WizardDraft, type WizardTrack } from './wizard-model';
+import { MAX_PARALLEL_TRACKS, canSuggestCategories, wizardTrackSchema, type WizardDraft, type WizardTrack } from './wizard-model';
 import { reserveQuotaSql, AI_HOURLY_REQUEST_LIMIT } from './admission-queries';
 
 type Tx=Pick<DatabaseClient,'query'>;
@@ -22,7 +22,6 @@ export async function acquireTrackLease(tx:Tx,owner:string,draftId:string,trackI
   await tx.query('SELECT id FROM ai_generation_gate WHERE id=1 FOR UPDATE');
   if(await activeGlobalCount(tx)>=5)throw new WizardConflict('Сейчас выполняется много AI-запросов. Попробуй немного позже.',429);
   if(await activeTrackCount(tx,owner)>=MAX_PARALLEL_TRACKS)throw new WizardConflict('Одновременно можно искать до трёх песен.',429);
-  if(draft.state.calls>=MAX_WIZARD_CALLS-1)throw new WizardConflict('Лимит AI-операций для черновика исчерпан.',429);
   const lease=await tx.query(`INSERT INTO ai_track_leases(owner_id,draft_id,track_id,token,expires_at) VALUES($1,$2,$3,$4,now()+interval '6 minutes')
     ON CONFLICT(owner_id,track_id) DO UPDATE SET draft_id=EXCLUDED.draft_id, token=EXCLUDED.token, expires_at=EXCLUDED.expires_at
     WHERE ai_track_leases.expires_at<=now() RETURNING token`,[owner,draftId,trackId,token]);

@@ -63,6 +63,7 @@ export const wizardStateSchema = wizardConfigSchema.safeExtend({
   searchAttempts: z.record(z.string(),z.number().int().min(0).max(MAX_STEP_ATTEMPTS)).default({}),
   dialogue: dialogueSchema.nullable().default(null),
   calls: z.number().int().min(0).max(MAX_WIZARD_CALLS).default(0),
+  trackCalls: z.number().int().nonnegative().default(0),
   review: qualityReviewSchema.nullable().default(null),
 });
 export type WizardConfig = z.input<typeof wizardConfigSchema>;
