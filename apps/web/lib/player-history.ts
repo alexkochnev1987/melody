@@ -1,4 +1,5 @@
 import type { Game } from './game';
+import { competitors, competitorKey, contribution } from './competitors';
 
 export type PlayerRoom = { id: string; state: Game };
 export type PlayerGameRow = {
@@ -8,6 +9,8 @@ export type PlayerGameRow = {
   startedAt: string | null;
   endedAt: string | null;
   score: number;
+  teamName?: string;
+  personalContribution?: number;
   place: number;
   participants: number;
   correctAnswers: number;
@@ -38,9 +41,11 @@ export function summarizePlayerRooms(rooms: PlayerRoom[], identityHash: string) 
     if (isStarted) gamesPlayed++;
     if (isFinished) completedGames++;
 
-    const sorted = [...state.players].sort((a, b) => b.score - a.score);
-    const place = sorted.findIndex(item => item.id === player.id) + 1;
-    if (isFinished && sorted[0]?.id === player.id && sorted.filter(item => item.score === player.score).length === 1) {
+    const sorted = competitors(state).sort((a, b) => b.score - a.score);
+    const key = competitorKey(state, player.id);
+    const place = sorted.findIndex(item => item.id === key) + 1;
+    const group = sorted[place - 1];
+    if (isFinished && sorted[0]?.id === key && sorted.filter(item => item.score === group.score).length === 1) {
       wins++;
     }
     if (isStarted) bestScore = Math.max(bestScore ?? -Infinity, player.score);
@@ -62,9 +67,10 @@ export function summarizePlayerRooms(rooms: PlayerRoom[], identityHash: string) 
       status: state.status,
       startedAt: state.startedAt ?? null,
       endedAt: state.endedAt ?? null,
-      score: player.score,
+      score: group.score,
+      ...(group.team ? { teamName: group.team.name, personalContribution: contribution(state, player) } : {}),
       place,
-      participants: state.players.length,
+      participants: sorted.length,
       correctAnswers: correct,
       bids,
       earned,

@@ -10,6 +10,8 @@ type GameHistory = {
   startedAt: string | null;
   endedAt: string | null;
   score: number;
+  teamName?: string;
+  personalContribution?: number;
   place: number;
   participants: number;
   correctAnswers: number;
@@ -120,10 +122,10 @@ export default function GuestProfile() {
               <span>{game.status === 'finished' ? 'Завершена' : 'В процессе'}</span>
             </div>
             <div className="profile-history__score">
-              <strong>{game.score} очков</strong>
+              <strong>{game.teamName ? `${game.teamName}: ` : ''}{game.score} очков</strong>
               <span>{game.place}-е место из {game.participants}</span>
             </div>
-            <p>Угадано: {game.correctAnswers} · Ставок: {game.bids} · Раунды: {game.roundsPlayed}/{game.totalRounds}</p>
+            <p>{game.teamName && <>Личный вклад: {game.personalContribution} · </>}Угадано: {game.correctAnswers} · Ставок: {game.bids} · Раунды: {game.roundsPlayed}/{game.totalRounds}</p>
             <p className="muted">Заработано: +{game.earned} · Потеряно: −{game.lost}</p>
             <small>{game.endedAt ? new Date(game.endedAt).toLocaleString('ru-RU') :
               game.startedAt ? new Date(game.startedAt).toLocaleString('ru-RU') :

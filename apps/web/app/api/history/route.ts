@@ -3,6 +3,7 @@ import { database } from '@/lib/db';
 import type { Game } from '@/lib/game';
 import { z } from 'zod';
 import { manageRoom } from '@/lib/room-management';
+import { competitors, contribution } from '@/lib/competitors';
 import { publishRoomDeletion } from '@/lib/room-pubsub';
 
 import { connection } from 'next/server';
@@ -33,6 +34,7 @@ export async function GET(req: Request) {
     roundsPlayed: state.playedSongIds?.length ?? Math.max(0, state.songIndex + (state.status === 'finished' || state.status === 'revealed' ? 1 : 0)),
     totalRounds: state.songs.length,
     players: [...state.players].sort((a, b) => b.score - a.score).map(({ id, name, score }) => ({ id, name, score })),
+    ...(state.teams?.length ? { competitors: competitors(state).sort((a,b)=>b.score-a.score).map(group=>({ id:group.id, name:group.name, score:group.score, team:!!group.team, members:group.members.map(player=>({id:player.id,name:player.name,contribution:contribution(state,player)})) })) } : {}),
     scoreEvents: state.scoreEvents,
     startingPoints: state.startingPoints ?? 0,
     bids: state.bidHistory ?? [],

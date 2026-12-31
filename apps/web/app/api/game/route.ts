@@ -18,6 +18,9 @@ const requestSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('redeemRecovery'), room: z.string().regex(/^[A-Z0-9]{6}$/),
     code: z.string().trim().min(12).max(40) }),
   z.object({ action: z.literal('command'), room: z.string().length(6), command: z.discriminatedUnion('type', [
+    z.object({ type: z.literal('createTeam'), id: z.string().uuid(), teamId: z.string().uuid(), name: z.string().trim().min(1).max(40), color: z.string() }),
+    z.object({ type: z.literal('deleteTeam'), id: z.string().uuid(), teamId: z.string().uuid() }),
+    z.object({ type: z.literal('assignTeam'), id: z.string().uuid(), playerId: z.string(), teamId: z.string().uuid().nullable() }),
     z.object({ type: z.literal('start'), id: z.string().uuid() }),
     z.object({ type: z.literal('buzz'), id: z.string().uuid(), songId: z.string().uuid() }),
     z.object({ type: z.literal('judge'), id: z.string().uuid(), correct: z.boolean(), playerId: z.string().optional() }),

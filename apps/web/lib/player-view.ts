@@ -1,9 +1,12 @@
+import { type Team, competitors, competitorKey, sameCompetitor, teamFor, contribution } from './competitors';
 /** Pure, role-specific presentation state for the mobile player screen. */
 export type PlayerSnapshot = {
   status: string;
   round: number;
   totalRounds: number;
-  players: { id: string; name: string; score: number }[];
+  players: { id: string; name: string; score: number; teamId?: string }[];
+  teams?: Team[];
+  startingPoints?: number;
   winnerId: string | null;
   playbackActive?: boolean;
   chooserId?: string | null;
@@ -24,6 +27,8 @@ export type PlayerSnapshot = {
 export type PlayerView = {
   name: string;
   score: number;
+  team?: Team;
+  contribution: number;
   rank: number;
   playersCount: number;
   title: string;
@@ -35,13 +40,16 @@ export type PlayerView = {
 };
 
 export function getPlayerView(state: PlayerSnapshot, playerId: string, connected: boolean, busy: boolean): PlayerView {
-  const ranking = [...state.players].sort((a, b) => b.score - a.score || a.name.localeCompare(b.name, 'ru'));
-  const self = ranking.find(player => player.id === playerId);
-  const rank = ranking.findIndex(player => player.id === playerId) + 1;
+  const ranking = competitors(state).sort((a, b) => b.score - a.score || a.name.localeCompare(b.name, 'ru'));
+  const self = state.players.find(player => player.id === playerId);
+  const group = ranking.find(p => p.id === competitorKey(state, playerId));
+  const rank = ranking.findIndex(p => p.id === group?.id) + 1;
+  const team = teamFor(state, playerId);
+  const leading = sameCompetitor(state, state.currentBid?.playerId, playerId);
   const blocked = state.blockedPlayerIds.includes(playerId);
   const canBuzz = connected && !busy && !blocked && state.playbackActive === true &&
     (state.auctionEnabled
-      ? state.status === 'openAnswer' && state.currentBid?.playerId !== playerId
+      ? (state.status === 'openAnswer' && !leading || state.status === 'playing' && !!team && leading)
       : state.status === 'playing');
   const answer = ['revealed', 'finished'].includes(state.status) && state.song.artist && state.song.title
     ? `${state.song.artist} — ${state.song.title}`
@@ -49,7 +57,8 @@ export function getPlayerView(state: PlayerSnapshot, playerId: string, connected
 
   const base = {
     name: self?.name ?? 'Игрок',
-    score: self?.score ?? 0,
+    score: group?.score ?? 0,
+    team, contribution: self ? contribution(state, self) : 0,
     rank,
     playersCount: ranking.length,
     canBuzz,
@@ -69,19 +78,22 @@ export function getPlayerView(state: PlayerSnapshot, playerId: string, connected
     buttonLabel: 'ЖДЁМ', buttonHint: 'Ожидаем ведущего',
   };
   if (state.status === 'bidding') return {
-    ...base, title: state.currentBid?.playerId === playerId ? 'Ты лидируешь!' : 'Аукцион открыт!',
-    description: state.currentBid?.playerId === playerId
-      ? 'Твоя ставка принята. Перебить её может только другой игрок.'
+    ...base, title: leading ? 'Ты лидируешь!' : 'Аукцион открыт!',
+    description: leading
+      ? (team ? 'Ставка команды принята. Перебить её может только другой участник соревнования.' : 'Твоя ставка принята. Перебить её может только другой игрок.')
       : 'Перебей ставку баллами или меньшим временем.',
     buttonLabel: 'СТАВКИ', buttonHint: 'Торги идут',
   };
-  if (state.status === 'awaitingJudgment') return {
-    ...base, title: state.currentBid?.playerId === playerId ? 'Назови свой ответ!' : 'Ведущий оценивает ответ',
-    description: state.currentBid?.playerId === playerId
-      ? 'Фрагмент закончился. Скажи ведущему исполнителя и название.'
+  if (state.status === 'awaitingJudgment') {
+    const responding = state.winnerId === playerId || (!state.winnerId && leading);
+    return {
+    ...base, title: responding ? 'Назови свой ответ!' : team && leading ? 'Отвечает твоя команда' : 'Ведущий оценивает ответ',
+    description: responding
+      ? (team ? 'Скажи ведущему исполнителя и название.' : 'Фрагмент закончился. Скажи ведущему исполнителя и название.')
       : 'Фрагмент закончился. Ждём решения ведущего.',
     buttonLabel: 'ЖДЁМ', buttonHint: 'Ответ оценивает ведущий',
-  };
+    };
+  }
   if (state.status === 'openAnswer') {
     if (!state.currentBid) return {
       ...base,
@@ -92,7 +104,7 @@ export function getPlayerView(state: PlayerSnapshot, playerId: string, connected
       buttonLabel: blocked ? 'ЖДЁМ' : state.playbackActive ? 'ОТВЕТИТЬ' : 'ЖДЁМ',
       buttonHint: blocked ? 'До следующей песни' : state.playbackActive ? 'Я знаю ответ!' : 'Ожидаем мелодию',
     };
-    if (state.currentBid?.playerId === playerId) return {
+    if (leading || blocked) return {
       ...base, title: 'Теперь отвечают остальные',
       description: 'Ты уже сделал ставку. Жди, пока кто-нибудь угадает мелодию.',
       buttonLabel: 'ЖДЁМ', buttonHint: 'Второй шанс у других игроков',
@@ -107,10 +119,13 @@ export function getPlayerView(state: PlayerSnapshot, playerId: string, connected
       buttonHint: state.playbackActive ? 'Я знаю ответ!' : 'Ожидаем мелодию',
     };
   }
+  if (state.status === 'playing' && state.auctionEnabled && team && leading && state.playbackActive) return {
+    ...base, title: 'Слушает твоя команда', description: 'Узнал мелодию? Нажми STOP и назови ответ ведущему.', buttonLabel: 'STOP', buttonHint: 'Я знаю ответ!',
+  };
   if (state.status === 'playing' && state.auctionEnabled) return {
     ...base,
-    title: state.currentBid?.playerId === playerId ? 'Слушай свой фрагмент' : 'Слушает победитель торгов',
-    description: state.currentBid?.playerId === playerId
+    title: leading ? 'Слушай свой фрагмент' : 'Слушает победитель торгов',
+    description: leading
       ? 'Когда музыка остановится, назови ведущему исполнителя и название.'
       : 'Победитель прослушивает свою ставку. Жди решения ведущего.',
     buttonLabel: 'ЖДЁМ', buttonHint: 'До окончания фрагмента',
@@ -140,7 +155,7 @@ export function getPlayerView(state: PlayerSnapshot, playerId: string, connected
     ...base, title: 'Торги завершены!', description: 'Ведущий готовит музыку. Время и очки победителя зафиксированы.',
     buttonLabel: 'СКОРО', buttonHint: 'Ожидаем ведущего',
   };
-  if (state.status === 'revealed' && state.chooserId === playerId && state.choiceOpen !== false) return {
+  if (state.status === 'revealed' && sameCompetitor(state, state.chooserId, playerId) && state.choiceOpen !== false) return {
     ...base, title: 'Теперь твой выбор!', description: 'Выбери категорию и стоимость следующей песни.',
     buttonLabel: 'ВЫБОР', buttonHint: 'Выбирай следующую песню',
   };

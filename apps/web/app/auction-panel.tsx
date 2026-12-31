@@ -2,19 +2,21 @@
 
 import { useState } from 'react';
 import { DEFAULT_BID_SECONDS, MIN_BID_SECONDS, MAX_BID_POINTS, type Player } from '@/lib/game';
+import { competitorLabel, type Team } from '@/lib/competitors';
 type PublicBid = { playerId: string; points: number; seconds: number; commandId: string };
 
 type Shared = {
   bid?: PublicBid | null;
   players: Player[];
+  teams?: Team[];
   category: string;
   nominal: number;
   introHint?: string | null;
 };
 
 /** Same read-only auction snapshot is shown on player, host and TV. */
-export function AuctionSummary({ bid, players, category, nominal, introHint, compact = false, host = false, withoutAuction = false }: Shared & { compact?: boolean; host?: boolean; withoutAuction?: boolean }) {
-  const leader = bid ? players.find(player => player.id === bid.playerId) : null;
+export function AuctionSummary({ bid, players, teams, category, nominal, introHint, compact = false, host = false, withoutAuction = false }: Shared & { compact?: boolean; host?: boolean; withoutAuction?: boolean }) {
+  const leader = bid ? competitorLabel({players, teams}, bid.playerId) : null;
   return <section className={`auction-summary${compact ? ' auction-summary--player' : ''}`} aria-live="polite">
     <div className="auction-summary__heading">
       <span>♫ {category}</span><span>Номинал: {nominal} очков</span>
@@ -22,7 +24,7 @@ export function AuctionSummary({ bid, players, category, nominal, introHint, com
     {introHint && <blockquote className="auction-summary__hint"><span>ШУТОЧНАЯ ПОДСКАЗКА</span>{introHint}</blockquote>}
     {bid ? <div className="auction-summary__leader">
       <div className="auction-summary__label">ЛИДИРУЮЩАЯ СТАВКА</div>
-      <strong>{leader?.name ?? 'Игрок'}</strong>
+      <strong>{leader ?? 'Игрок'}</strong>
       <div className="auction-summary__values">
         <div><b>{bid.points}</b><span>очков</span></div>
         <span className="auction-summary__divider">/</span>

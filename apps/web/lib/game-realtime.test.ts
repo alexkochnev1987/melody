@@ -52,7 +52,7 @@ test('one score change sends one player, not the board or all participants', () 
   const game = initial();
   const next = run(game, { type: 'adjust', id: 'adjust', playerId: 'p1', delta: 10, reason: 'test' });
   const patch = createRoomPatch(game, next, clock);
-  assert.deepEqual(patch.changes, {});
+  assert.deepEqual(patch.changes, { teamsEditable: false });
   assert.equal(patch.players?.length, 1);
   assert.equal(patch.players?.[0].score, 310);
   assert.equal(patch.board, undefined);
