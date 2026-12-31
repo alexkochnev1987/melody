@@ -15,6 +15,7 @@ import SongBoard from './song-board';
 import { AuctionSummary } from './auction-panel';
 import RoundResult from './round-result';
 import HostRanking from './host-ranking';
+import SiteNavigation from './components/site-navigation';
 import HintSourceLink from './components/hint-source-link';
 import { ErrorToast } from './components/toast-provider';
 
@@ -684,9 +685,8 @@ export default function Home() {
         ? <Link href="/" className="brand" onNavigate={clearInvite}><span className="brand-icon">♫</span> melody<span className="brand-dot">.</span></Link>
         : <div className="brand"><span className="brand-icon">♫</span> melody<span className="brand-dot">.</span></div>}
       {shortEntry ? <span className="eyebrow invite-shell__label">ПРИГЛАШЕНИЕ</span> : <>
-        <span className="tag">ИГРА ДЛЯ СВОИХ</span>
-        <a className="display-link admin-link" href="/admin#my-rooms">Мои комнаты</a>
-        {session?.role !== 'player' && <a className="display-link profile-link" href="/profile">Моя статистика</a>}
+        <span className="tag site-nav-tag">ИГРА ДЛЯ СВОИХ</span>
+        {session?.role === 'display' ? <a className="display-link admin-link" href="/admin#my-rooms">Мои комнаты</a> : session?.role !== 'player' && <SiteNavigation />}
       </>}
       {session?.role === 'display' && state &&
         <button type="button" className="secondary display-score-button" onClick={() => {
