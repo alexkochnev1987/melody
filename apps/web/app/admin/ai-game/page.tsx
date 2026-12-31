@@ -26,7 +26,7 @@ export default function AIWizardPage(){
   const [draft,setDraft]=useState<WizardDraft|null>(null);
   const [local,setLocal]=useState<WizardState|null>(null);
   const [busy,setBusy]=useState(false);
-  const [trackJobs,setTrackJobs]=useState<Record<string,{kind:'replaceTrack'|'refreshHint';message?:string;running:boolean}>>({});
+  const [trackJobs,setTrackJobs]=useState<Record<string,{kind:'replaceTrack'|'refreshHint'|'addAITrack';message?:string;running:boolean}>>({});
   const runningTracks=useRef(new Set<string>());
   const latestDraft=useRef<WizardDraft|null>(null);
   const activeCount=Object.values(trackJobs).filter(job=>job.running).length;
@@ -80,13 +80,20 @@ export default function AIWizardPage(){
   }
   async function searchTrack(track:WizardTrack,kind:'replaceTrack'|'refreshHint'){
     const current=latestDraft.current;
-    if(!current||pending.current||dirty||runningTracks.current.has(track.id)||runningTracks.current.size>=MAX_PARALLEL_TRACKS)return;
+    if(!current)return;
+    await searchIndependent(track.id,kind,{action:kind,...identity(current),trackId:track.id,expectedTrack:track,requestId:crypto.randomUUID()});
+  }
+  async function addAITrack(categoryId:string){
+    const current=latestDraft.current;if(!current)return;
+    await searchIndependent(`add:${categoryId}`,'addAITrack',{action:'addAITrack',...identity(current),categoryId,requestId:crypto.randomUUID()});
+  }
+  async function searchIndependent(jobId:string,kind:'replaceTrack'|'refreshHint'|'addAITrack',action:WizardAction){
+    if(pending.current||dirty||runningTracks.current.has(jobId)||runningTracks.current.size>=MAX_PARALLEL_TRACKS)return;
     if(kind==='replaceTrack'&&!window.confirm('Подобрать другую песню? Текущая останется, если замена не найдена.'))return;
-    runningTracks.current.add(track.id);
-    setTrackJobs(previous=>({...previous,[track.id]:{kind,running:true}}));
+    runningTracks.current.add(jobId);
+    setTrackJobs(previous=>({...previous,[jobId]:{kind,running:true}}));
     setAck(false);
     let message='';
-    const action={action:kind,...identity(current),trackId:track.id,expectedTrack:track,requestId:crypto.randomUUID()} as const;
     try{
       // Retry an ambiguous network failure with the same operation ID, not a second credit reservation.
       const result=await request(action).catch(error=>{if(error instanceof TypeError)return request(action);throw error;});
@@ -96,8 +103,8 @@ export default function AIWizardPage(){
       message=error instanceof Error?error.message:'Не удалось завершить поиск.';
       try{mergeTrackResponse(await request());}catch{/* Keep the original song visible. */}
     }finally{
-      runningTracks.current.delete(track.id);
-      setTrackJobs(previous=>({...previous,[track.id]:{kind,running:false,message}}));
+      runningTracks.current.delete(jobId);
+      setTrackJobs(previous=>({...previous,[jobId]:{kind,running:false,message}}));
     }
   }
   const valid=Boolean(local&&wizardConfigSchema.safeParse(local).success);
@@ -233,6 +240,8 @@ export default function AIWizardPage(){
                 </>}
               </article>)}
               {editing && editing.categoryId===c.id&&!editing.trackId?<WizardTrackEditor points={c.points} busy={busy} previewOpen={preview?.trackId===`new:${c.id}`} onPreviewChange={open=>setPreview(current=>open?{categoryId:c.id!,trackId:`new:${c.id}`}:current?.trackId===`new:${c.id}`?null:current)} onCancel={()=>{setPreview(null);setEditing(null);}} onSave={track=>perform(async()=>{receive(await request({action:'addTrack',...identity(draft),categoryId:c.id!,track}));setPreview(null);setEditing(null);})}/>:<button className="secondary" disabled={wholeBusy||tracks.length>=c.targetCount} onClick={()=>{setPreview(null);setEditing({categoryId:c.id!});}}>+ Добавить песню</button>}
+              <button className="secondary" disabled={!!editing||!local.confirmed||trackJobs[`add:${c.id}`]?.running||activeCount>=MAX_PARALLEL_TRACKS||(tracks.length>=c.targetCount&&(c.targetCount>=30||total>=100))} onClick={()=>void addAITrack(c.id!)}>{trackJobs[`add:${c.id}`]?.running?'Ищем песню…':'+ Добавить песню с AI'}</button>
+              {trackJobs[`add:${c.id}`]?.running?<div className={styles.trackLoading} role="status"><span className={styles.spinner} aria-hidden="true"/>Ищем новую песню для категории…</div>:trackJobs[`add:${c.id}`]?.message?<p className={styles.trackWarning} role="status">{trackJobs[`add:${c.id}`].message}</p>:null}
               {tracks.length<c.targetCount&&(local.searchAttempts[c.id!]??0)>=3&&<button className="secondary" disabled={wholeBusy} onClick={()=>perform(async()=>receive(await request({action:'retry',...identity(draft),categoryId:c.id!})))}>Повторить поиск в категории</button>}
             </fieldset>
           </details>;

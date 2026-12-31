@@ -10,13 +10,24 @@ export const sameTrack=(a:WizardTrack,b:WizardTrack)=>JSON.stringify(wizardTrack
 
 export { activeTrackCount, activeGlobalCount } from './track-lease-queries';
 export { assertNoTrackWork } from './wizard-store';
-export async function acquireTrackLease(tx:Tx,owner:string,draftId:string,trackId:string,token:string,expected:WizardTrack,revision:number):Promise<TrackLease>{
+export async function acquireTrackLease(tx:Tx,owner:string,draftId:string,trackId:string,token:string,expected:WizardTrack|null,revision:number,categoryId?:string):Promise<TrackLease>{
   await lockWizardOwner(tx,owner);
   const draft=await readDraft(tx,owner);
   if(!draft||draft.id!==draftId)throw new WizardConflict('Черновик не найден.',404);
   if(!canSuggestCategories(draft.state))throw new WizardConflict('Опиши музыку для всей игры.',400);
-  const track=draft.state.tracks.find(t=>t.id===trackId);
-  if(!track||!sameTrack(track,expected)||revision>draft.revision)throw new WizardConflict('Песня изменилась. Обнови черновик.');
+  if(revision>draft.revision)throw new WizardConflict('Черновик изменился. Обнови страницу.');
+  if(expected){
+    const track=draft.state.tracks.find(t=>t.id===trackId);
+    if(!track||!sameTrack(track,expected))throw new WizardConflict('Песня изменилась. Обнови черновик.');
+  }else if(!draft.state.confirmed||!draft.state.categories.some(c=>c.id===categoryId)||draft.state.tracks.length>=100){
+    throw new WizardConflict('Подтверди структуру и проверь свободные места в игре.',400);
+  }
+  if(!expected&&categoryId){
+    const category=draft.state.categories.find(c=>c.id===categoryId)!;
+    const filled=draft.state.tracks.filter(t=>t.categoryId===categoryId).length;
+    const total=draft.state.categories.reduce((n,c)=>n+c.targetCount,0);
+    if(filled>=category.targetCount&&(category.targetCount>=30||total>=100))throw new WizardConflict('В категории или игре достигнут максимум песен.',400);
+  }
   const exclusive=await tx.query('SELECT user_id FROM ai_work_leases WHERE user_id=$1 AND expires_at>now()',[owner]);
   if(exclusive.rows.length)throw new WizardConflict('Дождись завершения общей AI-генерации.');
   await tx.query('SELECT id FROM ai_generation_gate WHERE id=1 FOR UPDATE');

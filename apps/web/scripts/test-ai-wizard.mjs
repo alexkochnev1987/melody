@@ -136,8 +136,9 @@ try{
   const requests=new Map();
   await page.route('**/api/ai-game',async route=>{
     if(route.request().method()==='GET')return route.fulfill({json:{draft}});
-    const a=route.request().postDataJSON();assert.equal(a.action,'replaceTrack');assert.ok(a.requestId&&a.expectedTrack.id===a.trackId);
-    requests.set(a.trackId,route);
+    const a=route.request().postDataJSON();assert.ok(a.requestId);
+    if(a.action==='addAITrack'){requests.set(`add:${a.categoryId}`,route);return;}
+    assert.equal(a.action,'replaceTrack');assert.ok(a.expectedTrack.id===a.trackId);requests.set(a.trackId,route);
   });
   page.on('dialog',dialog=>dialog.accept());
   try{
@@ -163,6 +164,12 @@ try{
     await card(2).getByText(/Не нашли подходящую замену/).waitFor();
     assert.equal(await card(3).getByRole('button',{name:'Заменить песню с AI'}).isEnabled(),true);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    await page.getByRole('button',{name:'+ Добавить песню с AI',exact:true}).click();
+    await page.getByText('Ищем новую песню для категории…',{exact:true}).waitFor();
+    const addKey=`add:${tracks[0].categoryId}`;assert.ok(requests.has(addKey));
+    draft={...draft,revision:3,state:{...draft.state,tracks:[...draft.state.tracks,{...tracks[0],id:crypto.randomUUID(),title:'Extra song',youtubeId:'extra000001'}]}};
+    await requests.get(addKey).fulfill({json:{draft,warning:''}});
+    await page.getByText('Extra song — Fixture',{exact:true}).waitFor();
     console.log('Parallel track browser smoke passed: 3 active, stale reply ignored, old song retained.');
   }finally{await page.close();}
 }finally{await browser?.close();server.kill();}

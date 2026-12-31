@@ -86,6 +86,7 @@ export const wizardActionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('next'), ...identity }),
   z.object({ action: z.literal('review'), ...identity }),
   z.object({ action: z.literal('replaceTrack'), ...identity, trackId:z.string().uuid(), expectedTrack:wizardTrackSchema.optional(), requestId:z.string().uuid().optional() }),
+  z.object({ action: z.literal('addAITrack'), ...identity, categoryId:z.string().uuid(), requestId:z.string().uuid() }),
   z.object({ action: z.literal('refreshHint'), ...identity, trackId:z.string().uuid(), expectedTrack:wizardTrackSchema.optional(), requestId:z.string().uuid().optional() }),
   z.object({ action: z.literal('publish'), ...identity, launch:z.boolean(), acknowledged:z.literal(true) }),
   z.object({ action: z.literal('editTrack'), ...identity, trackId:z.string().uuid(), track:wizardTrackInputSchema }),

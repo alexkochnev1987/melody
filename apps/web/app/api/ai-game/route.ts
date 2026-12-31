@@ -7,7 +7,7 @@ import { wizardEnabled } from '@/lib/ai-game/wizard-feature';
 import { wizardActionSchema, canSuggestCategories, normalizeSuggestions, applyWizardConfig, generationProblems, nextWizardStep, MAX_WIZARD_CALLS, type WizardState, type WizardTrack } from '@/lib/ai-game/wizard-model';
 import { readDraft, createDraft, requireDraft, writeDraft, deleteDraft, WizardConflict, lockWizardOwner } from '@/lib/ai-game/wizard-store';
 import { clarifyBrief, refineBrief, reviewGame } from '@/lib/ai-game/wizard-ai';
-import { runWizardStep, refreshWizardTrack, runParallelTrackCore, parallelTrackProviders } from '@/lib/ai-game/wizard-step';
+import { runWizardStep, refreshWizardTrack, runParallelTrackCore, addParallelTrackCore, parallelTrackProviders } from '@/lib/ai-game/wizard-step';
 import { songKey } from '@/lib/ai-game/song-selection';
 import { publishWizard, latestWizardPublication } from '@/lib/ai-game/wizard-publication';
 import { createHash } from 'node:crypto';
@@ -60,7 +60,7 @@ export async function POST(req: Request) {
     const billingMode=liveBillingMode();
     if(billingMode==='broken')return json({error:'Оплата временно недоступна.'},503);
     const billable=billingMode==='ready'&&
-      (action.action==='next'||action.action==='replaceTrack'||action.action==='refreshHint');
+      (action.action==='next'||action.action==='replaceTrack'||action.action==='refreshHint'||action.action==='addAITrack');
     const opId=billable?billingId(JSON.stringify([userId,action])):null;
     if(opId){
       const cached=await completedCreditOperation(db,userId,opId);
@@ -76,28 +76,32 @@ export async function POST(req: Request) {
       refreshCatalogAfterSave(db,userId,publication.setId);
       return json({draft:null,publication});
     }
-    if((action.action==='replaceTrack'||action.action==='refreshHint')&&action.expectedTrack&&action.requestId){
-      const expected=action.expectedTrack;
-      if(expected.id!==action.trackId)throw new WizardConflict('Неверная песня.',400);
+    if(action.action==='addAITrack'||((action.action==='replaceTrack'||action.action==='refreshHint')&&action.expectedTrack&&action.requestId)){
+      const adding=action.action==='addAITrack';
+      const expected=adding?null:action.expectedTrack!;
+      if(!adding&&expected?.id!==action.trackId)throw new WizardConflict('Неверная песня.',400);
+      const trackId=adding?`add:${action.categoryId}`:action.trackId;
       const key=process.env.OPENAI_API_KEY;
       if(!key)throw new WizardConflict('Не настроен OPENAI_API_KEY.',503);
-      if(action.action==='replaceTrack'&&!process.env.YOUTUBE_API_KEY)throw new WizardConflict('Не настроен YOUTUBE_API_KEY.',503);
+      if(action.action!=='refreshHint'&&!process.env.YOUTUBE_API_KEY)throw new WizardConflict('Не настроен YOUTUBE_API_KEY.',503);
       const lease=await db.transaction(async tx=>{
         if(billingMode==='ready'&&await reserveProviderBudget(tx,Number(process.env.AI_MONTHLY_BUDGET_CENTS??'1000'))==='monthly')throw new WizardConflict('Лимит расходов на AI в этом месяце достигнут.',503);
-        return acquireTrackLease(tx,userId,action.id,action.trackId,crypto.randomUUID(),expected,action.revision);
+        return acquireTrackLease(tx,userId,action.id,trackId,crypto.randomUUID(),expected,action.revision,adding?action.categoryId:undefined);
       });
       release=()=>releaseTrackLease(db,lease);
+      const run=(settle?:Parameters<typeof runParallelTrackCore>[8])=>adding
+        ?addParallelTrackCore(db,lease,action.categoryId,key,process.env.YOUTUBE_API_KEY!,req.signal,parallelTrackProviders,settle)
+        :runParallelTrackCore(db,lease,expected!,action.action,key,process.env.YOUTUBE_API_KEY,req.signal,parallelTrackProviders,settle);
       if(opId){
         const hash=createHash('sha256').update(JSON.stringify(action)).digest('hex');
-        const held=await reserveCredits(db,userId,opId,action.action==='replaceTrack'?'replace_song':'replace_hint',hash,1);
+        const held=await reserveCredits(db,userId,opId,action.action==='addAITrack'?'wizard_songs':action.action==='replaceTrack'?'replace_song':'replace_hint',hash,1);
         if(held.kind==='complete')return json(held.result);
         reserved={id:opId,token:held.token,user:userId};
-        const result=await runParallelTrackCore(db,lease,expected,action.action,key,process.env.YOUTUBE_API_KEY,req.signal,parallelTrackProviders,
-          (tx,value)=>settleCreditsInTransaction(tx,userId,opId,held.token,value.warning?0:1,value));
+        const result=await run((tx,value)=>settleCreditsInTransaction(tx,userId,opId,held.token,value.warning?0:1,value));
         providerFinished=true;
         return json(result);
       }
-      return json(await runParallelTrackCore(db,lease,expected,action.action,key,process.env.YOUTUBE_API_KEY,req.signal,parallelTrackProviders));
+      return json(await run());
     }
     if(['save','confirm','editTrack','addTrack','removeTrack','retry'].includes(action.action))return await db.transaction(async tx=>{
       await lockWizardOwner(tx,userId);
